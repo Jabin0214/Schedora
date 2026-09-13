@@ -1,0 +1,9 @@
+# Property owner and current portfolio refresh
+
+The user approved enriching existing properties from the latest Palace property list, excluding rent. Preserve property IDs, complete addresses, condition notes, tenant contacts, inspection history and original table columns. Add OwnerName and IsActive; retain absent properties as inactive instead of deleting history. Keep active asset rows including carparks and storage; exclude system accounting rows and the inactive transferred duplicate.
+
+Use the established BillingPolicy values. Infer six-month owners from matched existing six-month properties, apply that policy to their current portfolio, and use three-month policy for other owners. An owner change inherits the destination owner's policy; editing an unchanged owner's policy updates all active properties of that owner. Blank owners remain independent. Do not modify recorded charges or existing task schedules.
+
+Properties lists and task selection default to active records; an explicit includeInactive option supports the portfolio status filter and historical property pages. Inactive properties remain accessible by ID. New task creation and reassignment reject inactive properties. Preserve existing tasks for audit, hide them from normal operational lists and routine suggestions, and keep them visible in their inactive property's details.
+
+The source is a paginated legacy XLS with truncated addresses and owner labels. Import only with one-to-one unit/street matching, preserve existing addresses, and retain exact source owner labels unless full names appear unambiguously in transfer notes. Do not infer current property codes from old codes. Unmatched active rows become new properties using the complete street portion, without inventing truncated locality text. Before applying, save a private local database snapshot, lock affected tables in one transaction, verify preservation and counts, then commit. Keep source data and backups outside git.

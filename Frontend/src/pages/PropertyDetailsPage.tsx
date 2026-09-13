@@ -41,7 +41,7 @@ const PropertyDetailsPage: React.FC = () => {
       const [propertyRes, contactsRes, tasksRes, recordsRes] = await Promise.all([
         api.get<Property>(`${API_ENDPOINTS.properties}/${propertyId}`),
         api.get<TenantContact[]>(`${API_ENDPOINTS.tenantContacts}/property/${propertyId}`),
-        api.get<CombinedTask[]>(API_ENDPOINTS.inspectionTasks),
+        api.get<CombinedTask[]>(API_ENDPOINTS.inspectionTasks, { params: { includeInactive: true } }),
         api.get<InspectionRecordDto[]>(API_ENDPOINTS.inspectionRecords, { params: { propertyId } }),
       ]);
       setProperty(propertyRes.data);
@@ -61,7 +61,7 @@ const PropertyDetailsPage: React.FC = () => {
 
   const billingPolicy = normalizeBillingPolicy(property?.billingPolicy);
   const latestRecord = useMemo(() => records[0], [records]);
-  const recentTasks = tasks.slice(0, 3);
+  const recentTasks = property?.isActive === false ? tasks : tasks.slice(0, 3);
   const recentRecords = records.slice(0, 5);
 
   return (
@@ -85,11 +85,16 @@ const PropertyDetailsPage: React.FC = () => {
               <h2>{property.address}</h2>
               <div className="property-summary-meta">
                 <span>ID #{property.id}</span>
+                <Tag color={property.isActive === false ? 'default' : 'green'}>{property.isActive === false ? 'Inactive' : 'Active'}</Tag>
                 <span>{billingPolicy === 'SixMonthFree' ? '6-Month Free' : '3-Month Toggle'}</span>
                 <span>{contacts.length} contacts</span>
                 <span>Latest: {latestRecord ? dayjs(latestRecord.executionDate).format('YYYY-MM-DD') : '-'}</span>
               </div>
             </div>
+
+            <DetailSection title="Owner">
+              {property.ownerName || <Muted>No owner recorded</Muted>}
+            </DetailSection>
 
             <DetailSection title="Property Condition">
               {property.propertyCondition ? (

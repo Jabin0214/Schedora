@@ -12,6 +12,11 @@ namespace InspectionApi.Models
 
         public string? PropertyCondition { get; set; }
 
+        [StringLength(300)]
+        public string? OwnerName { get; set; }
+
+        public bool IsActive { get; set; } = true;
+
         public BillingPolicy BillingPolicy { get; set; } = BillingPolicy.ThreeMonthToggle;
 
         public ICollection<TenantContact> TenantContacts { get; set; } = new List<TenantContact>();

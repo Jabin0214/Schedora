@@ -4,6 +4,8 @@ namespace InspectionApi.Models.DTOs
 {
     public class PropertyDto
     {
+        public string? OwnerName { get; set; }
+        public bool IsActive { get; set; } = true;
         public int Id { get; set; }
         public string Address { get; set; } = string.Empty;
         public string? PropertyCondition { get; set; }
@@ -17,6 +19,9 @@ namespace InspectionApi.Models.DTOs
 
     public class PropertyCreateDto
     {
+        [StringLength(300)]
+        public string? OwnerName { get; set; }
+        public bool IsActive { get; set; } = true;
         [Required]
         [StringLength(200, MinimumLength = 2)]
         public string Address { get; set; } = string.Empty;
@@ -30,6 +35,9 @@ namespace InspectionApi.Models.DTOs
 
     public class PropertyUpdateDto
     {
+        [StringLength(300)]
+        public string? OwnerName { get; set; }
+        public bool? IsActive { get; set; }
         [Required]
         [StringLength(200, MinimumLength = 2)]
         public string Address { get; set; } = string.Empty;

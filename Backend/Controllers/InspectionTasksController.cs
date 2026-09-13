@@ -19,9 +19,9 @@ namespace InspectionApi.Controllers
 
         // GET: api/inspectiontasks
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<InspectionTaskDto>>> GetInspectionTasks(CancellationToken cancellationToken)
+        public async Task<ActionResult<IEnumerable<InspectionTaskDto>>> GetInspectionTasks(CancellationToken cancellationToken, [FromQuery] bool includeInactive = false)
         {
-            var tasks = await _taskService.GetAllTasksAsync(cancellationToken);
+            var tasks = await _taskService.GetAllTasksAsync(cancellationToken, includeInactive);
             return Ok(tasks);
         }
 

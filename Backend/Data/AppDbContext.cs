@@ -27,6 +27,7 @@ namespace InspectionApi.Data
                 entity.HasKey(p => p.Id);
                 entity.Property(p => p.Address).IsRequired().HasMaxLength(200);
                 entity.Property(p => p.PropertyCondition);
+                entity.Property(p => p.OwnerName).HasMaxLength(300);
                 entity.HasIndex(p => p.Address);
             });
 

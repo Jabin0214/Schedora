@@ -19,6 +19,8 @@ export interface Property {
   id: number;
   address: string;
   propertyCondition?: string | null;
+  ownerName?: string | null;
+  isActive?: boolean;
   billingPolicy?: BillingPolicyValue;
   tenantContactCount?: number;
   tenantContactSummary?: string;

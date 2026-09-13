@@ -24,9 +24,10 @@ namespace InspectionApi.Controllers
 
         // GET: api/properties
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<PropertyDto>>> GetProperties()
+        public async Task<ActionResult<IEnumerable<PropertyDto>>> GetProperties([FromQuery] bool includeInactive = false)
         {
             var properties = await _context.Properties
+                .Where(p => includeInactive || p.IsActive)
                 .Include(p => p.TenantContacts)
                 .OrderByDescending(p => p.Id)
                 .ToListAsync();
@@ -35,6 +36,8 @@ namespace InspectionApi.Controllers
                 {
                     Id = p.Id,
                     Address = p.Address,
+                    OwnerName = p.OwnerName,
+                    IsActive = p.IsActive,
                     PropertyCondition = p.PropertyCondition,
                     BillingPolicy = p.BillingPolicy.ToString(),
                     TenantContactCount = p.TenantContacts.Count,
@@ -58,6 +61,8 @@ namespace InspectionApi.Controllers
             {
                 Id = property.Id,
                 Address = property.Address,
+                OwnerName = property.OwnerName,
+                IsActive = property.IsActive,
                 PropertyCondition = property.PropertyCondition,
                 BillingPolicy = property.BillingPolicy.ToString(),
                 TenantContactCount = property.TenantContacts.Count,
@@ -69,12 +74,22 @@ namespace InspectionApi.Controllers
         [HttpPost]
         public async Task<ActionResult<Property>> PostProperty([FromBody] PropertyCreateDto dto)
         {
-            if (!Enum.TryParse<BillingPolicy>(dto.BillingPolicy, out var billingPolicy))
+            if (!Enum.TryParse<BillingPolicy>(dto.BillingPolicy, out var billingPolicy) || !Enum.IsDefined(billingPolicy))
                 return BadRequest(new { message = $"无效的计费策略: {dto.BillingPolicy}" });
 
+            var ownerName = CleanOwner(dto.OwnerName);
+            var siblings = await FindOwnerProperties(ownerName);
+            if (siblings.Count > 0)
+            {
+                ownerName = siblings[0].OwnerName;
+                billingPolicy = siblings.Any(p => p.BillingPolicy == BillingPolicy.SixMonthFree)
+                    ? BillingPolicy.SixMonthFree : BillingPolicy.ThreeMonthToggle;
+            }
             var property = new Property
             {
                 Address = dto.Address,
+                OwnerName = ownerName,
+                IsActive = dto.IsActive,
                 PropertyCondition = dto.PropertyCondition,
                 BillingPolicy = billingPolicy
             };
@@ -88,19 +103,46 @@ namespace InspectionApi.Controllers
         [HttpPut("{id}")]
         public async Task<IActionResult> PutProperty(int id, [FromBody] PropertyUpdateDto dto)
         {
-            if (!Enum.TryParse<BillingPolicy>(dto.BillingPolicy, out var billingPolicy))
+            if (!Enum.TryParse<BillingPolicy>(dto.BillingPolicy, out var billingPolicy) || !Enum.IsDefined(billingPolicy))
                 return BadRequest(new { message = $"无效的计费策略: {dto.BillingPolicy}" });
 
             var existing = await _context.Properties.FindAsync(id);
             if (existing == null)
                 return NotFound(new { message = $"未找到ID为{id}的物业" });
 
+            // Omitted metadata from older clients must not clear owner or reactivate a property.
+            var ownerName = CleanOwner(dto.OwnerName ?? existing.OwnerName);
+            var ownerChanged = !string.Equals(CleanOwner(existing.OwnerName), ownerName, StringComparison.OrdinalIgnoreCase);
+            var siblings = (await FindOwnerProperties(ownerName)).Where(p => p.Id != id).ToList();
+            if (siblings.Count > 0)
+            {
+                ownerName = siblings[0].OwnerName;
+                if (ownerChanged || (dto.IsActive == true && !existing.IsActive))
+                    billingPolicy = siblings.Any(p => p.BillingPolicy == BillingPolicy.SixMonthFree)
+                        ? BillingPolicy.SixMonthFree : BillingPolicy.ThreeMonthToggle;
+                else if (existing.IsActive && dto.IsActive != false && existing.BillingPolicy != billingPolicy)
+                    foreach (var sibling in siblings) sibling.BillingPolicy = billingPolicy;
+            }
+            else if (ownerChanged)
+                billingPolicy = BillingPolicy.ThreeMonthToggle;
             existing.Address = dto.Address;
+            existing.OwnerName = ownerName;
+            existing.IsActive = dto.IsActive ?? existing.IsActive;
             existing.PropertyCondition = dto.PropertyCondition;
             existing.BillingPolicy = billingPolicy;
             await _context.SaveChangesAsync();
             _logger.LogInformation("更新物业成功, ID: {Id}", id);
             return NoContent();
+        }
+
+        private static string? CleanOwner(string? value) => string.IsNullOrWhiteSpace(value)
+            ? null : System.Text.RegularExpressions.Regex.Replace(value.Trim(), @"\s+", " ");
+
+        private async Task<List<Property>> FindOwnerProperties(string? owner)
+        {
+            if (owner == null) return new List<Property>();
+            var properties = await _context.Properties.Where(p => p.IsActive && p.OwnerName != null).ToListAsync();
+            return properties.Where(p => string.Equals(CleanOwner(p.OwnerName), owner, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
         // DELETE: api/properties/5

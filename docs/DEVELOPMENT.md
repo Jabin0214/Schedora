@@ -123,6 +123,14 @@ Useful endpoints:
 
 ## Property Information Page
 
+Property owner and portfolio status are stored as `OwnerName` and `IsActive`. The additive columns are maintained by `PropertiesTableSql` on startup. Existing fields, contacts and inspection records remain intact when a property becomes inactive.
+
+- `GET /api/properties` returns active properties. Use `includeInactive=true` for the portfolio status filter. Individual property endpoints remain available for inactive IDs.
+- The property list preserves its existing columns and adds Owner and Status, with address/owner search.
+- Same-owner active properties share `BillingPolicy`. New/transferred properties inherit the active owner's policy; transfer to an unknown owner defaults to three months. Editing an active property's policy applies to the owner's other active properties. Owner comparison ignores case and repeated whitespace, not punctuation or partial names.
+- Operational task lists and AI property suggestions exclude inactive properties. `GET /api/inspectiontasks?includeInactive=true` supports archived property details. New task creation/reassignment rejects inactive properties. Existing schedules, recorded charges and history are preserved.
+- The September 2026 Palace portfolio refresh excludes rent, system accounting rows and the inactive transfer duplicate. Source reports and import snapshots belong in private local storage, never git. Truncated owner labels remain as supplied; do not guess full legal names.
+
 Each property has a dedicated information page at:
 
 ```text

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
-  Table, Button, Modal, Form, Input, Select,
+  Table, Button, Modal, Form, Input, Select, Switch,
   message, Popconfirm, Spin, Empty, Space, Tag,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, ReloadOutlined, EditOutlined, SearchOutlined, CloseCircleOutlined } from '@ant-design/icons';
@@ -23,18 +23,20 @@ const PropertiesPage: React.FC = () => {
   const [isModalOpen,     setIsModalOpen]     = useState(false);
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
   const [searchText,      setSearchText]      = useState('');
+  const [statusFilter, setStatusFilter] = useState('active');
   const [form] = Form.useForm();
 
   const filteredProperties = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    if (!q) return properties;
-    return properties.filter(p => p.address.toLowerCase().includes(q));
-  }, [properties, searchText]);
+    return properties.filter(p =>
+      (statusFilter === 'all' || (statusFilter === 'active' ? p.isActive !== false : p.isActive === false)) &&
+      (!q || p.address.toLowerCase().includes(q) || p.ownerName?.toLowerCase().includes(q)));
+  }, [properties, searchText, statusFilter]);
 
   const fetchProperties = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get<Property[]>(API_ENDPOINTS.properties);
+      const res = await api.get<Property[]>(API_ENDPOINTS.properties, { params: { includeInactive: true } });
       setProperties(res.data);
     } catch (error) {
       handleApiError(error, 'Failed to fetch properties');
@@ -58,7 +60,7 @@ const PropertiesPage: React.FC = () => {
 
   const openAddModal = () => {
     form.resetFields();
-    form.setFieldsValue({ address: '', propertyCondition: '', billingPolicy: 'ThreeMonthToggle' });
+    form.setFieldsValue({ address: '', propertyCondition: '', ownerName: '', isActive: true, billingPolicy: 'ThreeMonthToggle' });
     setIsModalOpen(true);
   };
 
@@ -124,6 +126,20 @@ const PropertiesPage: React.FC = () => {
       ),
     },
     {
+      title: 'Owner',
+      dataIndex: 'ownerName',
+      key: 'ownerName',
+      width: 200,
+      render: (name: string | null) => name || <span style={{ color: '#787774' }}>—</span>,
+    },
+    {
+      title: 'Status',
+      dataIndex: 'isActive',
+      key: 'isActive',
+      width: 100,
+      render: (active: boolean) => <Tag color={active === false ? 'default' : 'green'}>{active === false ? 'Inactive' : 'Active'}</Tag>,
+    },
+    {
       title: 'Billing Policy',
       dataIndex: 'billingPolicy',
       key: 'billingPolicy',
@@ -178,6 +194,13 @@ const PropertiesPage: React.FC = () => {
 
       {/* ── Search bar ── */}
       <div className="responsive-search">
+        <Select
+          aria-label="Property status"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          style={{ minWidth: 140 }}
+          options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All properties' }]}
+        />
         <Input
           prefix={<SearchOutlined style={{ color: '#ACABA9', fontSize: 14 }} />}
           suffix={
@@ -188,7 +211,7 @@ const PropertiesPage: React.FC = () => {
                 />
               : null
           }
-          placeholder="Search by address..."
+          placeholder="Search by address or owner..."
           value={searchText}
           onChange={e => setSearchText(e.target.value)}
           allowClear={false}
@@ -207,7 +230,7 @@ const PropertiesPage: React.FC = () => {
           columns={columns}
           rowKey="id"
           size="small"
-          scroll={{ x: 740 }}
+          scroll={{ x: 1100 }}
           pagination={{
             showSizeChanger: true,
             showQuickJumper: true,
@@ -233,7 +256,13 @@ const PropertiesPage: React.FC = () => {
           <Form.Item name="propertyCondition" label="Property Condition">
             <Input.TextArea placeholder="Enter property condition..." autoSize={{ minRows: 3, maxRows: 8 }} />
           </Form.Item>
-          <Form.Item name="billingPolicy" label="Billing Policy" rules={[{ required: true, message: 'Select a billing policy' }]}>
+          <Form.Item name="ownerName" label="Owner" rules={[{ max: 300, message: 'Max 300 characters' }]}>
+            <Input placeholder="Owner name" maxLength={300} />
+          </Form.Item>
+          <Form.Item name="isActive" label="Status" valuePropName="checked">
+            <Switch checkedChildren="Active" unCheckedChildren="Inactive" />
+          </Form.Item>
+          <Form.Item name="billingPolicy" label="Billing Policy" extra="Properties with the same owner share this policy. New or transferred properties inherit the owner's policy." rules={[{ required: true, message: 'Select a billing policy' }]}>
             <Select options={[{ value: 'SixMonthFree', label: '6-Month Free' }, { value: 'ThreeMonthToggle', label: '3-Month Toggle' }]} />
           </Form.Item>
         </Form>
