@@ -241,6 +241,7 @@ const InspectionTypesTab: React.FC<TabProps> = ({ data, edits, updateField, onCh
             >
               <Input
                 value={name}
+                maxLength={50}
                 onChange={e => updateField('inspectionTypes', t.id, 'name', e.target.value, t.name)}
                 variant="borderless"
               />
@@ -297,6 +298,8 @@ const GeneralRow: React.FC<{
       <TextArea
         value={text}
         autoSize={{ minRows: 2, maxRows: 8 }}
+        maxLength={2000}
+        showCount
         onChange={e => updateField('generalTemplates', g.id, 'text', e.target.value, g.text)}
       />
     </div>
