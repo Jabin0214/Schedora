@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using InspectionApi.Data;
+using InspectionApi.Mcp;
 using InspectionApi.Security;
 using InspectionApi.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -74,7 +75,38 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = jwtSettings.Audience,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Secret)),
         };
-    });
+    })
+    // MCP clients (AI assistants) authenticate with a long-lived API key instead of a login JWT.
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, McpApiKeyAuthenticationHandler>(
+        McpApiKeyAuthenticationHandler.SchemeName, _ => { });
+
+// 3.6 MCP server — lets AI assistants read and manage Schedora data at /mcp
+var mcpSettings = McpSettings.Load(builder.Configuration);
+builder.Services.AddSingleton(mcpSettings);
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(McpApiKeyAuthenticationHandler.PolicyName, policy => policy
+        .AddAuthenticationSchemes(McpApiKeyAuthenticationHandler.SchemeName)
+        .RequireAuthenticatedUser());
+});
+if (mcpSettings.Enabled)
+{
+    builder.Services
+        .AddMcpServer(options =>
+        {
+            options.ServerInfo = new ModelContextProtocol.Protocol.Implementation { Name = "schedora", Version = "1.0.0" };
+            options.ServerInstructions =
+                "Schedora manages New Zealand rental property inspections. Look up property ids with search_properties, " +
+                "task type ids with list_task_types, then schedule, update or complete inspection tasks. " +
+                "All dates without an offset are New Zealand local time (Pacific/Auckland).";
+        })
+        .WithHttpTransport(options => options.SessionMode = ModelContextProtocol.AspNetCore.HttpServerSessionMode.Stateless)
+        .WithTools<SchedoraMcpTools>(new JsonSerializerOptions(ModelContextProtocol.McpJsonUtilities.DefaultOptions)
+        {
+            // Keep Chinese text and '+' offsets readable for the AI instead of \uXXXX escapes.
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        });
+}
 
 // 4. 配置 Controllers 和 JSON 序列化选项（使用 camelCase，枚举以整数传输）
 builder.Services.AddControllers()
@@ -225,6 +257,15 @@ app.UseAuthentication();     // JWT 认证
 app.UseAuthorization();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", time = DateTime.UtcNow }));
 app.MapControllers();
+if (mcpSettings.Enabled)
+{
+    app.MapMcp(mcpSettings.Path).RequireAuthorization(McpApiKeyAuthenticationHandler.PolicyName);
+    app.Logger.LogInformation("✅ MCP server enabled at {Path}", mcpSettings.Path);
+}
+else
+{
+    app.Logger.LogInformation("MCP server disabled (set Mcp:ApiKey to enable)");
+}
 app.MapFallbackToFile("index.html"); // SPA 路由回退
 
 app.Run();

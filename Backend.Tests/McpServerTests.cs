@@ -1,0 +1,163 @@
+using InspectionApi.Data;
+using InspectionApi.Mcp;
+using InspectionApi.Models;
+using InspectionApi.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using ModelContextProtocol;
+using System.Text.Json;
+
+namespace Backend.Tests;
+
+public class McpServerTests
+{
+    private const string ValidKey = "0123456789abcdef0123456789abcdef";
+
+    [Fact]
+    public void SettingsAreDisabledWhenApiKeyMissing()
+    {
+        var settings = McpSettings.Load(Config(new Dictionary<string, string?>()));
+
+        Assert.False(settings.Enabled);
+        Assert.Equal("/mcp", settings.Path);
+    }
+
+    [Fact]
+    public void SettingsRejectShortApiKey()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            McpSettings.Load(Config(new Dictionary<string, string?> { ["Mcp:ApiKey"] = "too-short" })));
+
+        Assert.Contains("at least 32", ex.Message);
+    }
+
+    [Fact]
+    public void SettingsEnableWithValidKeyAndNormalizePath()
+    {
+        var settings = McpSettings.Load(Config(new Dictionary<string, string?>
+        {
+            ["Mcp:ApiKey"] = ValidKey,
+            ["Mcp:Path"] = "ai/mcp",
+        }));
+
+        Assert.True(settings.Enabled);
+        Assert.Equal("/ai/mcp", settings.Path);
+    }
+
+    [Theory]
+    [InlineData("Authorization", "Bearer " + ValidKey)]
+    [InlineData("Authorization", "bearer " + ValidKey)]
+    [InlineData("X-Api-Key", ValidKey)]
+    public void ApiKeyIsReadFromSupportedHeaders(string header, string value)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers[header] = value;
+
+        Assert.Equal(ValidKey, McpApiKeyAuthenticationHandler.ReadPresentedKey(context.Request));
+    }
+
+    [Fact]
+    public void ApiKeyComparisonRequiresExactMatch()
+    {
+        Assert.True(McpApiKeyAuthenticationHandler.KeysMatch(ValidKey, ValidKey));
+        Assert.False(McpApiKeyAuthenticationHandler.KeysMatch(ValidKey + "x", ValidKey));
+        Assert.False(McpApiKeyAuthenticationHandler.KeysMatch(string.Empty, ValidKey));
+    }
+
+    [Fact]
+    public void DateTimesWithoutOffsetAreNewZealandLocalTime()
+    {
+        var summer = SchedoraMcpTools.ParseNzDateTime("2026-12-23T10:30", "scheduledAt");
+        var winter = SchedoraMcpTools.ParseNzDateTime("2026-07-01 09:00", "scheduledAt");
+        var explicitUtc = SchedoraMcpTools.ParseNzDateTime("2026-12-23T00:00:00Z", "scheduledAt");
+
+        Assert.Equal(TimeSpan.FromHours(13), summer!.Value.Offset);
+        Assert.Equal(new DateTimeOffset(2026, 12, 22, 21, 30, 0, TimeSpan.Zero), summer.Value.ToUniversalTime());
+        Assert.Equal(TimeSpan.FromHours(12), winter!.Value.Offset);
+        Assert.Equal(TimeSpan.Zero, explicitUtc!.Value.Offset);
+        Assert.Null(SchedoraMcpTools.ParseNzDateTime(" ", "scheduledAt"));
+        Assert.Throws<McpException>(() => SchedoraMcpTools.ParseNzDateTime("next tuesday", "scheduledAt"));
+    }
+
+    [Fact]
+    public async Task SearchPropertiesMatchesAddressFragment()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        db.Properties.AddRange(
+            new Property { Address = "12 Queen Street, Auckland" },
+            new Property { Address = "5 Ponsonby Road, Ponsonby" });
+        await db.SaveChangesAsync();
+
+        var result = Serialize(await provider.GetRequiredService<SchedoraMcpTools>().SearchProperties("queen"));
+
+        Assert.Equal(1, result.GetProperty("Count").GetInt32());
+        Assert.Equal("12 Queen Street, Auckland", result.GetProperty("Properties")[0].GetProperty("Address").GetString());
+    }
+
+    [Fact]
+    public async Task ListTasksFiltersByNewZealandDate()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var property = new Property { Address = "12 Queen Street, Auckland" };
+        db.Properties.Add(property);
+        db.TaskTypes.Add(new TaskType { Id = 2, Name = "Routine" });
+        await db.SaveChangesAsync();
+        db.InspectionTasks.AddRange(
+            // 23 Dec 08:00 NZDT == 22 Dec 19:00 UTC: must count as 23 Dec.
+            new InspectionTask { PropertyId = property.Id, Type = InspectionType.Routine, ScheduledAt = new DateTimeOffset(2026, 12, 22, 19, 0, 0, TimeSpan.Zero) },
+            new InspectionTask { PropertyId = property.Id, Type = InspectionType.Routine, ScheduledAt = new DateTimeOffset(2026, 12, 24, 1, 0, 0, TimeSpan.Zero) },
+            new InspectionTask { PropertyId = property.Id, Type = InspectionType.Routine, ScheduledAt = null });
+        await db.SaveChangesAsync();
+
+        var tools = provider.GetRequiredService<SchedoraMcpTools>();
+        var result = Serialize(await tools.ListTasks("2026-12-23", "2026-12-23", includeUnscheduled: false));
+
+        Assert.Equal(1, result.GetProperty("Count").GetInt32());
+        var task = result.GetProperty("Tasks")[0];
+        Assert.Equal("2026-12-23T08:00:00+13:00", task.GetProperty("ScheduledAt").GetString());
+        Assert.Equal("Routine", task.GetProperty("Type").GetString());
+    }
+
+    [Fact]
+    public async Task UnknownTaskReturnsToolError()
+    {
+        using var provider = CreateProvider();
+        var tools = provider.GetRequiredService<SchedoraMcpTools>();
+
+        var ex = await Assert.ThrowsAsync<McpException>(() => tools.UpdateTask(404, notes: "x"));
+        Assert.Contains("404", ex.Message);
+    }
+
+    private static IConfiguration Config(Dictionary<string, string?> values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+
+    private static JsonElement Serialize(object value) =>
+        JsonSerializer.SerializeToElement(value);
+
+    private static ServiceProvider CreateProvider()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddScoped<IInspectionTaskService, InspectionTaskService>();
+        services.AddScoped<IReportService, ReportService>();
+        services.AddScoped<IWorkflowService, WorkflowService>();
+        services.AddSingleton<IAiInspectionService, UnavailableAiService>();
+        services.AddScoped<SchedoraMcpTools>();
+        return services.BuildServiceProvider();
+    }
+
+    private sealed class UnavailableAiService : IAiInspectionService
+    {
+        public Task<InspectionApi.Models.DTOs.AiInspectionPolishResponseDto> PolishInspectionNotesAsync(
+            InspectionApi.Models.DTOs.AiInspectionPolishRequestDto request,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("AI API key is not configured.");
+    }
+}

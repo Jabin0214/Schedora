@@ -9,6 +9,7 @@ Schedora is a property inspection management system built with ASP.NET Core and 
 - Database: PostgreSQL
 - Hosting model: the backend can serve the built frontend from `Backend/wwwroot`
 - Optional integrations: Google Calendar, Google Sheets, scheduled daily sync, AI inspection wording via a DeepSeek-compatible chat model
+- AI assistant access: a built-in MCP server at `/mcp` so Claude, Cursor, Codex and other MCP clients can work with Schedora data
 
 ## Main Features
 
@@ -24,6 +25,7 @@ Schedora is a property inspection management system built with ASP.NET Core and 
 - Run a daily background sync job
 - Generate professional AI inspection wording from rough site notes, with tenant tasks and landlord maintenance notifications separated
 - Keep AI inspection output in a fixed General Notes / Specific Advice format for easier review and reuse
+- Let your own AI assistant look up properties, schedule and complete inspections, and pull reports through MCP
 
 ## Project Structure
 
@@ -83,6 +85,9 @@ Create `Backend/appsettings.local.json` for local development:
     "BaseUrl": "https://api.deepseek.com",
     "Model": "deepseek-chat",
     "ApiKey": "<deepseek-api-key>"
+  },
+  "Mcp": {
+    "ApiKey": "<output of: openssl rand -hex 32>"
   }
 }
 ```
@@ -158,6 +163,7 @@ Google__DailySyncHour
 Ai__BaseUrl
 Ai__Model
 Ai__ApiKey
+Mcp__ApiKey
 WEBSITE_TIME_ZONE
 ```
 
@@ -341,10 +347,95 @@ Main backend controllers currently include:
 - `/api/reports`
 - `/api/googlesync`
 - `/api/ai/inspection-polish`
+- `/mcp` (Model Context Protocol endpoint for AI assistants, see below)
 
 For request and response details, use Swagger locally in development:
 
 - `http://localhost:5097/swagger`
+
+## AI Assistant Access (MCP)
+
+Schedora includes a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI assistant such as Claude Code, Claude Desktop, Cursor or Codex can work with your Schedora data directly.
+
+### Enable it
+
+1. Generate a key: `openssl rand -hex 32`
+2. Add it to `Backend/appsettings.local.json` (or `Mcp__ApiKey` on Azure):
+
+   ```json
+   { "Mcp": { "ApiKey": "<your-key>" } }
+   ```
+
+3. Restart the backend (`./scripts/schedora.sh restart`). The log shows `✅ MCP server enabled at /mcp`.
+
+If `Mcp:ApiKey` is empty the endpoint is not mapped at all. Keys shorter than 32 characters stop the app at startup. The key only unlocks `/mcp`; it does not work for `/api/*`, and the browser login JWT does not work for `/mcp`. To revoke access, change or remove the key and restart.
+
+Endpoint: `https://schedora.jabinchen.com/mcp` (or `http://127.0.0.1:5097/mcp` locally). Send the key as `Authorization: Bearer <key>` or `X-Api-Key: <key>`. The server uses the Streamable HTTP transport in stateless mode, so it works through Cloudflare Tunnel without session affinity.
+
+### Connect your AI
+
+Claude Code:
+
+```bash
+claude mcp add --transport http schedora https://schedora.jabinchen.com/mcp \
+  --header "Authorization: Bearer <your-key>"
+```
+
+Cursor (`~/.cursor/mcp.json`) and other clients that accept a URL plus headers:
+
+```json
+{
+  "mcpServers": {
+    "schedora": {
+      "url": "https://schedora.jabinchen.com/mcp",
+      "headers": { "Authorization": "Bearer <your-key>" }
+    }
+  }
+}
+```
+
+Claude Desktop (`claude_desktop_config.json`), through the `mcp-remote` bridge:
+
+```json
+{
+  "mcpServers": {
+    "schedora": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://schedora.jabinchen.com/mcp", "--header", "Authorization:${SCHEDORA_AUTH}"],
+      "env": { "SCHEDORA_AUTH": "Bearer <your-key>" }
+    }
+  }
+}
+```
+
+Codex CLI (`~/.codex/config.toml`), with the key in the `SCHEDORA_MCP_KEY` environment variable:
+
+```toml
+[mcp_servers.schedora]
+url = "https://schedora.jabinchen.com/mcp"
+bearer_token_env_var = "SCHEDORA_MCP_KEY"
+```
+
+### Tools
+
+| Tool | What it does |
+| --- | --- |
+| `search_properties` | Find properties by address fragment; returns ids, billing policy, open task count, last inspection |
+| `get_property` | One property's details, tenant contacts, open tasks and recent inspections |
+| `list_task_types` | Task type ids (Move In, Move Out, Routine, ...) |
+| `list_tasks` | Open inspection tasks, filtered by NZ date range and/or property |
+| `create_task` | Schedule an inspection (synced to Google Calendar like the web app) |
+| `update_task` | Reschedule or edit a task; only the fields passed change |
+| `complete_task` | Mark a task done and move it into inspection history |
+| `delete_task` | Delete a cancelled task without recording an inspection |
+| `list_inspection_history` | Completed inspections by date range, property or address |
+| `get_payroll_report` | Charged inspections, work units and parking fees for a period |
+| `search_tenant_contacts` | Tenant phone, email and lease end by address, phone or email |
+| `list_move_in_workflows` | Active move-in workflows with stage and checklist |
+| `update_move_in_checklist_item` | Tick or untick a move-in checklist item |
+| `polish_inspection_notes` | Turn rough notes into the standard NZ inspection wording |
+
+Dates and times without an offset are treated as New Zealand local time (`Pacific/Auckland`), and all returned times are in NZ time. Writes go through the same services as the web app, so validation and Google sync behave the same.
 
 ## Google Sync
 
