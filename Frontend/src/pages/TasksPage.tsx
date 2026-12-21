@@ -22,6 +22,7 @@ import { getSuggestedBillable } from '../utils/billingPolicy';
 import { AddTaskModal } from './tasks/AddTaskModal';
 import { TaskDraftBar } from './tasks/TaskDraftBar';
 import { formatTaskDate, tagStyle } from './tasks/taskUi';
+import { toRecentYear, toUpcomingYear } from '../utils/typedDate';
 
 const ModalTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span style={{ fontSize: '15px', fontWeight: 600, color: '#37352F' }}>
@@ -41,6 +42,7 @@ const TasksPage: React.FC = () => {
   const [completingTask,      setCompletingTask]      = useState<CombinedTask | null>(null);
   const [editingKey,          setEditingKey]          = useState<string | null>(null);
   const [editingRecord,       setEditingRecord]       = useState<CombinedTask | null>(null);
+  const [savingEdit,          setSavingEdit]          = useState(false);
   const [aiTaskText,          setAiTaskText]          = useState('');
   const [aiDraftLoading,      setAiDraftLoading]      = useState(false);
   const [isAiDraftApplied,    setIsAiDraftApplied]    = useState(false);
@@ -260,6 +262,12 @@ const TasksPage: React.FC = () => {
 
   // ── Inline edit ─────────────────────────────────────────────
   const startEdit = useCallback((record: CombinedTask) => {
+    if (savingEdit) return;
+    if (editingKey && rowForm.isFieldsTouched()) {
+      message.info('Save or cancel the task you are editing first');
+      return;
+    }
+    rowForm.resetFields();
     setEditingKey(`inspection-${record.id}`);
     setEditingRecord(record);
     rowForm.setFieldsValue({
@@ -269,7 +277,7 @@ const TasksPage: React.FC = () => {
       scheduledAt: record.scheduledAt ? dayjs(record.scheduledAt) : null,
       notes:       record.notes || '',
     });
-  }, [rowForm]);
+  }, [rowForm, editingKey, savingEdit]);
 
   const cancelEdit = useCallback(() => {
     setEditingKey(null);
@@ -281,16 +289,20 @@ const TasksPage: React.FC = () => {
     try {
       if (!editingRecord) return;
       const values = await rowForm.validateFields();
-      await updateInspectionTask(editingRecord.id, {
+      setSavingEdit(true);
+      const saved = await updateInspectionTask(editingRecord.id, {
         propertyId:  values.propertyId,
         type:        values.type,
         isBillable:  values.isBillable,
         scheduledAt: values.scheduledAt ? values.scheduledAt.toISOString() : undefined,
         notes:       values.notes || '',
       });
-      cancelEdit();
+      // Keep the typed values on screen when saving fails.
+      if (saved) cancelEdit();
     } catch {
       // Error handled by hook
+    } finally {
+      setSavingEdit(false);
     }
   }, [editingRecord, rowForm, updateInspectionTask, cancelEdit]);
 
@@ -325,7 +337,7 @@ const TasksPage: React.FC = () => {
           {/* Time */}
           <div style={cellText}>
             {isEditing ? (
-              <Form.Item name="scheduledAt" style={{ margin: 0 }}>
+              <Form.Item name="scheduledAt" style={{ margin: 0 }} normalize={value => toUpcomingYear(value)}>
                 <DatePicker showTime format={['MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']} style={{ width: '100%' }} placeholder="03/02 10am" size="small" />
               </Form.Item>
             ) : (
@@ -378,8 +390,8 @@ const TasksPage: React.FC = () => {
           <Space className="tasks-row-actions" size={4} onClick={(e) => e.stopPropagation()}>
             {isEditing ? (
               <>
-                <Button size="small" type="primary" icon={<SaveOutlined />} onClick={saveEdit}>Save</Button>
-                <Button size="small" icon={<CloseOutlined />} onClick={cancelEdit}>Cancel</Button>
+                <Button size="small" type="primary" icon={<SaveOutlined />} loading={savingEdit} onClick={saveEdit}>Save</Button>
+                <Button size="small" icon={<CloseOutlined />} disabled={savingEdit} onClick={cancelEdit}>Cancel</Button>
               </>
             ) : (
               <>
@@ -412,7 +424,7 @@ const TasksPage: React.FC = () => {
             <div style={cellText}>
               {isEditing ? (
                 <Form.Item name="notes" style={{ margin: 0 }}>
-                  <Input placeholder="Notes" size="small" />
+                  <Input.TextArea placeholder="Notes" size="small" autoSize={{ minRows: 1, maxRows: 10 }} />
                 </Form.Item>
               ) : record.notes ? (
                 <Tooltip title={record.notes}>
@@ -557,7 +569,7 @@ const TasksPage: React.FC = () => {
       <Modal title={<ModalTitle>Complete Task</ModalTitle>} open={isCompleteModalOpen} onOk={handleComplete}
         onCancel={closeCompleteModal} okText="Confirm" cancelText="Cancel" destroyOnHidden width={400} styles={modalStyles}>
         <Form form={completeForm} layout="vertical">
-          <Form.Item name="executionDate" label="Execution Date" rules={[{ required: true, message: 'Please select a date' }]}>
+          <Form.Item name="executionDate" label="Execution Date" normalize={value => toRecentYear(value)} rules={[{ required: true, message: 'Please select a date' }]}>
             <DatePicker showTime format={['YYYY-MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']} style={{ width: '100%' }} placeholder="03/02 10am" />
           </Form.Item>
           <Form.Item name="parkingFee" label="Parking Fee (optional)">

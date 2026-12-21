@@ -11,6 +11,7 @@ import { formatInspectionTemplateForCopy } from '../utils/inspectionTextFormat';
 import { USERNAME_KEY } from '../auth/session';
 import { clearInspectDraft, readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
 import type { InspectDraft } from '../utils/inspectDraft';
+import { toRecentYear } from '../utils/typedDate';
 import type {
   AiInspectionPolishResponse,
   CombinedTask,
@@ -314,7 +315,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
         destroyOnHidden
       >
         <Form form={completeForm} layout="vertical">
-          <Form.Item name="executionDate" label="Execution Date" rules={[{ required: true, message: 'Please select a date' }]}>
+          <Form.Item name="executionDate" label="Execution Date" normalize={value => toRecentYear(value)} rules={[{ required: true, message: 'Please select a date' }]}>
             <DatePicker
               showTime
               format={['YYYY-MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']}
