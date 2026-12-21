@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using InspectionApi.Models.DTOs;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -39,7 +40,8 @@ namespace InspectionApi.Services
 
             var baseUrl = (_config["Ai:BaseUrl"] ?? "https://api.deepseek.com").TrimEnd('/');
             var model = _config["Ai:Model"] ?? "deepseek-chat";
-            var cacheKey = BuildCacheKey(request, model);
+            var userPrompt = AiInspectionPromptBuilder.BuildUserPrompt(request);
+            var cacheKey = BuildCacheKey(model, userPrompt);
             if (_cache.TryGetValue(cacheKey, out AiInspectionPolishResponseDto? cached) && cached != null)
             {
                 _logger.LogInformation("AI inspection polish cache hit");
@@ -54,12 +56,12 @@ namespace InspectionApi.Services
                 model,
                 thinking = new { type = "disabled" },
                 temperature = 0.2,
-                max_tokens = 1200,
+                max_tokens = GetMaxTokens(request),
                 response_format = new { type = "json_object" },
                 messages = new[]
                 {
                     new { role = "system", content = AiInspectionPromptBuilder.SystemPrompt },
-                    new { role = "user", content = AiInspectionPromptBuilder.BuildUserPrompt(request) }
+                    new { role = "user", content = userPrompt }
                 }
             };
 
@@ -98,18 +100,21 @@ namespace InspectionApi.Services
             return result;
         }
 
-        private static string BuildCacheKey(
-            AiInspectionPolishRequestDto request,
-            string model)
+        // Full output translates all three English fields, so a truncated reply would be invalid JSON.
+        private static int GetMaxTokens(AiInspectionPolishRequestDto request) =>
+            request.HasAudienceNotes
+            || AiInspectionPromptBuilder.IsMoveInInspection(request.InspectionType)
+            || NormalizeOutputMode(request.OutputMode) == "full"
+                ? 2400
+                : 1200;
+
+        private static string BuildCacheKey(string model, string userPrompt)
         {
             var raw = JsonSerializer.Serialize(new
             {
                 model,
-                outputMode = NormalizeOutputMode(request.OutputMode),
-                address = request.Address?.Trim() ?? string.Empty,
-                inspectionType = request.InspectionType?.Trim() ?? string.Empty,
-                notes = request.Notes.Trim(),
-                request.IsBillable
+                systemPrompt = AiInspectionPromptBuilder.SystemPrompt,
+                userPrompt
             }, JsonOptions);
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
             return $"ai-inspection-polish:{hash}";
@@ -119,12 +124,18 @@ namespace InspectionApi.Services
             AiInspectionPolishRequestDto request,
             AiInspectionPolishResponseDto result)
         {
-            if (!string.Equals(NormalizeOutputMode(request.OutputMode), "generalOnly", StringComparison.Ordinal))
-                return;
+            result.EnglishGeneralText = Regex.Replace(
+                result.EnglishGeneralText ?? string.Empty,
+                @"(\*\*\*?|___?)(?=\S)([^\r\n]+?)(?<=\S)\1",
+                "$2");
 
-            result.EnglishTenantText = string.Empty;
-            result.EnglishLandlordText = string.Empty;
-            result.ChineseReferenceText = string.Empty;
+            var generalOnly = NormalizeOutputMode(request.OutputMode) == "generalOnly";
+            if (generalOnly || (request.HasAudienceNotes && string.IsNullOrWhiteSpace(request.TenantNotes)))
+                result.EnglishTenantText = string.Empty;
+            if (generalOnly || (request.HasAudienceNotes && string.IsNullOrWhiteSpace(request.LandlordNotes)))
+                result.EnglishLandlordText = string.Empty;
+            if (generalOnly)
+                result.ChineseReferenceText = string.Empty;
         }
 
         private static string NormalizeOutputMode(string? outputMode) =>

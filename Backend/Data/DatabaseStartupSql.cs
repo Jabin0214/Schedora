@@ -16,6 +16,10 @@ namespace InspectionApi.Data
         public const string PropertiesTableSql = @"
                 ALTER TABLE ""Properties""
                 ADD COLUMN IF NOT EXISTS ""PropertyCondition"" text NULL;
+                ALTER TABLE ""Properties""
+                ADD COLUMN IF NOT EXISTS ""OwnerName"" character varying(300) NULL;
+                ALTER TABLE ""Properties""
+                ADD COLUMN IF NOT EXISTS ""IsActive"" boolean NOT NULL DEFAULT true;
             ";
 
         public const string InspectionTasksTableSql = @"

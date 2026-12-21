@@ -111,7 +111,10 @@ namespace InspectionApi.Controllers
                     return BadRequest(new { message = $"指定的任务类型不存在: {dto.Type}" });
                 if (dto.WorkUnits.HasValue && dto.WorkUnits.Value is not (1 or 2))
                     return BadRequest(new { message = "工时计数只能是1或2" });
+                if (dto.PropertyId.HasValue && !await _context.Properties.AnyAsync(p => p.Id == dto.PropertyId.Value))
+                    return BadRequest(new { message = "指定的物业不存在" });
 
+                if (dto.PropertyId.HasValue) record.PropertyId = dto.PropertyId.Value;
                 record.ExecutionDate = parsedDate;
                 record.Type          = (InspectionType)dto.Type;
                 record.IsCharged     = dto.IsCharged;
@@ -126,6 +129,27 @@ namespace InspectionApi.Controllers
             {
                 _logger.LogError(ex, "更新记录失败, ID: {Id}", id);
                 return StatusCode(500, new { message = "更新失败，请稍后重试" });
+            }
+        }
+
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteInspectionRecord(int id)
+        {
+            try
+            {
+                var record = await _context.InspectionRecords.FindAsync(id);
+                if (record == null)
+                    return NotFound(new { message = $"未找到ID为{id}的记录" });
+
+                _context.InspectionRecords.Remove(record);
+                await _context.SaveChangesAsync();
+                _logger.LogInformation("删除记录成功, ID: {Id}", id);
+                return NoContent();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "删除记录失败, ID: {Id}", id);
+                return StatusCode(500, new { message = "删除失败，请稍后重试" });
             }
         }
 

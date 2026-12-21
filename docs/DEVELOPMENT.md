@@ -123,6 +123,14 @@ Useful endpoints:
 
 ## Property Information Page
 
+Property owner and portfolio status are stored as `OwnerName` and `IsActive`. The additive columns are maintained by `PropertiesTableSql` on startup. Existing fields, contacts and inspection records remain intact when a property becomes inactive.
+
+- `GET /api/properties` returns active properties. Use `includeInactive=true` for the portfolio status filter. Individual property endpoints remain available for inactive IDs.
+- The property list preserves its existing columns and adds Owner and Status, with address/owner search.
+- Same-owner active properties share `BillingPolicy`. New/transferred properties inherit the active owner's policy; transfer to an unknown owner defaults to three months. Editing an active property's policy applies to the owner's other active properties. Owner comparison ignores case and repeated whitespace, not punctuation or partial names.
+- Operational task lists and AI property suggestions exclude inactive properties. `GET /api/inspectiontasks?includeInactive=true` supports archived property details. New task creation/reassignment rejects inactive properties. Existing schedules, recorded charges and history are preserved.
+- The September 2026 Palace portfolio refresh excludes rent, system accounting rows and the inactive transfer duplicate. Source reports and import snapshots belong in private local storage, never git. Use full owner names only when unambiguously supplied in active transfer notes; otherwise retain the source label without guessing legal names.
+
 Each property has a dedicated information page at:
 
 ```text
@@ -149,21 +157,21 @@ Inspection task notes no longer have the old 500-character validation limit. Kee
 
 The Inspect page can complete a task in place through the existing inspection task completion API.
 
+Inspect page drafts:
+
+- Tenant and landlord notes, plus the last AI result, are autosaved per user and task in browser storage (`Frontend/src/utils/inspectDraft.ts`). They do not reach the server or other devices, and are cleared when the task is completed there.
+- The task's own notes are shown read-only. "保存检查记录" replaces them with the English General text.
+
 ## AI Inspection Wording
 
 `AiInspectionPromptBuilder` controls the model prompt for inspection note polishing.
 
-The `englishGeneralText` output is expected to keep these exact labels:
+The `englishGeneralText` output is plain text and starts with `General Notes`.
 
-- General Notes
-- Overall Presentation
-- Tenant Care
-- Maintenance
-- Risk Areas
-- Assessment
-- Specific Advice
-- Tenant Tasks
-- Owner Notifications
+- Routine and move-out: Overall Presentation, Tenant Care, Maintenance, Risk Areas, Assessment.
+- Move-in: Overall Presentation, Tenant Care, Move-in Checks & Observations (fixed eight-item checklist), Assessment.
+
+When `tenantNotes` or `landlordNotes` is sent, each recipient text uses only its own box; a blank box returns an empty text. Requests with only `notes` (including the MCP tool) let the model classify the findings.
 
 Update `Backend.Tests/AiInspectionPromptBuilderTests.cs` when changing this contract.
 

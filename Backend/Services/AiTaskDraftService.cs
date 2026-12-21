@@ -328,6 +328,7 @@ namespace InspectionApi.Services
 
             var queryTokens = Tokenize(query);
             var properties = await _context.Properties
+                .Where(p => p.IsActive)
                 .OrderBy(p => p.Address)
                 .ToListAsync(cancellationToken);
 

@@ -11,6 +11,31 @@ namespace Backend.Tests;
 public class InspectionRecordsControllerDataSafetyTests
 {
     [Fact]
+    public async Task UpdateAndDeleteAffectOnlyTheSelectedRecord()
+    {
+        await using var context = CreateContext();
+        var original = new Property { Address = "206B Union Street" };
+        var corrected = new Property { Address = "206A Union Street" };
+        context.Properties.AddRange(original, corrected);
+        context.TaskTypes.Add(new TaskType { Id = 2, Name = "Routine", Color = "green", DisplayOrder = 0 });
+        await context.SaveChangesAsync();
+        var first = new InspectionRecord { PropertyId = original.Id, ExecutionDate = DateTimeOffset.UtcNow, Type = InspectionType.Routine };
+        var second = new InspectionRecord { PropertyId = original.Id, ExecutionDate = DateTimeOffset.UtcNow, Type = InspectionType.Routine };
+        context.InspectionRecords.AddRange(first, second);
+        await context.SaveChangesAsync();
+        var controller = new InspectionRecordsController(context, NullLogger<InspectionRecordsController>.Instance);
+        var dto = new InspectionRecordUpdateDto { PropertyId = corrected.Id, ExecutionDate = "2026-11-19T11:00:00+13:00", Type = 2 };
+        Assert.IsType<NoContentResult>(await controller.UpdateInspectionRecord(first.Id, dto));
+        Assert.Equal(corrected.Id, first.PropertyId);
+        Assert.Equal(original.Id, second.PropertyId);
+        dto.PropertyId = 99999;
+        Assert.IsType<BadRequestObjectResult>(await controller.UpdateInspectionRecord(first.Id, dto));
+        Assert.Equal(corrected.Id, first.PropertyId);
+        Assert.IsType<NoContentResult>(await controller.DeleteInspectionRecord(first.Id));
+        Assert.Equal(second.Id, (await context.InspectionRecords.SingleAsync()).Id);
+        Assert.IsType<NotFoundObjectResult>(await controller.DeleteInspectionRecord(first.Id));
+    }
+    [Fact]
     public async Task UpdateInspectionRecordRejectsMissingTaskType()
     {
         await using var context = CreateContext();

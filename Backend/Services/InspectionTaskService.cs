@@ -63,9 +63,10 @@ namespace InspectionApi.Services
             BillingPolicy = billingPolicy
         };
 
-        public async Task<IEnumerable<InspectionTaskDto>> GetAllTasksAsync(CancellationToken cancellationToken = default)
+        public async Task<IEnumerable<InspectionTaskDto>> GetAllTasksAsync(CancellationToken cancellationToken = default, bool includeInactive = false)
         {
             var tasks = await _context.InspectionTasks
+                .Where(t => includeInactive || (t.Property != null && t.Property.IsActive))
                 .Include(t => t.Property)
                 .OrderByDescending(t => t.ScheduledAt)
                 .ToListAsync(cancellationToken);
@@ -77,6 +78,7 @@ namespace InspectionApi.Services
         {
             var property = await _context.Properties.FindAsync(dto.PropertyId)
                 ?? throw new ArgumentException("指定的物业不存在");
+            if (!property.IsActive) throw new ArgumentException("该物业已停管，不能创建任务");
             await EnsureTaskTypeExistsAsync(dto.Type);
 
             var scheduledAt = string.IsNullOrEmpty(dto.ScheduledAt)
@@ -110,6 +112,7 @@ namespace InspectionApi.Services
             {
                 var property = await _context.Properties.FindAsync(dto.PropertyId)
                     ?? throw new ArgumentException("指定的物业不存在");
+                if (!property.IsActive) throw new ArgumentException("该物业已停管，不能分配任务");
                 existingTask.Property = property;
             }
             await EnsureTaskTypeExistsAsync(dto.Type);

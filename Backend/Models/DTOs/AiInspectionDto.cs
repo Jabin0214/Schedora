@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace InspectionApi.Models.DTOs
 {
-    public class AiInspectionPolishRequestDto
+    public class AiInspectionPolishRequestDto : IValidatableObject
     {
         [StringLength(200)]
         public string? Address { get; set; }
@@ -10,9 +10,26 @@ namespace InspectionApi.Models.DTOs
         [StringLength(50)]
         public string? InspectionType { get; set; }
 
-        [Required]
-        [StringLength(1200, MinimumLength = 2)]
+        [StringLength(1200)]
         public string Notes { get; set; } = string.Empty;
+
+        [StringLength(1200)]
+        public string? TenantNotes { get; set; }
+
+        [StringLength(1200)]
+        public string? LandlordNotes { get; set; }
+
+        public bool HasAudienceNotes => TenantNotes != null || LandlordNotes != null;
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if ((Notes?.Trim().Length ?? 0) < 2 &&
+                (TenantNotes?.Trim().Length ?? 0) < 2 &&
+                (LandlordNotes?.Trim().Length ?? 0) < 2)
+            {
+                yield return new ValidationResult("Enter inspection, tenant, or landlord notes.", new[] { nameof(Notes) });
+            }
+        }
 
         public bool IsBillable { get; set; }
 

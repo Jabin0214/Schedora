@@ -19,6 +19,8 @@ export interface Property {
   id: number;
   address: string;
   propertyCondition?: string | null;
+  ownerName?: string | null;
+  isActive?: boolean;
   billingPolicy?: BillingPolicyValue;
   tenantContactCount?: number;
   tenantContactSummary?: string;
@@ -114,6 +116,8 @@ export interface AiInspectionPolishRequest {
   address?: string;
   inspectionType?: string;
   notes: string;
+  tenantNotes?: string;
+  landlordNotes?: string;
   isBillable: boolean;
   outputMode?: 'full' | 'generalOnly';
 }

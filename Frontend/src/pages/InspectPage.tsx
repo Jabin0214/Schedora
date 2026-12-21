@@ -1,7 +1,6 @@
-import React, { useMemo, useEffect, useRef, useState, useCallback } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, DatePicker, InputNumber } from 'antd';
 import { CheckCircleOutlined, ClockCircleOutlined, CopyOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
-import type { TextAreaRef } from 'antd/es/input/TextArea';
 import api from '../api';
 import dayjs from 'dayjs';
 import { useTasks } from '../hooks/useTasks';
@@ -9,6 +8,9 @@ import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import { useTemplates } from '../hooks/useTemplates';
 import { API_ENDPOINTS } from '../config/api';
 import { formatInspectionTemplateForCopy } from '../utils/inspectionTextFormat';
+import { USERNAME_KEY } from '../auth/session';
+import { clearInspectDraft, readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
+import type { InspectDraft } from '../utils/inspectDraft';
 import type {
   AiInspectionPolishResponse,
   CombinedTask,
@@ -18,8 +20,6 @@ import type {
 } from '../types/api';
 
 const { Text, Title } = Typography;
-
-type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 interface InspectCardProps {
   task: CombinedTask;
@@ -31,9 +31,6 @@ interface InspectCardProps {
   onComplete: (id: number, data: TaskCompletionRequest) => Promise<unknown>;
 }
 
-const DEBOUNCE_MS = 800;
-const SAVED_CLEAR_MS = 3000;
-
 const InspectCard: React.FC<InspectCardProps> = ({
   task,
   isOverdue,
@@ -44,86 +41,29 @@ const InspectCard: React.FC<InspectCardProps> = ({
   onComplete,
 }) => {
   const [completeForm] = Form.useForm();
-  const [notes, setNotes] = useState<string>(task.notes ?? '');
-  const [status, setStatus] = useState<SaveStatus>('idle');
+  const [savedNotes, setSavedNotes] = useState<string>(task.notes ?? '');
+  const [username] = useState(() => {
+    try { return window.localStorage.getItem(USERNAME_KEY) ?? ''; }
+    catch { return ''; }
+  });
+  const [draft, setDraft] = useState(() => readInspectDraft(username, task.id));
+  const draftRef = useRef(draft);
+  const completedRef = useRef(false);
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false);
+  const { tenantNotes, landlordNotes, aiResult } = draft;
+  const updateDraft = (patch: Partial<InspectDraft>) => {
+    // An AI reply can arrive after the task is done; do not bring its draft back.
+    if (completedRef.current) return;
+    const next = { ...draftRef.current, ...patch };
+    draftRef.current = next;
+    setDraft(next);
+    setDraftSaveFailed(!writeInspectDraft(username, task.id, next));
+  };
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiResult, setAiResult] = useState<AiInspectionPolishResponse | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
   const [insertLoading, setInsertLoading] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [completeLoading, setCompleteLoading] = useState(false);
-  const notesInputRef = useRef<TextAreaRef>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latestNotesRef = useRef<string>(task.notes ?? '');
-  const lastSavedRef = useRef<string>(task.notes ?? '');
-  const saveSeqRef = useRef<number>(0);
-  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
-
-  const save = useCallback(async (value: string): Promise<boolean> => {
-    if (value === lastSavedRef.current) {
-      return true;
-    }
-    const mySeq = ++saveSeqRef.current;
-    setStatus('saving');
-    const payload: InspectionTaskUpdateRequest = {
-      propertyId: task.propertyId!,
-      scheduledAt: task.scheduledAt,
-      notes: value,
-      type: (task.type ?? 0) as InspectionType,
-      isBillable: task.isBillable ?? false,
-    };
-    const run = saveQueueRef.current.then(async () => {
-      try {
-        // Direct PUT (not useTasks.updateInspectionTask) to avoid its success toast + full refetch on every keystroke.
-        await api.put(`${API_ENDPOINTS.inspectionTasks}/${task.id}`, payload);
-        if (mySeq !== saveSeqRef.current) return false;
-        lastSavedRef.current = value;
-        setStatus('saved');
-        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-        savedTimerRef.current = setTimeout(() => setStatus('idle'), SAVED_CLEAR_MS);
-        return true;
-      } catch (err) {
-        if (mySeq !== saveSeqRef.current) return false;
-        console.warn('[InspectPage] save failed', err);
-        setStatus('error');
-        return false;
-      }
-    });
-    saveQueueRef.current = run.then(() => undefined, () => undefined);
-    return run;
-  }, [task.id, task.propertyId, task.scheduledAt, task.type, task.isBillable]);
-
-  const scheduleSave = useCallback((value: string) => {
-    latestNotesRef.current = value;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      debounceRef.current = null;
-      save(value);
-    }, DEBOUNCE_MS);
-  }, [save]);
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-        if (latestNotesRef.current !== lastSavedRef.current) {
-          save(latestNotesRef.current);
-        }
-      }
-      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-    };
-  }, [save]);
-
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const v = e.target.value;
-    setNotes(v);
-    scheduleSave(v);
-  };
-
-  const handleRetry = () => {
-    save(latestNotesRef.current);
-  };
-
   const copy = async (label: string, text: string) => {
     if (!text.trim()) {
       message.warning('内容为空');
@@ -138,8 +78,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
   };
 
   const handleAiPolish = async (outputMode: 'full' | 'generalOnly' = 'full') => {
-    const rawNotes = notes.trim();
-    if (rawNotes.length < 2) {
+    if (![tenantNotes, landlordNotes].some(value => value.trim().length >= 2)) {
       message.warning('先输入一些检查备注');
       return;
     }
@@ -148,11 +87,14 @@ const InspectCard: React.FC<InspectCardProps> = ({
       const res = await api.post<AiInspectionPolishResponse>(API_ENDPOINTS.aiInspectionPolish, {
         address: task.propertyAddress,
         inspectionType: typeName,
-        notes: rawNotes,
+        notes: '',
+        tenantNotes: tenantNotes.trim(),
+        landlordNotes: landlordNotes.trim(),
         isBillable: task.isBillable ?? false,
         outputMode,
       });
-      setAiResult(res.data);
+      updateDraft({ aiResult: res.data });
+      setAiOpen(true);
     } catch {
       message.error('AI 润色失败，请检查后端 AI 配置');
     } finally {
@@ -173,7 +115,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
   };
 
   const copyNotes = () => {
-    copy('备注', notes);
+    copy('检查记录', savedNotes);
   };
 
   const openComplete = () => {
@@ -193,6 +135,8 @@ const InspectCard: React.FC<InspectCardProps> = ({
         parkingFee: values.parkingFee ?? undefined,
       });
       if (result !== null) {
+        completedRef.current = true;
+        clearInspectDraft(username, task.id);
         setCompleteOpen(false);
         completeForm.resetFields();
       }
@@ -205,21 +149,20 @@ const InspectCard: React.FC<InspectCardProps> = ({
     if (!aiResult?.englishGeneralText) return;
     const nextNotes = aiResult.englishGeneralText;
     setInsertLoading(true);
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-      debounceRef.current = null;
-    }
-    setNotes(nextNotes);
-    latestNotesRef.current = nextNotes;
-    setAiResult(null);
     try {
-      const saved = await save(nextNotes);
-      notesInputRef.current?.focus({ cursor: 'end' });
-      if (saved) {
-        message.success('已插入备注');
-      } else {
-        message.error('已插入备注，但自动保存失败，请点重试');
-      }
+      const payload: InspectionTaskUpdateRequest = {
+        propertyId: task.propertyId!,
+        scheduledAt: task.scheduledAt,
+        notes: nextNotes,
+        type: (task.type ?? 0) as InspectionType,
+        isBillable: task.isBillable ?? false,
+      };
+      await api.put(`${API_ENDPOINTS.inspectionTasks}/${task.id}`, payload);
+      setSavedNotes(nextNotes);
+      setAiOpen(false);
+      message.success('检查记录已保存');
+    } catch {
+      message.error('检查记录保存失败，请重试');
     } finally {
       setInsertLoading(false);
     }
@@ -249,7 +192,9 @@ const InspectCard: React.FC<InspectCardProps> = ({
             {dateLabel || 'No date'}
           </Tag>
           <Tag className="inspect-type-tag">{typeName}</Tag>
-          {task.isBillable && <Tag color="gold" className="inspect-type-tag">Billable</Tag>}
+          <Tag color={task.isBillable ? 'gold' : 'green'} className="inspect-type-tag">
+            {task.isBillable ? 'Charged' : 'Free'}
+          </Tag>
         </div>
         {isOverdue && <Text type="danger" className="inspect-overdue-text">Overdue</Text>}
       </div>
@@ -269,26 +214,37 @@ const InspectCard: React.FC<InspectCardProps> = ({
       >
         {task.propertyAddress ?? '(no address)'}
       </Text>
-      <div className="inspect-notes-shell">
-        <Input.TextArea
-          ref={notesInputRef}
-          className="inspect-notes-input"
-          value={notes}
-          onChange={handleChange}
-          autoSize={{ minRows: 4, maxRows: 12 }}
-          placeholder="记录检查情况…"
-        />
+      {savedNotes.trim() && (
+        <div className="inspect-saved-notes">
+          <Text type="secondary" style={{ fontSize: 12 }}>已保存的备注 / 检查记录</Text>
+          <div className="inspect-saved-notes-text">{savedNotes}</div>
+        </div>
+      )}
+      <div className="inspect-audience-notes">
+        <label>
+          给租客
+          <Input.TextArea
+            value={tenantNotes}
+            onChange={event => updateDraft({ tenantNotes: event.target.value })}
+            autoSize={{ minRows: 2, maxRows: 8 }}
+            maxLength={1200}
+            placeholder="填写要告知租客的事项或需要租客做的事"
+          />
+        </label>
+        <label>
+          给房东
+          <Input.TextArea
+            value={landlordNotes}
+            onChange={event => updateDraft({ landlordNotes: event.target.value })}
+            autoSize={{ minRows: 2, maxRows: 8 }}
+            maxLength={1200}
+            placeholder="填写要向房东汇报的事项"
+          />
+        </label>
       </div>
-      <div className="inspect-save-status">
-        {status === 'saving' && <Text type="secondary">保存中…</Text>}
-        {status === 'saved' && <Text type="success">已保存 ✓</Text>}
-        {status === 'error' && (
-          <>
-            <Text type="danger">保存失败 </Text>
-            <Typography.Link onClick={handleRetry}>重试</Typography.Link>
-          </>
-        )}
-      </div>
+      <Text type={draftSaveFailed ? 'danger' : 'secondary'} style={{ fontSize: 12 }} role="status">
+        {draftSaveFailed ? '自动保存失败，当前浏览器无法保存草稿，请先复制备份' : '草稿自动保存在此浏览器，刷新后可恢复'}
+      </Text>
       <div className="inspect-actions">
         <div className="inspect-template-strip" aria-label="Inspection templates">
           {templateOptions.map(template => (
@@ -304,13 +260,18 @@ const InspectCard: React.FC<InspectCardProps> = ({
           ))}
         </div>
         <Space className="inspect-primary-actions" size={8}>
+        {aiResult && (
+          <Button className="inspect-action-button" onClick={() => setAiOpen(true)}>
+            查看上次 AI 结果
+          </Button>
+        )}
         <Button
           className="inspect-action-button inspect-copy-notes-button"
           size="middle"
           icon={<CopyOutlined />}
           onClick={copyNotes}
         >
-          复制备注
+          复制检查记录
         </Button>
         <Button
           className="inspect-action-button"
@@ -367,21 +328,21 @@ const InspectCard: React.FC<InspectCardProps> = ({
         </Form>
       </Modal>
       <Modal
-        open={aiResult !== null}
+        open={aiOpen && aiResult !== null}
         title="AI 正式话术"
         className="inspect-ai-modal"
-        onCancel={() => setAiResult(null)}
+        onCancel={() => setAiOpen(false)}
         width={760}
         footer={
           <Space className="inspect-ai-footer">
-            <Button onClick={() => setAiResult(null)}>关闭</Button>
+            <Button onClick={() => setAiOpen(false)}>关闭</Button>
             <Button
               type="primary"
               icon={<SwapOutlined />}
               loading={insertLoading}
               onClick={insertGeneralIntoNotes}
             >
-              插入到备注
+              保存检查记录
             </Button>
           </Space>
         }

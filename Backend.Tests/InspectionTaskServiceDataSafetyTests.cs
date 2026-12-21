@@ -11,6 +11,36 @@ namespace Backend.Tests;
 public class InspectionTaskServiceDataSafetyTests
 {
     [Fact]
+    public async Task InactiveTasksRemainStoredButAreExcludedFromOperationalList()
+    {
+        await using var context = CreateContext();
+        var inactive = new Property { Address = "10 Archived Road", IsActive = false };
+        var active = new Property { Address = "20 Current Road" };
+        context.Properties.AddRange(inactive, active);
+        await context.SaveChangesAsync();
+        context.InspectionTasks.AddRange(new InspectionTask { PropertyId = inactive.Id }, new InspectionTask { PropertyId = active.Id });
+        await context.SaveChangesAsync();
+        var service = CreateService(context);
+        Assert.Single(await service.GetAllTasksAsync());
+        Assert.Equal(2, (await service.GetAllTasksAsync(includeInactive: true)).Count());
+        Assert.Equal(2, await context.InspectionTasks.CountAsync());
+    }
+
+    [Fact]
+    public async Task CreatingTaskForInactivePropertyIsRejected()
+    {
+        await using var context = CreateContext();
+        var property = new Property { Address = "10 Archived Road", IsActive = false };
+        context.Properties.Add(property);
+        context.TaskTypes.Add(new TaskType { Id = 2, Name = "Routine" });
+        await context.SaveChangesAsync();
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => CreateService(context).CreateTaskAsync(
+            new InspectionTaskCreateDto { PropertyId = property.Id, Type = 2 }));
+        Assert.Contains("停管", error.Message);
+        Assert.Empty(context.InspectionTasks);
+    }
+
+    [Fact]
     public async Task CompleteTaskPersistsManualBillingChoiceEvenWhenPolicySuggestsFree()
     {
         await using var context = CreateContext();
