@@ -66,7 +66,7 @@ namespace InspectionApi.Services
                 Address = address,
                 AddressKey = addressKey,
                 Stage = WorkflowStage.DeclarationEmail,
-                MoveInAppointmentAt = ParseOptionalDate(dto.MoveInAppointmentAt),
+                MoveInAppointmentAt = ApiDate.ParseOptional(dto.MoveInAppointmentAt),
                 Notes = dto.Notes,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -104,7 +104,7 @@ namespace InspectionApi.Services
 
             workflow.Address = address;
             workflow.AddressKey = addressKey;
-            workflow.MoveInAppointmentAt = ParseOptionalDate(dto.MoveInAppointmentAt);
+            workflow.MoveInAppointmentAt = ApiDate.ParseOptional(dto.MoveInAppointmentAt);
             workflow.Notes = dto.Notes;
             workflow.UpdatedAt = DateTimeOffset.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
@@ -199,11 +199,6 @@ namespace InspectionApi.Services
 
         private static string NormalizeAddressKey(string address) =>
             NormalizeAddressDisplay(address).ToUpperInvariant();
-
-        private static DateTimeOffset? ParseOptionalDate(string? iso) =>
-            string.IsNullOrWhiteSpace(iso)
-                ? null
-                : DateTimeOffset.Parse(iso, null, System.Globalization.DateTimeStyles.RoundtripKind);
 
         private sealed record MoveInChecklistDefinition(string Key, string Label, WorkflowStage Stage);
     }

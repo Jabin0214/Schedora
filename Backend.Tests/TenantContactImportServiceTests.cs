@@ -6,6 +6,32 @@ namespace Backend.Tests;
 public class TenantContactImportServiceTests
 {
     [Fact]
+    public async Task PreviewImportUsesTheActivePropertyWhenAnInactiveDuplicateExists()
+    {
+        var csv = "Property Address Full,Tenant Group Phone 1\n12 Queen Street,021\n";
+        var properties = new[]
+        {
+            new Property { Id = 1, Address = "12 Queen St", IsActive = false },
+            new Property { Id = 2, Address = "12 Queen Street" }
+        };
+
+        var preview = await TenantContactImportService.PreviewImportAsync(ToStream(csv), properties);
+
+        Assert.Equal(2, Assert.Single(preview.MatchedContacts).PropertyId);
+    }
+
+    [Fact]
+    public async Task PreviewImportNamesTheRowThatIsTooLong()
+    {
+        var csv = $"Property Address Full,Tenant Group Phone 1\n12 Queen Street,{new string('1', 81)}\n";
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => TenantContactImportService.PreviewImportAsync(
+            ToStream(csv), new[] { new Property { Id = 2, Address = "12 Queen Street" } }));
+
+        Assert.Contains("phone for '12 Queen Street'", error.Message);
+    }
+
+    [Fact]
     public async Task PreviewImportParsesPalaceCsvAndMatchesNormalizedPropertyAddress()
     {
         var csv = """

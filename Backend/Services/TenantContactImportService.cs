@@ -58,8 +58,11 @@ namespace InspectionApi.Services
 
             var propertyLookup = properties
                 .GroupBy(p => NormalizeAddress(p.Address))
-                .Where(g => !string.IsNullOrWhiteSpace(g.Key) && g.Count() == 1)
-                .ToDictionary(g => g.Key, g => g.Single());
+                .Where(g => !string.IsNullOrWhiteSpace(g.Key))
+                // A transferred property can leave an inactive duplicate; the active one owns the contacts.
+                .Select(g => (g.Key, Matches: g.Count(p => p.IsActive) == 1 ? g.Where(p => p.IsActive).ToList() : g.ToList()))
+                .Where(g => g.Matches.Count == 1)
+                .ToDictionary(g => g.Key, g => g.Matches[0]);
             var header = rows[headerIndex];
             var addressIndex = FindColumn(header, "Property Address Full", "Address");
             var phoneIndex = FindColumn(header, "Tenant Group Phone 1", "Phone");
@@ -89,6 +92,11 @@ namespace InspectionApi.Services
 
                 if (propertyLookup.TryGetValue(NormalizeAddress(sourceAddress), out var property))
                 {
+                    RequireMaxLength(sourceAddress, "address", sourceAddress, 200);
+                    RequireMaxLength(sourceAddress, "phone", phone, 80);
+                    RequireMaxLength(sourceAddress, "email", email, 500);
+                    RequireMaxLength(sourceAddress, "lease end date", leaseDateEnded, 50);
+
                     var key = ContactKey(property.Id, sourceAddress, phone, email, leaseDateEnded);
                     if (!matchedContactKeys.Add(key))
                         continue;
@@ -165,6 +173,13 @@ namespace InspectionApi.Services
                 phone.Trim().ToLowerInvariant(),
                 email.Trim().ToLowerInvariant(),
                 leaseDateEnded.Trim().ToLowerInvariant());
+        }
+
+        private static void RequireMaxLength(string address, string field, string value, int maxLength)
+        {
+            if (value.Length > maxLength)
+                throw new InvalidDataException(
+                    $"The {field} for '{address}' is longer than {maxLength} characters. Shorten it in the CSV and try again.");
         }
 
         private static string GetCell(IReadOnlyList<string> row, int index)

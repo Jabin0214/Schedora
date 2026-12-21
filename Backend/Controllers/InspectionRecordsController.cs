@@ -33,6 +33,10 @@ namespace InspectionApi.Controllers
             [FromQuery] string? address,
             [FromQuery] int? propertyId)
         {
+            // Npgsql only accepts UTC values for timestamptz.
+            startDate = startDate?.ToUniversalTime();
+            endDate = endDate?.ToUniversalTime();
+
             // 日期范围校验（按地址或属性ID搜索时跳过）
             if (string.IsNullOrWhiteSpace(address) && !propertyId.HasValue && startDate.HasValue && endDate.HasValue)
             {
@@ -115,7 +119,7 @@ namespace InspectionApi.Controllers
                     return BadRequest(new { message = "指定的物业不存在" });
 
                 if (dto.PropertyId.HasValue) record.PropertyId = dto.PropertyId.Value;
-                record.ExecutionDate = parsedDate;
+                record.ExecutionDate = parsedDate.ToUniversalTime();
                 record.Type          = (InspectionType)dto.Type;
                 record.IsCharged     = dto.IsCharged;
                 record.WorkUnits     = dto.WorkUnits ?? GetDefaultWorkUnits(record.Type);
