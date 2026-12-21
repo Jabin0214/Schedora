@@ -77,6 +77,9 @@ namespace InspectionApi.Controllers
             if (!Enum.TryParse<BillingPolicy>(dto.BillingPolicy, out var billingPolicy) || !Enum.IsDefined(billingPolicy))
                 return BadRequest(new { message = $"无效的计费策略: {dto.BillingPolicy}" });
 
+            if (dto.IsActive && await HasActiveDuplicateAsync(dto.Address))
+                return BadRequest(new { message = $"已有相同地址的在管物业: {dto.Address}" });
+
             var ownerName = CleanOwner(dto.OwnerName);
             var siblings = await FindOwnerProperties(ownerName);
             if (siblings.Count > 0)
@@ -110,6 +113,13 @@ namespace InspectionApi.Controllers
             if (existing == null)
                 return NotFound(new { message = $"未找到ID为{id}的物业" });
 
+            var isActive = dto.IsActive ?? existing.IsActive;
+            // Only check what this edit changes, so an existing duplicate can still be edited.
+            var addressChanged = TenantContactImportService.NormalizeAddress(existing.Address)
+                != TenantContactImportService.NormalizeAddress(dto.Address);
+            if (isActive && (addressChanged || !existing.IsActive) && await HasActiveDuplicateAsync(dto.Address, id))
+                return BadRequest(new { message = $"已有相同地址的在管物业: {dto.Address}" });
+
             // Omitted metadata from older clients must not clear owner or reactivate a property.
             var ownerName = CleanOwner(dto.OwnerName ?? existing.OwnerName);
             var ownerChanged = !string.Equals(CleanOwner(existing.OwnerName), ownerName, StringComparison.OrdinalIgnoreCase);
@@ -127,12 +137,23 @@ namespace InspectionApi.Controllers
                 billingPolicy = BillingPolicy.ThreeMonthToggle;
             existing.Address = dto.Address;
             existing.OwnerName = ownerName;
-            existing.IsActive = dto.IsActive ?? existing.IsActive;
+            existing.IsActive = isActive;
             existing.PropertyCondition = dto.PropertyCondition;
             existing.BillingPolicy = billingPolicy;
             await _context.SaveChangesAsync();
             _logger.LogInformation("更新物业成功, ID: {Id}", id);
             return NoContent();
+        }
+
+        // Two active properties with one address make contact import and AI drafts unable to choose.
+        private async Task<bool> HasActiveDuplicateAsync(string address, int? exceptId = null)
+        {
+            var key = TenantContactImportService.NormalizeAddress(address);
+            var addresses = await _context.Properties
+                .Where(p => p.IsActive && p.Id != exceptId)
+                .Select(p => p.Address)
+                .ToListAsync();
+            return key.Length > 0 && addresses.Any(a => TenantContactImportService.NormalizeAddress(a) == key);
         }
 
         private static string? CleanOwner(string? value) => string.IsNullOrWhiteSpace(value)

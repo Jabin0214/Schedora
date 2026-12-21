@@ -15,6 +15,37 @@ public class PropertyPortfolioTests
     private static PropertiesController Controller(AppDbContext db) => new(db, NullLogger<PropertiesController>.Instance);
 
     [Fact]
+    public async Task SecondActivePropertyAtTheSameAddressIsRejected()
+    {
+        await using var db = Db();
+        var active = new Property { Address = "8/12 Queen Street" };
+        var archived = new Property { Address = "8/12 Queen St", IsActive = false };
+        db.Properties.AddRange(active, archived);
+        await db.SaveChangesAsync();
+        var controller = Controller(db);
+
+        Assert.IsType<BadRequestObjectResult>((await controller.PostProperty(
+            new PropertyCreateDto { Address = "8/12 queen st", BillingPolicy = "ThreeMonthToggle" })).Result);
+        Assert.IsType<BadRequestObjectResult>(await controller.PutProperty(archived.Id,
+            new PropertyUpdateDto { Address = archived.Address, BillingPolicy = "ThreeMonthToggle", IsActive = true }));
+        Assert.IsType<NoContentResult>(await controller.PutProperty(active.Id,
+            new PropertyUpdateDto { Address = "8/12 Queen Street", BillingPolicy = "ThreeMonthToggle", PropertyCondition = "Good" }));
+        Assert.Equal(2, await db.Properties.CountAsync());
+    }
+
+    [Fact]
+    public async Task ExistingActiveDuplicateCanStillBeEdited()
+    {
+        await using var db = Db();
+        var first = new Property { Address = "8/12 Queen Street" };
+        db.Properties.AddRange(first, new Property { Address = "8/12 Queen St" });
+        await db.SaveChangesAsync();
+
+        Assert.IsType<NoContentResult>(await Controller(db).PutProperty(first.Id,
+            new PropertyUpdateDto { Address = first.Address, BillingPolicy = "ThreeMonthToggle", IsActive = false }));
+    }
+
+    [Fact]
     public async Task ActiveListExcludesArchivedButDetailsAndHistoryRemain()
     {
         await using var db = Db();
