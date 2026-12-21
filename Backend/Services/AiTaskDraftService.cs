@@ -15,12 +15,18 @@ namespace InspectionApi.Services
         private readonly AppDbContext _context;
         private readonly IAiTaskDraftExtractor _extractor;
         private readonly ILogger<AiTaskDraftService> _logger;
+        private readonly TimeProvider _clock;
+
+        internal static readonly TimeZoneInfo NzTimeZone =
+            TimeZoneInfo.FindSystemTimeZoneById("Pacific/Auckland");
 
         public AiTaskDraftService(
             AppDbContext context,
             IAiTaskDraftExtractor extractor,
-            ILogger<AiTaskDraftService> logger)
+            ILogger<AiTaskDraftService> logger,
+            TimeProvider? clock = null)
         {
+            _clock = clock ?? TimeProvider.System;
             _context = context;
             _extractor = extractor;
             _logger = logger;
@@ -30,7 +36,7 @@ namespace InspectionApi.Services
             AiTaskDraftRequestDto request,
             CancellationToken cancellationToken = default)
         {
-            var extracted = TryExtractLocally(request.Text)
+            var extracted = TryExtractLocally(request.Text, NzToday())
                 ?? await _extractor.ExtractAsync(request, cancellationToken);
             var addressQuery = extracted.AddressQuery?.Trim() ?? string.Empty;
             var candidates = await FindPropertyCandidatesAsync(addressQuery, cancellationToken);
@@ -40,7 +46,7 @@ namespace InspectionApi.Services
             {
                 Status = candidates.Count == 1 ? "ready" : "needsConfirmation",
                 Type = typeId,
-                IsBillable = extracted.IsBillable ?? false,
+                IsBillable = extracted.IsBillable,
                 Notes = string.IsNullOrWhiteSpace(extracted.Notes) ? null : extracted.Notes.Trim(),
                 AddressQuery = addressQuery,
                 PropertyCandidates = candidates
@@ -63,36 +69,67 @@ namespace InspectionApi.Services
             return response;
         }
 
-        private static AiTaskDraftExtractedFields? TryExtractLocally(string text)
+        private DateOnly NzToday() =>
+            DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_clock.GetUtcNow(), NzTimeZone).DateTime);
+
+        // Handles the common short phrases without a provider call. Anything it cannot read
+        // with confidence returns null so the AI extractor decides instead.
+        private static AiTaskDraftExtractedFields? TryExtractLocally(string text, DateOnly today)
         {
             var normalized = Normalize(text);
-            if (!TryExtractAddressQuery(text, out var addressQuery))
-                return null;
-
             if (!TryExtractTaskType(normalized, out var typeName))
                 return null;
 
-            if (!TryExtractScheduledAt(normalized, out var scheduledAt))
+            if (!TryExtractDay(normalized, today, out var date))
                 return null;
 
+            if (!TryExtractTime(normalized, out var time, out var timeText))
+                return null;
+
+            // Remove the time first so "10:30" is never read as street number 10.
+            var withoutTime = normalized.Replace(timeText, " ");
+            if (!TryExtractAddressQuery(withoutTime, out var addressQuery))
+                return null;
+
+            var local = date.ToDateTime(time);
             return new AiTaskDraftExtractedFields
             {
                 AddressQuery = addressQuery,
-                ScheduledAtIso = scheduledAt.ToString("O"),
+                ScheduledAtIso = new DateTimeOffset(local, NzTimeZone.GetUtcOffset(local)).ToString("O"),
                 TypeName = typeName,
                 IsBillable = TryExtractBilling(normalized),
-                Notes = null
+                Notes = ExtractNotes(text, today)
             };
         }
 
         private static bool TryExtractAddressQuery(string text, out string addressQuery)
         {
-            var match = Regex.Match(text, @"\b\d+[A-Za-z]?/\d+[A-Za-z]?\b");
+            // Explicit boundaries: \b does not separate digits from adjacent Chinese characters.
+            var match = Regex.Match(text, @"(?<![a-z0-9/])\d+[a-z]?/\d+[a-z]?(?![a-z0-9])");
             if (!match.Success)
-                match = Regex.Match(text, @"\b\d+[A-Za-z]?\b");
+                match = Regex.Match(text, @"(?<![a-z0-9/])\d+[a-z]?(?![a-z0-9])");
 
             addressQuery = match.Success ? match.Value : string.Empty;
             return match.Success;
+        }
+
+        // Comma-separated parts that carry no task field are extra instructions ("带钥匙").
+        private static string? ExtractNotes(string text, DateOnly today)
+        {
+            var parts = Regex.Split(text, @"[,，;；。\r\n]+")
+                .Select(part => part.Trim())
+                .Where(part => part.Length > 0)
+                .Where(part =>
+                {
+                    var normalized = Normalize(part);
+                    return !TryExtractTaskType(normalized, out _)
+                        && !TryExtractDay(normalized, today, out _)
+                        && !TryExtractTime(normalized, out _, out _)
+                        && !TryExtractAddressQuery(normalized, out _)
+                        && TryExtractBilling(normalized) is null;
+                })
+                .ToList();
+            return parts.Count == 0 ? null : string.Join("，", parts);
         }
 
         private static bool TryExtractTaskType(string normalized, out string typeName)
@@ -119,40 +156,25 @@ namespace InspectionApi.Services
             return false;
         }
 
+        // Null means the text does not say, so the property's billing cycle decides.
         private static bool? TryExtractBilling(string normalized)
         {
-            if (normalized.Contains("不收费") || normalized.Contains("免费") || normalized.Contains("not billable") || normalized.Contains("free"))
+            if (Regex.IsMatch(normalized, @"不\s*(用|要|需要|必)?\s*收费|无需收费|免费|not billable|\bfree\b|\b(no|not|without|don't|do not)\s+charged?\b"))
                 return false;
 
-            if (normalized.Contains("收费") || normalized.Contains("billable") || normalized.Contains("charge"))
+            if (Regex.IsMatch(normalized, @"收费|\bbillable\b|\bcharged?\b"))
                 return true;
 
-            return false;
+            return null;
         }
 
-        private static bool TryExtractScheduledAt(string normalized, out DateTimeOffset scheduledAt)
+        private static bool TryExtractDay(string normalized, DateOnly today, out DateOnly date)
         {
-            scheduledAt = default;
-            if (!TryExtractDay(normalized, out var date))
+            date = default;
+            // A calendar date ("12月24日", "24号") is left to the AI extractor.
+            if (Regex.IsMatch(normalized, @"[\d一二三四五六七八九十]\s*(月|号|日)"))
                 return false;
 
-            if (!TryExtractTime(normalized, out var time))
-                return false;
-
-            scheduledAt = new DateTimeOffset(
-                date.Year,
-                date.Month,
-                date.Day,
-                time.Hour,
-                time.Minute,
-                0,
-                DateTimeOffset.Now.Offset);
-            return true;
-        }
-
-        private static bool TryExtractDay(string normalized, out DateOnly date)
-        {
-            var today = DateOnly.FromDateTime(DateTimeOffset.Now.DateTime);
             if (normalized.Contains("今天"))
             {
                 date = today;
@@ -165,86 +187,92 @@ namespace InspectionApi.Services
                 return true;
             }
 
-            var weekdays = new Dictionary<string, DayOfWeek>
+            var match = Regex.Match(normalized, @"(?<week>下+|这|本)?\s*个?\s*(周|星期|礼拜)(?<day>[一二三四五六日天])");
+            if (!match.Success)
+                return false;
+
+            var dayIndex = "一二三四五六日".IndexOf(match.Groups["day"].Value.Replace('天', '日'), StringComparison.Ordinal);
+            var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            switch (match.Groups["week"].Value)
             {
-                ["周一"] = DayOfWeek.Monday,
-                ["星期一"] = DayOfWeek.Monday,
-                ["周二"] = DayOfWeek.Tuesday,
-                ["星期二"] = DayOfWeek.Tuesday,
-                ["周三"] = DayOfWeek.Wednesday,
-                ["星期三"] = DayOfWeek.Wednesday,
-                ["周四"] = DayOfWeek.Thursday,
-                ["星期四"] = DayOfWeek.Thursday,
-                ["周五"] = DayOfWeek.Friday,
-                ["星期五"] = DayOfWeek.Friday,
-                ["周六"] = DayOfWeek.Saturday,
-                ["星期六"] = DayOfWeek.Saturday,
-                ["周日"] = DayOfWeek.Sunday,
-                ["周天"] = DayOfWeek.Sunday,
-                ["星期日"] = DayOfWeek.Sunday,
-                ["星期天"] = DayOfWeek.Sunday
-            };
-
-            foreach (var (token, dayOfWeek) in weekdays)
-            {
-                if (!normalized.Contains(token))
-                    continue;
-
-                var daysAhead = ((int)dayOfWeek - (int)today.DayOfWeek + 7) % 7;
-                if (daysAhead == 0)
-                    daysAhead = 7;
-
-                date = today.AddDays(daysAhead);
-                return true;
+                case "":
+                    // A bare weekday means the next one, never today.
+                    date = monday.AddDays(dayIndex);
+                    if (date <= today)
+                        date = date.AddDays(7);
+                    return true;
+                case "下":
+                    date = monday.AddDays(7 + dayIndex);
+                    return true;
+                case "这" or "本":
+                    date = monday.AddDays(dayIndex);
+                    return date >= today;
+                default:
+                    return false;
             }
-
-            date = default;
-            return false;
         }
 
-        private static bool TryExtractTime(string normalized, out TimeOnly time)
+        private static bool TryExtractTime(string normalized, out TimeOnly time, out string matchedText)
         {
-            var chinese = Regex.Match(normalized, @"(?<period>上午|早上|下午|晚上)?(?<hour>[一二三四五六七八九十两]{1,3})点(?<half>半)?");
-            if (chinese.Success && TryParseChineseHour(chinese.Groups["hour"].Value, out var chineseHour))
-            {
-                var chineseMinute = chinese.Groups["half"].Success ? 30 : 0;
-                var period = chinese.Groups["period"].Value;
-                if ((period == "下午" || period == "晚上") && chineseHour < 12)
-                    chineseHour += 12;
-                else if ((period == "上午" || period == "早上") && chineseHour == 12)
-                    chineseHour = 0;
+            time = default;
+            matchedText = string.Empty;
 
-                time = new TimeOnly(chineseHour, chineseMinute);
-                return true;
-            }
-
-            var numeric = Regex.Match(normalized, @"(?<hour>\d{1,2})(:(?<minute>\d{2})|\s*(点|pm|am))");
-            if (!numeric.Success || !int.TryParse(numeric.Groups["hour"].Value, out var hour))
-            {
-                time = default;
+            var match = Regex.Match(
+                normalized,
+                @"(?<period>上午|早上|中午|下午|傍晚|晚上)?\s*(?<![\d/:])(?<hour>\d{1,2}|[一二三四五六七八九十两]{1,3})\s*点(?<minute>半|一刻|三刻|\d{2}(?![\d/])|[一二三四五六七八九十]{1,3})?分?");
+            if (!match.Success)
+                match = Regex.Match(
+                    normalized,
+                    @"(?<period>上午|早上|中午|下午|傍晚|晚上)?\s*(?<![\d/:])(?<hour>\d{1,2})(:(?<minute>\d{2})(?!\d)\s*(?<ampm>am|pm)?|\s*(?<ampm>am|pm))(?![a-z])");
+            if (!match.Success)
                 return false;
-            }
 
-            var minute = numeric.Groups["minute"].Success
-                ? int.Parse(numeric.Groups["minute"].Value, CultureInfo.InvariantCulture)
-                : 0;
-
-            if ((normalized.Contains("下午") || normalized.Contains("晚上") || normalized.Contains("pm")) && hour < 12)
-                hour += 12;
-            else if ((normalized.Contains("上午") || normalized.Contains("早上") || normalized.Contains("am")) && hour == 12)
-                hour = 0;
-
-            if (hour is < 0 or > 23 || minute is < 0 or > 59)
-            {
-                time = default;
+            var hourText = match.Groups["hour"].Value;
+            if (!TryParseNumber(hourText, out var hour))
                 return false;
+
+            var minute = 0;
+            var minuteText = match.Groups["minute"].Value;
+            if (minuteText == "半")
+                minute = 30;
+            else if (minuteText == "一刻")
+                minute = 15;
+            else if (minuteText == "三刻")
+                minute = 45;
+            else if (minuteText.Length > 0 && !TryParseNumber(minuteText, out minute))
+                return false;
+
+            var period = match.Groups["ampm"].Success ? match.Groups["ampm"].Value : match.Groups["period"].Value;
+            switch (period)
+            {
+                case "晚上" when hour == 12:
+                    return false; // Midnight of which day? Let the AI extractor decide.
+                case "下午" or "傍晚" or "晚上" or "pm" when hour < 12:
+                case "中午" when hour is >= 1 and <= 3:
+                    hour += 12;
+                    break;
+                case "上午" or "早上" or "am" when hour == 12:
+                    hour = 0;
+                    break;
+                // Inspections are not at 3 am: "三点" without a period means the afternoon.
+                case "" when hour is >= 1 and <= 6 && !hourText.StartsWith('0'):
+                    hour += 12;
+                    break;
             }
+
+            if (hour > 23 || minute > 59)
+                return false;
 
             time = new TimeOnly(hour, minute);
+            matchedText = match.Value;
             return true;
         }
 
-        private static bool TryParseChineseHour(string value, out int hour)
+        private static bool TryParseNumber(string value, out int number) =>
+            int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out number)
+            || TryParseChineseNumber(value, out number);
+
+        private static bool TryParseChineseNumber(string value, out int number)
         {
             var map = new Dictionary<char, int>
             {
@@ -262,32 +290,32 @@ namespace InspectionApi.Services
 
             if (value == "十")
             {
-                hour = 10;
+                number = 10;
                 return true;
             }
 
             if (value.StartsWith('十') && value.Length == 2 && map.TryGetValue(value[1], out var afterTen))
             {
-                hour = 10 + afterTen;
+                number = 10 + afterTen;
                 return true;
             }
 
             if (value.EndsWith('十') && value.Length == 2 && map.TryGetValue(value[0], out var beforeTen))
             {
-                hour = beforeTen * 10;
-                return hour <= 23;
+                number = beforeTen * 10;
+                return true;
             }
 
             if (value.Length == 3 && value[1] == '十' && map.TryGetValue(value[0], out var tens) && map.TryGetValue(value[2], out var ones))
             {
-                hour = tens * 10 + ones;
-                return hour <= 23;
+                number = tens * 10 + ones;
+                return true;
             }
 
-            if (value.Length == 1 && map.TryGetValue(value[0], out hour))
+            if (value.Length == 1 && map.TryGetValue(value[0], out number))
                 return true;
 
-            hour = default;
+            number = default;
             return false;
         }
 
@@ -453,7 +481,7 @@ namespace InspectionApi.Services
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions");
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
 
-            var now = DateTimeOffset.Now;
+            var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, AiTaskDraftService.NzTimeZone);
             var payload = new
             {
                 model,
@@ -467,7 +495,7 @@ namespace InspectionApi.Services
                     new
                     {
                         role = "user",
-                        content = $"Current local time: {now:O}\nTask instruction: {request.Text}"
+                        content = $"Current local time: {now:O} ({now.DayOfWeek})\nTask instruction: {request.Text}"
                     }
                 }
             };

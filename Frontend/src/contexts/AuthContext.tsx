@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../api';
+import api, { isAxiosError } from '../api';
 import {
   clearSession,
   SESSION_EXPIRED_EVENT,
@@ -37,7 +37,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const controller = new AbortController();
     (async () => {
       try {
-        const res = await api.get('/api/auth/verify', { signal: controller.signal });
+        const res = await api.get('/api/auth/verify', {
+          signal: controller.signal,
+          timeout: 10000,
+        });
         if (cancelled) return;
         if (res.data?.valid) {
           setToken(stored);
@@ -47,11 +50,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setToken(null);
           setUsername(null);
         }
-      } catch {
+      } catch (error) {
         if (cancelled) return;
-        clearSession();
-        setToken(null);
-        setUsername(null);
+        // Only a rejected token ends the session. With no signal or a server restart the
+        // stored token may still be good, and any later 401 signs the user out anyway.
+        if (isAxiosError(error) && error.response?.status === 401) {
+          clearSession();
+          setToken(null);
+          setUsername(null);
+        }
       } finally {
         if (!cancelled) setIsLoading(false);
       }

@@ -11,6 +11,7 @@ import type {
 } from '../../types/api';
 import { modalStyles } from '../../components/modalStyles';
 import { isSixMonthFreePolicy } from '../../utils/billingPolicy';
+import { toUpcomingYear } from '../../utils/typedDate';
 import { disabledMinutes, tagStyle } from './taskUi';
 
 const { TextArea } = Input;
@@ -95,6 +96,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
       onOk={onOk}
       onCancel={onCancel}
       confirmLoading={submitting}
+      okButtonProps={{ disabled: recordsLoading }}
       okText="Add"
       cancelText="Cancel"
       destroyOnHidden
@@ -244,7 +246,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
           <Select options={[{ value: false, label: 'Free' }, { value: true, label: 'Charged' }]} />
         </Form.Item>
 
-        <Form.Item name="scheduledAt" label="Scheduled Time">
+        <Form.Item name="scheduledAt" label="Scheduled Time" normalize={value => toUpcomingYear(value)}>
           <DatePicker
             showTime={{ format: 'HH:mm', hideDisabledOptions: true, disabledMinutes: () => disabledMinutes }}
             format={['YYYY-MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']}

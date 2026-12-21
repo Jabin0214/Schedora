@@ -150,7 +150,8 @@ export interface AiTaskDraftResponse {
   propertyAddress?: string;
   scheduledAt?: string;
   type: InspectionType;
-  isBillable: boolean;
+  /** Null when the instruction did not mention charging. */
+  isBillable?: boolean | null;
   notes?: string;
   addressQuery: string;
   propertyCandidates: AiTaskDraftPropertyCandidate[];

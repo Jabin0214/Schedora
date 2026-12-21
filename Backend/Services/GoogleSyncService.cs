@@ -85,6 +85,7 @@ namespace InspectionApi.Services
             return new Event
             {
                 Id = ToEventId(task.Id),
+                Status = "confirmed", // Restores the event when its time was cleared earlier.
                 Summary = $"[{label}] {address}",
                 Description = $"类型：{label}\n是否收费：{(task.IsBillable ? "是" : "否")}\n备注：{task.Notes ?? "-"}",
                 Start = new EventDateTime { DateTimeDateTimeOffset = new DateTimeOffset(startNz, nzOffset), TimeZone = "Pacific/Auckland" },
@@ -105,8 +106,7 @@ namespace InspectionApi.Services
                     case "create":
                         // 若任务无时间则跳过（日历事件必须有时间）
                         if (task.ScheduledAt == null) return;
-                        var newEvent = BuildEvent(task);
-                        await service.Events.Insert(newEvent, calendarId).ExecuteAsync();
+                        await UpsertEventAsync(service, calendarId, BuildEvent(task));
                         _logger.LogInformation("Calendar 创建事件成功, 任务 ID: {Id}", task.Id);
                         break;
 
@@ -118,17 +118,7 @@ namespace InspectionApi.Services
                         }
                         else
                         {
-                            var updatedEvent = BuildEvent(task);
-                            // 仅在事件不存在（404）时改为插入，其余错误向上抛出
-                            try
-                            {
-                                await service.Events.Update(updatedEvent, calendarId, eventId).ExecuteAsync();
-                            }
-                            catch (Google.GoogleApiException gae)
-                                when (gae.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
-                            {
-                                await service.Events.Insert(updatedEvent, calendarId).ExecuteAsync();
-                            }
+                            await UpsertEventAsync(service, calendarId, BuildEvent(task));
                             _logger.LogInformation("Calendar 更新事件成功, 任务 ID: {Id}", task.Id);
                         }
                         break;
@@ -159,19 +149,10 @@ namespace InspectionApi.Services
             {
                 try
                 {
-                    var ev = BuildEvent(task);
-                    var eventId = ToEventId(task.Id);
-                    try
-                    {
-                        await service.Events.Update(ev, calendarId, eventId).ExecuteAsync();
-                        updated++;
-                    }
-                    catch (Google.GoogleApiException gae)
-                        when (gae.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
-                    {
-                        await service.Events.Insert(ev, calendarId).ExecuteAsync();
+                    if (await UpsertEventAsync(service, calendarId, BuildEvent(task)))
                         created++;
-                    }
+                    else
+                        updated++;
                 }
                 catch (Exception ex)
                 {
@@ -180,6 +161,22 @@ namespace InspectionApi.Services
             }
 
             _logger.LogInformation("Calendar 全量同步完成: 新增 {Created}, 更新 {Updated}", created, updated);
+        }
+
+        /// <summary>更新事件；仅在事件不存在（404）时插入。返回 true 表示新建。</summary>
+        private static async Task<bool> UpsertEventAsync(CalendarService service, string calendarId, Event calendarEvent)
+        {
+            try
+            {
+                await service.Events.Update(calendarEvent, calendarId, calendarEvent.Id).ExecuteAsync();
+                return false;
+            }
+            catch (Google.GoogleApiException gae)
+                when (gae.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                await service.Events.Insert(calendarEvent, calendarId).ExecuteAsync();
+                return true;
+            }
         }
 
         private static async Task TryDeleteEventAsync(CalendarService service, string calendarId, string eventId)

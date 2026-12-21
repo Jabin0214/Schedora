@@ -32,6 +32,12 @@ public class DatabaseStartupSqlTests
     }
 
     [Fact]
+    public void IdentitySequenceSyncNeverMovesSequencesBack()
+    {
+        Assert.Contains("IF max_next > seq_next THEN", DatabaseStartupSql.IdentitySequenceSyncSql);
+    }
+
+    [Fact]
     public void TenantContactsStartupSqlCreatesContactTable()
     {
         Assert.Contains("\"TenantContacts\"", DatabaseStartupSql.TenantContactsTableSql);

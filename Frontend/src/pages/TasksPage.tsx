@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
   Button, Modal, Form, Input, Select, DatePicker, InputNumber,
   Popconfirm, Spin, Empty, Space, Tag, Tooltip, Card, message,
@@ -22,6 +22,7 @@ import { getSuggestedBillable } from '../utils/billingPolicy';
 import { AddTaskModal } from './tasks/AddTaskModal';
 import { TaskDraftBar } from './tasks/TaskDraftBar';
 import { formatTaskDate, tagStyle } from './tasks/taskUi';
+import { toRecentYear, toUpcomingYear } from '../utils/typedDate';
 
 const ModalTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span style={{ fontSize: '15px', fontWeight: 600, color: '#37352F' }}>
@@ -41,11 +42,16 @@ const TasksPage: React.FC = () => {
   const [completingTask,      setCompletingTask]      = useState<CombinedTask | null>(null);
   const [editingKey,          setEditingKey]          = useState<string | null>(null);
   const [editingRecord,       setEditingRecord]       = useState<CombinedTask | null>(null);
+  const [savingEdit,          setSavingEdit]          = useState(false);
   const [aiTaskText,          setAiTaskText]          = useState('');
   const [aiDraftLoading,      setAiDraftLoading]      = useState(false);
   const [isAiDraftApplied,    setIsAiDraftApplied]    = useState(false);
   const [aiDraftCandidates,   setAiDraftCandidates]   = useState<AiTaskDraftPropertyCandidate[]>([]);
   const [aiDraftAddressQuery, setAiDraftAddressQuery] = useState('');
+
+  // Charged/Free as stated in the AI instruction; null lets the billing cycle decide.
+  const draftBillableRef  = useRef<boolean | null>(null);
+  const recordsRequestRef = useRef(0);
 
   const [form]         = Form.useForm();
   const [completeForm] = Form.useForm();
@@ -94,6 +100,16 @@ const TasksPage: React.FC = () => {
   }, [fetchTasks]);
 
   const fetchRecentRecords = useCallback(async (propertyId: number) => {
+    // Only the latest request may fill the form; a slow reply can belong to another property.
+    const requestId = ++recordsRequestRef.current;
+    const property = properties.find(p => p.id === propertyId);
+    const applyRecords = (records: InspectionRecordDto[]) => {
+      setRecentRecords(records);
+      form.setFieldValue(
+        'isBillable',
+        draftBillableRef.current ?? getSuggestedBillable(property?.billingPolicy, records),
+      );
+    };
     setRecordsLoading(true);
     try {
       const res = await api.get<InspectionRecordDto[]>(API_ENDPOINTS.inspectionRecords, {
@@ -102,20 +118,20 @@ const TasksPage: React.FC = () => {
           startDate: dayjs().subtract(364, 'day').toISOString(),
           endDate: dayjs().toISOString(),
         },
+        timeout: 15000,
       });
-      const sorted = res.data
+      if (requestId !== recordsRequestRef.current) return;
+      applyRecords(res.data
         .sort((a, b) => dayjs(b.executionDate).valueOf() - dayjs(a.executionDate).valueOf())
-        .slice(0, 2);
-      setRecentRecords(sorted);
-
-      const property = properties.find(p => p.id === propertyId);
-      form.setFieldValue('isBillable', getSuggestedBillable(property?.billingPolicy, sorted));
+        .slice(0, 2));
     } catch {
-      setRecentRecords([]);
-      const property = properties.find(p => p.id === propertyId);
-      form.setFieldValue('isBillable', getSuggestedBillable(property?.billingPolicy, []));
+      if (requestId !== recordsRequestRef.current) return;
+      applyRecords([]);
+      if (draftBillableRef.current === null) {
+        message.warning('Could not load past inspections — please check Charged / Free');
+      }
     } finally {
-      setRecordsLoading(false);
+      if (requestId === recordsRequestRef.current) setRecordsLoading(false);
     }
   }, [form, properties]);
 
@@ -123,6 +139,8 @@ const TasksPage: React.FC = () => {
     setSelectedPropertyId(propertyId ?? null);
     if (propertyId) fetchRecentRecords(propertyId);
     else {
+      recordsRequestRef.current += 1;
+      setRecordsLoading(false);
       setRecentRecords([]);
       form.setFieldValue('isBillable', false);
     }
@@ -135,6 +153,9 @@ const TasksPage: React.FC = () => {
 
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
+    recordsRequestRef.current += 1;
+    draftBillableRef.current = null;
+    setRecordsLoading(false);
     setRecentRecords([]);
     setSelectedPropertyId(null);
     setIsAiDraftApplied(false);
@@ -158,6 +179,7 @@ const TasksPage: React.FC = () => {
         ? draft.propertyCandidates[0].propertyId
         : undefined;
 
+      draftBillableRef.current = draft.isBillable ?? null;
       setRecentRecords([]);
       setSelectedPropertyId(propertyId ?? null);
       setIsAiDraftApplied(true);
@@ -167,16 +189,13 @@ const TasksPage: React.FC = () => {
       form.setFieldsValue({
         propertyId,
         type: draft.type,
-        isBillable: draft.isBillable,
+        isBillable: draft.isBillable ?? undefined,
         scheduledAt: draft.scheduledAt ? dayjs(draft.scheduledAt) : null,
         notes: draft.notes ?? '',
       });
       setIsModalOpen(true);
 
-      if (propertyId) {
-        await fetchRecentRecords(propertyId);
-        form.setFieldValue('isBillable', draft.isBillable);
-      }
+      if (propertyId) await fetchRecentRecords(propertyId);
 
       if (draft.propertyCandidates.length === 0) {
         message.warning('Draft filled what it could. Please choose the property.');
@@ -243,6 +262,12 @@ const TasksPage: React.FC = () => {
 
   // ── Inline edit ─────────────────────────────────────────────
   const startEdit = useCallback((record: CombinedTask) => {
+    if (savingEdit) return;
+    if (editingKey && rowForm.isFieldsTouched()) {
+      message.info('Save or cancel the task you are editing first');
+      return;
+    }
+    rowForm.resetFields();
     setEditingKey(`inspection-${record.id}`);
     setEditingRecord(record);
     rowForm.setFieldsValue({
@@ -252,7 +277,7 @@ const TasksPage: React.FC = () => {
       scheduledAt: record.scheduledAt ? dayjs(record.scheduledAt) : null,
       notes:       record.notes || '',
     });
-  }, [rowForm]);
+  }, [rowForm, editingKey, savingEdit]);
 
   const cancelEdit = useCallback(() => {
     setEditingKey(null);
@@ -264,16 +289,20 @@ const TasksPage: React.FC = () => {
     try {
       if (!editingRecord) return;
       const values = await rowForm.validateFields();
-      await updateInspectionTask(editingRecord.id, {
+      setSavingEdit(true);
+      const saved = await updateInspectionTask(editingRecord.id, {
         propertyId:  values.propertyId,
         type:        values.type,
         isBillable:  values.isBillable,
         scheduledAt: values.scheduledAt ? values.scheduledAt.toISOString() : undefined,
         notes:       values.notes || '',
       });
-      cancelEdit();
+      // Keep the typed values on screen when saving fails.
+      if (saved) cancelEdit();
     } catch {
       // Error handled by hook
+    } finally {
+      setSavingEdit(false);
     }
   }, [editingRecord, rowForm, updateInspectionTask, cancelEdit]);
 
@@ -308,7 +337,7 @@ const TasksPage: React.FC = () => {
           {/* Time */}
           <div style={cellText}>
             {isEditing ? (
-              <Form.Item name="scheduledAt" style={{ margin: 0 }}>
+              <Form.Item name="scheduledAt" style={{ margin: 0 }} normalize={value => toUpcomingYear(value)}>
                 <DatePicker showTime format={['MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']} style={{ width: '100%' }} placeholder="03/02 10am" size="small" />
               </Form.Item>
             ) : (
@@ -361,8 +390,8 @@ const TasksPage: React.FC = () => {
           <Space className="tasks-row-actions" size={4} onClick={(e) => e.stopPropagation()}>
             {isEditing ? (
               <>
-                <Button size="small" type="primary" icon={<SaveOutlined />} onClick={saveEdit}>Save</Button>
-                <Button size="small" icon={<CloseOutlined />} onClick={cancelEdit}>Cancel</Button>
+                <Button size="small" type="primary" icon={<SaveOutlined />} loading={savingEdit} onClick={saveEdit}>Save</Button>
+                <Button size="small" icon={<CloseOutlined />} disabled={savingEdit} onClick={cancelEdit}>Cancel</Button>
               </>
             ) : (
               <>
@@ -395,7 +424,7 @@ const TasksPage: React.FC = () => {
             <div style={cellText}>
               {isEditing ? (
                 <Form.Item name="notes" style={{ margin: 0 }}>
-                  <Input placeholder="Notes" size="small" />
+                  <Input.TextArea placeholder="Notes" size="small" autoSize={{ minRows: 1, maxRows: 10 }} />
                 </Form.Item>
               ) : record.notes ? (
                 <Tooltip title={record.notes}>
@@ -540,7 +569,7 @@ const TasksPage: React.FC = () => {
       <Modal title={<ModalTitle>Complete Task</ModalTitle>} open={isCompleteModalOpen} onOk={handleComplete}
         onCancel={closeCompleteModal} okText="Confirm" cancelText="Cancel" destroyOnHidden width={400} styles={modalStyles}>
         <Form form={completeForm} layout="vertical">
-          <Form.Item name="executionDate" label="Execution Date" rules={[{ required: true, message: 'Please select a date' }]}>
+          <Form.Item name="executionDate" label="Execution Date" normalize={value => toRecentYear(value)} rules={[{ required: true, message: 'Please select a date' }]}>
             <DatePicker showTime format={['YYYY-MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']} style={{ width: '100%' }} placeholder="03/02 10am" />
           </Form.Item>
           <Form.Item name="parkingFee" label="Parking Fee (optional)">
