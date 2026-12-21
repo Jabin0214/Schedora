@@ -3,6 +3,7 @@ import { Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, messag
 import { CheckCircleOutlined, ClockCircleOutlined, CopyOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
 import api from '../api';
 import dayjs from 'dayjs';
+import { LoadFailed } from '../components/LoadFailed';
 import { useTasks } from '../hooks/useTasks';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import { useTemplates } from '../hooks/useTemplates';
@@ -371,7 +372,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
 };
 
 const InspectPage: React.FC = () => {
-  const { overdueTasks, todayTasks, loading, completeInspectionTask } = useTasks();
+  const { overdueTasks, todayTasks, loading, loadFailed, fetchTasks, completeInspectionTask } = useTasks();
   const { getType } = useInspectionTypes();
   const { data: templates, loading: templatesLoading, error: templatesError } = useTemplates();
   const templateOptions = useMemo(() => {
@@ -406,12 +407,14 @@ const InspectPage: React.FC = () => {
         </div>
       </div>
 
+      {loadFailed && <LoadFailed what="inspections" onRetry={fetchTasks} loading={loading} />}
+
       {loading && items.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 48 }}>
           <Spin />
         </div>
       ) : items.length === 0 ? (
-        <Empty description="今天没有需要检查的任务" style={{ marginTop: 48 }} />
+        !loadFailed && <Empty description="今天没有需要检查的任务" style={{ marginTop: 48 }} />
       ) : (
         <div className="inspect-list">
           {items.map(({ task, isOverdue }) => {

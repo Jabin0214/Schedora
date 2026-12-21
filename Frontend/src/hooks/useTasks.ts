@@ -16,6 +16,7 @@ import type {
 export function useTasks() {
   const [combinedTasks, setCombinedTasks] = useState<CombinedTask[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const { execute: executeApi } = useApi();
 
@@ -36,7 +37,9 @@ export function useTasks() {
     try {
       const res = await api.get<InspectionTaskDto[]>(API_ENDPOINTS.inspectionTasks);
       setCombinedTasks(res.data.map(toTask));
+      setLoadFailed(false);
     } catch (error) {
+      setLoadFailed(true);
       handleApiError(error, 'Failed to fetch tasks');
     } finally {
       setLoading(false);
@@ -92,6 +95,7 @@ export function useTasks() {
 
   return {
     loading,
+    loadFailed,
     overdueTasks,
     todayTasks,
     tomorrowTasks,

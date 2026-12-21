@@ -34,22 +34,29 @@ const TenantContactsPage: React.FC = () => {
   const [previewResult, setPreviewResult] = useState<TenantContactImportResponse | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
-  const fetchContacts = useCallback(async () => {
+  const fetchContacts = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
       const res = await api.get<TenantContact[]>(API_ENDPOINTS.tenantContacts, {
         params: searchText.trim() ? { search: searchText.trim() } : undefined,
+        signal,
       });
-      setContacts(res.data);
+      if (!signal?.aborted) setContacts(res.data);
     } catch (error) {
-      handleApiError(error, 'Failed to fetch tenant contacts');
+      if (!signal?.aborted) handleApiError(error, 'Failed to fetch tenant contacts');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [searchText]);
 
+  // Wait for a pause in typing, and drop replies to earlier searches.
   useEffect(() => {
-    fetchContacts();
+    const controller = new AbortController();
+    const timer = setTimeout(() => fetchContacts(controller.signal), 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [fetchContacts]);
 
   const uploadProps: UploadProps = {
@@ -231,7 +238,7 @@ const TenantContactsPage: React.FC = () => {
           >
             Apply Update
           </Button>
-          <Button icon={<ReloadOutlined />} size="small" onClick={fetchContacts} loading={loading}>Refresh</Button>
+          <Button icon={<ReloadOutlined />} size="small" onClick={() => fetchContacts()} loading={loading}>Refresh</Button>
         </Space>
       </div>
 
@@ -249,7 +256,6 @@ const TenantContactsPage: React.FC = () => {
           placeholder="Search address, phone, or email..."
           value={searchText}
           onChange={e => setSearchText(e.target.value)}
-          onPressEnter={fetchContacts}
           allowClear={false}
         />
         <span className="responsive-search-meta">

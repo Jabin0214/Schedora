@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Table, DatePicker, Button, Space, Spin, Empty, Tag, Select, InputNumber, Tooltip, message, Input, Popconfirm } from 'antd';
 import { ReloadOutlined, FilePdfOutlined, SaveOutlined, CloseOutlined, SearchOutlined, CloseCircleOutlined, CopyOutlined, DeleteOutlined } from '@ant-design/icons';
 import api from '../api';
@@ -9,6 +9,7 @@ import { API_ENDPOINTS, EXTERNAL_LINKS } from '../config/api';
 import { handleApiError } from '../utils/errorHandler';
 import type { InspectionRecordDto, Property } from '../types/api';
 import { IndTitle } from '../components/shared';
+import { LoadFailed } from '../components/LoadFailed';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import { countNzWorkingDays, getNzHolidaysInRange } from '../utils/nzWorkingDays';
 
@@ -56,7 +57,9 @@ const HistoryPage: React.FC = () => {
   const [records,    setRecords]    = useState<InspectionRecordDto[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading,    setLoading]    = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving,     setSaving]     = useState(false);
+  const historyRequestRef = useRef(0);
   const [editingId,  setEditingId]  = useState<number | null>(null);
   const [editState,  setEditState]  = useState<EditState | null>(null);
   const [dateRange,  setDateRange]  = useState<[Dayjs, Dayjs]>([
@@ -105,6 +108,9 @@ const HistoryPage: React.FC = () => {
   }, [searchText]);
 
   const fetchHistoryTasks = useCallback(async () => {
+    // The work report pairs these records with the selected dates, so records of an
+    // earlier range must not stay behind when a newer range is slow or fails.
+    const requestId = ++historyRequestRef.current;
     setLoading(true);
     try {
       const [start, end] = dateRange;
@@ -114,11 +120,16 @@ const HistoryPage: React.FC = () => {
           endDate:   end.endOf('day').toISOString(),
         },
       });
+      if (requestId !== historyRequestRef.current) return;
       setRecords(res.data);
+      setLoadFailed(false);
     } catch (error) {
+      if (requestId !== historyRequestRef.current) return;
+      setRecords([]);
+      setLoadFailed(true);
       handleApiError(error, 'Failed to fetch history');
     } finally {
-      setLoading(false);
+      if (requestId === historyRequestRef.current) setLoading(false);
     }
   }, [dateRange]);
 
@@ -525,9 +536,11 @@ const HistoryPage: React.FC = () => {
             ]}
           />
           <Button icon={<ReloadOutlined />} size="small" onClick={fetchHistoryTasks} loading={loading}>Refresh</Button>
-          <Button icon={<FilePdfOutlined />} size="small" type="primary" onClick={handleExportPdf} disabled={records.length === 0}>Export PDF</Button>
+          <Button icon={<FilePdfOutlined />} size="small" type="primary" onClick={handleExportPdf} disabled={loading || records.length === 0}>Export PDF</Button>
         </Space>
       </div>
+
+      {loadFailed && <LoadFailed what="history" onRetry={fetchHistoryTasks} loading={loading} />}
 
       {/* ── Summary stats ── */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
