@@ -10,6 +10,7 @@ import { handleApiError } from '../utils/errorHandler';
 import type { InspectionRecordDto } from '../types/api';
 import { IndTitle } from '../components/shared';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
+import { countNzWorkingDays, getNzHolidaysInRange } from '../utils/nzWorkingDays';
 
 const { RangePicker } = DatePicker;
 
@@ -24,18 +25,6 @@ interface EditState {
   workUnits: number;
   parkingFee: number | null;
 }
-
-const countWorkdays = (start: Dayjs, end: Dayjs): number => {
-  let count = 0;
-  let cur = start.startOf('day');
-  const last = end.startOf('day');
-  while (!cur.isAfter(last)) {
-    const dow = cur.day();
-    if (dow !== 0 && dow !== 6) count++;
-    cur = cur.add(1, 'day');
-  }
-  return count;
-};
 
 const getDefaultWorkUnits = (type: number): number =>
   type === 0 || type === 1 ? 2 : 1;
@@ -124,11 +113,11 @@ const HistoryPage: React.FC = () => {
   // ── Summary stats ─────────────────────────────────────────────
   const stats = useMemo(() => {
     const [start, end] = dateRange;
-    const workdays    = countWorkdays(start, end);
-    const officeHours = workdays;           // 1 hr/workday
+    const workdays = countNzWorkingDays(start, end);
+    const holidays = getNzHolidaysInRange(start, end);
     const workUnits = records.reduce((sum, r) => sum + getRecordWorkUnits(r), 0);
     const totalParking = records.reduce((sum, r) => sum + (r.parkingFee ?? 0), 0);
-    return { workdays, officeHours, workUnits, totalParking };
+    return { workdays, holidays, workUnits, totalParking };
   }, [dateRange, records]);
 
   // ── Inline edit ───────────────────────────────────────────────
@@ -363,7 +352,10 @@ const HistoryPage: React.FC = () => {
       if (r.parkingFee) totalParking += r.parkingFee;
     }
 
-    const { workdays, officeHours, workUnits } = stats;
+    const { workdays, holidays, workUnits } = stats;
+    const workDaysSub = holidays.length > 0
+      ? `Mon–Fri, excl. ${holidays.map(h => `${h.name} (${dayjs(h.date).format('D MMM')})`).join(', ')}`
+      : 'Mon–Fri, no NZ public holidays';
 
     const rows = records
       .slice()
@@ -426,9 +418,9 @@ const HistoryPage: React.FC = () => {
       <div class="stat-sub">Work units: ${workUnits} · ${Object.entries(countByType).map(([n, c]) => `${n}: ${c}`).join(' · ')}</div>
     </div>
     <div class="stat-box">
-      <div class="stat-label">Office Hours</div>
-      <div class="stat-value">${officeHours} hrs</div>
-      <div class="stat-sub">${workdays} workdays × 1 hr/day</div>
+      <div class="stat-label">Work Days</div>
+      <div class="stat-value">${workdays} ${workdays === 1 ? 'day' : 'days'}</div>
+      <div class="stat-sub">${workDaysSub}</div>
     </div>
     <div class="stat-box">
       <div class="stat-label">Parking Fees</div>
@@ -456,7 +448,7 @@ const HistoryPage: React.FC = () => {
   </table>
 
 
-  <div class="footer">Work Report &nbsp;|&nbsp; ${periodLabel} &nbsp;|&nbsp; Inspections: ${records.length} &nbsp;|&nbsp; Work units: ${workUnits} &nbsp;|&nbsp; Office: ${officeHours} hrs${totalParking > 0 ? ` &nbsp;|&nbsp; Parking: $${totalParking.toFixed(2)}` : ''}</div>
+  <div class="footer">Work Report &nbsp;|&nbsp; ${periodLabel} &nbsp;|&nbsp; Inspections: ${records.length} &nbsp;|&nbsp; Work units: ${workUnits} &nbsp;|&nbsp; Work days: ${workdays}${totalParking > 0 ? ` &nbsp;|&nbsp; Parking: $${totalParking.toFixed(2)}` : ''}</div>
   <script>window.onload = () => { window.print(); }</script>
 </body>
 </html>`;
@@ -507,9 +499,17 @@ const HistoryPage: React.FC = () => {
           }
         />
         <StatCard
-          label="Office Hours"
-          value={`${stats.officeHours} hrs`}
-          sub={`${stats.workdays} workdays × 1 hr/day`}
+          label="Work Days"
+          value={`${stats.workdays} ${stats.workdays === 1 ? 'day' : 'days'}`}
+          sub={
+            stats.holidays.length > 0
+              ? (
+                <Tooltip title={stats.holidays.map(h => <div key={h.date}>{dayjs(h.date).format('ddd D MMM')} – {h.name}</div>)}>
+                  <span>Mon–Fri, excl. {stats.holidays.length} NZ public {stats.holidays.length === 1 ? 'holiday' : 'holidays'}</span>
+                </Tooltip>
+              )
+              : 'Mon–Fri, no NZ public holidays'
+          }
         />
         <StatCard
           label="Parking Fees"
