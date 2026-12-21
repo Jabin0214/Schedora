@@ -27,6 +27,9 @@ interface EditState {
   parkingFee: number | null;
 }
 
+const escapeHtml = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 const getDefaultWorkUnits = (type: number): number =>
   type === 0 || type === 1 ? 2 : 1;
 
@@ -79,21 +82,26 @@ const HistoryPage: React.FC = () => {
 
   useEffect(() => {
     const q = searchText.trim();
-    if (!q) { setSearchResults([]); return; }
+    if (!q) { setSearchResults([]); setSearchLoading(false); return; }
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setSearchLoading(true);
       try {
         const res = await api.get<InspectionRecordDto[]>(API_ENDPOINTS.inspectionRecords, {
           params: { address: q },
+          signal: controller.signal,
         });
-        setSearchResults(res.data);
+        if (!controller.signal.aborted) setSearchResults(res.data);
       } catch (error) {
-        handleApiError(error, 'Failed to search');
+        if (!controller.signal.aborted) handleApiError(error, 'Failed to search');
       } finally {
-        setSearchLoading(false);
+        if (!controller.signal.aborted) setSearchLoading(false);
       }
     }, 400);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [searchText]);
 
   const fetchHistoryTasks = useCallback(async () => {
@@ -402,8 +410,8 @@ const HistoryPage: React.FC = () => {
           <td class="num">${i + 1}</td>
           <td class="mono">${dayjs(r.executionDate).format('DD MMM YYYY')}</td>
           <td class="mono dim">${dayjs(r.executionDate).format('HH:mm')}</td>
-          <td>${r.propertyAddress ?? '-'}</td>
-          <td class="center">${typeName(r.type)}</td>
+          <td>${escapeHtml(r.propertyAddress ?? '-')}</td>
+          <td class="center">${escapeHtml(typeName(r.type))}</td>
           <td class="center">${r.isCharged ? 'Charged' : 'Free'}</td>
           <td class="center">${getRecordWorkUnits(r)}x</td>
           <td class="center">${r.parkingFee != null && r.parkingFee > 0 ? '$' + r.parkingFee.toFixed(2) : '—'}</td>
@@ -452,7 +460,7 @@ const HistoryPage: React.FC = () => {
     <div class="stat-box">
       <div class="stat-label">Inspections</div>
       <div class="stat-value">${records.length}</div>
-      <div class="stat-sub">Work units: ${workUnits} · ${Object.entries(countByType).map(([n, c]) => `${n}: ${c}`).join(' · ')}</div>
+      <div class="stat-sub">Work units: ${workUnits} · ${Object.entries(countByType).map(([n, c]) => `${escapeHtml(n)}: ${c}`).join(' · ')}</div>
     </div>
     <div class="stat-box">
       <div class="stat-label">Work Days</div>
@@ -491,7 +499,10 @@ const HistoryPage: React.FC = () => {
 </html>`;
 
     const win = window.open('', '_blank', 'width=900,height=700');
-    if (!win) return;
+    if (!win) {
+      message.error('The browser blocked the report window — allow pop-ups for this site and try again');
+      return;
+    }
     win.document.write(html);
     win.document.close();
   };

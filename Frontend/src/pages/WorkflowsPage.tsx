@@ -139,7 +139,12 @@ const WorkflowsPage: React.FC = () => {
             defaultValue={workflow.notes ?? ''}
             placeholder="Notes"
             disabled={savingWorkflowId === workflow.id}
-            onBlur={event => updateWorkflowDetails(workflow, { notes: event.target.value })}
+            onBlur={event => {
+              // Leaving the box unchanged is not an edit.
+              if (event.target.value !== (workflow.notes ?? '')) {
+                updateWorkflowDetails(workflow, { notes: event.target.value });
+              }
+            }}
           />
         </div>
 
