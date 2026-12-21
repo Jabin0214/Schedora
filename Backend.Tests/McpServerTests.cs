@@ -124,6 +124,32 @@ public class McpServerTests
     }
 
     [Fact]
+    public async Task InactivePropertiesAndTheirTasksAreHiddenUnlessRequested()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var active = new Property { Address = "12 Queen Street", OwnerName = "Owner A" };
+        var inactive = new Property { Address = "14 Queen Street", IsActive = false };
+        db.Properties.AddRange(active, inactive);
+        await db.SaveChangesAsync();
+        db.InspectionTasks.AddRange(
+            new InspectionTask { PropertyId = active.Id, Type = InspectionType.Routine },
+            new InspectionTask { PropertyId = inactive.Id, Type = InspectionType.Routine });
+        await db.SaveChangesAsync();
+        var tools = provider.GetRequiredService<SchedoraMcpTools>();
+
+        var found = Serialize(await tools.SearchProperties("queen"));
+        Assert.Equal(1, found.GetProperty("Count").GetInt32());
+        Assert.Equal("Owner A", found.GetProperty("Properties")[0].GetProperty("OwnerName").GetString());
+        Assert.Equal(2, Serialize(await tools.SearchProperties("queen", includeInactive: true)).GetProperty("Count").GetInt32());
+
+        var tasks = Serialize(await tools.ListTasks());
+        Assert.Equal(1, tasks.GetProperty("Count").GetInt32());
+        Assert.Equal(active.Id, tasks.GetProperty("Tasks")[0].GetProperty("PropertyId").GetInt32());
+        Assert.Equal(1, Serialize(await tools.ListTasks(propertyId: inactive.Id)).GetProperty("Count").GetInt32());
+    }
+
+    [Fact]
     public async Task UnknownTaskReturnsToolError()
     {
         using var provider = CreateProvider();

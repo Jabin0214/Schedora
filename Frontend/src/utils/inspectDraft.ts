@@ -35,6 +35,18 @@ export function readInspectDraft(
   }
 }
 
+export function clearInspectDraft(
+  username: string,
+  taskId: number,
+  storage?: Pick<Storage, 'removeItem'>,
+): void {
+  try {
+    (storage ?? window.localStorage).removeItem(draftKey(username, taskId));
+  } catch {
+    // Storage is unavailable, so there is no draft to remove.
+  }
+}
+
 export function writeInspectDraft(
   username: string,
   taskId: number,

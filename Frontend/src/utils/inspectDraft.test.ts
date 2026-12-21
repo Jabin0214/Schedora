@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { readInspectDraft, writeInspectDraft } from './inspectDraft';
+import { clearInspectDraft, readInspectDraft, writeInspectDraft } from './inspectDraft';
 
 const createStorage = () => {
   const values = new Map<string, string>();
   return {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
   };
 };
 
@@ -40,6 +41,16 @@ describe('Inspect draft persistence', () => {
     writeInspectDraft('alice', 12, draft, storage);
     writeInspectDraft('alice', 12, { ...draft, tenantNotes: '' }, storage);
     expect(readInspectDraft('alice', 12, storage).tenantNotes).toBe('');
+  });
+
+  it('clears only the finished task draft', () => {
+    const storage = createStorage();
+    writeInspectDraft('alice', 12, draft, storage);
+    writeInspectDraft('alice', 13, draft, storage);
+    clearInspectDraft('alice', 12, storage);
+    expect(readInspectDraft('alice', 12, storage)).toEqual({ tenantNotes: '', landlordNotes: '', aiResult: null });
+    expect(readInspectDraft('alice', 13, storage)).toEqual(draft);
+    expect(() => clearInspectDraft('alice', 12, { removeItem: () => { throw new Error('blocked'); } })).not.toThrow();
   });
 
   it('handles invalid saved data without breaking the page', () => {

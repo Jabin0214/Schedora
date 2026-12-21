@@ -9,7 +9,7 @@ import { useTemplates } from '../hooks/useTemplates';
 import { API_ENDPOINTS } from '../config/api';
 import { formatInspectionTemplateForCopy } from '../utils/inspectionTextFormat';
 import { USERNAME_KEY } from '../auth/session';
-import { readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
+import { clearInspectDraft, readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
 import type { InspectDraft } from '../utils/inspectDraft';
 import type {
   AiInspectionPolishResponse,
@@ -48,9 +48,12 @@ const InspectCard: React.FC<InspectCardProps> = ({
   });
   const [draft, setDraft] = useState(() => readInspectDraft(username, task.id));
   const draftRef = useRef(draft);
+  const completedRef = useRef(false);
   const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   const { tenantNotes, landlordNotes, aiResult } = draft;
   const updateDraft = (patch: Partial<InspectDraft>) => {
+    // An AI reply can arrive after the task is done; do not bring its draft back.
+    if (completedRef.current) return;
     const next = { ...draftRef.current, ...patch };
     draftRef.current = next;
     setDraft(next);
@@ -132,6 +135,8 @@ const InspectCard: React.FC<InspectCardProps> = ({
         parkingFee: values.parkingFee ?? undefined,
       });
       if (result !== null) {
+        completedRef.current = true;
+        clearInspectDraft(username, task.id);
         setCompleteOpen(false);
         completeForm.resetFields();
       }
@@ -209,6 +214,12 @@ const InspectCard: React.FC<InspectCardProps> = ({
       >
         {task.propertyAddress ?? '(no address)'}
       </Text>
+      {savedNotes.trim() && (
+        <div className="inspect-saved-notes">
+          <Text type="secondary" style={{ fontSize: 12 }}>已保存的备注 / 检查记录</Text>
+          <div className="inspect-saved-notes-text">{savedNotes}</div>
+        </div>
+      )}
       <div className="inspect-audience-notes">
         <label>
           给租客

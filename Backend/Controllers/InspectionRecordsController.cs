@@ -135,11 +135,22 @@ namespace InspectionApi.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteInspectionRecord(int id)
         {
-            var record = await _context.InspectionRecords.FindAsync(id);
-            if (record == null) return NotFound(new { message = $"未找到ID为{id}的记录" });
-            _context.InspectionRecords.Remove(record);
-            await _context.SaveChangesAsync();
-            return NoContent();
+            try
+            {
+                var record = await _context.InspectionRecords.FindAsync(id);
+                if (record == null)
+                    return NotFound(new { message = $"未找到ID为{id}的记录" });
+
+                _context.InspectionRecords.Remove(record);
+                await _context.SaveChangesAsync();
+                _logger.LogInformation("删除记录成功, ID: {Id}", id);
+                return NoContent();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "删除记录失败, ID: {Id}", id);
+                return StatusCode(500, new { message = "删除失败，请稍后重试" });
+            }
         }
 
         // GET: api/inspectionrecords/5

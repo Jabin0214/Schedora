@@ -48,9 +48,10 @@ public sealed class SchedoraMcpTools
     public async Task<object> SearchProperties(
         [Description("Part of the address, e.g. '12 Queen' or 'Ponsonby'. Case-insensitive.")] string? query = null,
         [Description("Maximum results (1-200, default 20).")] int limit = 20,
+        [Description("Also return properties that are no longer managed (default false).")] bool includeInactive = false,
         CancellationToken cancellationToken = default)
     {
-        var q = _db.Properties.AsNoTracking();
+        var q = _db.Properties.AsNoTracking().Where(p => includeInactive || p.IsActive);
         if (!string.IsNullOrWhiteSpace(query))
         {
             var term = query.Trim().ToLower();
@@ -64,6 +65,8 @@ public sealed class SchedoraMcpTools
             {
                 p.Id,
                 p.Address,
+                p.OwnerName,
+                p.IsActive,
                 p.PropertyCondition,
                 BillingPolicy = p.BillingPolicy.ToString(),
                 TenantContactCount = p.TenantContacts.Count,
@@ -81,6 +84,8 @@ public sealed class SchedoraMcpTools
             {
                 p.Id,
                 p.Address,
+                p.OwnerName,
+                p.IsActive,
                 p.PropertyCondition,
                 p.BillingPolicy,
                 p.TenantContactCount,
@@ -122,6 +127,8 @@ public sealed class SchedoraMcpTools
         {
             property.Id,
             property.Address,
+            property.OwnerName,
+            property.IsActive,
             property.PropertyCondition,
             BillingPolicy = property.BillingPolicy.ToString(),
             BillingPolicyDescription = DescribeBillingPolicy(property.BillingPolicy),
@@ -164,6 +171,8 @@ public sealed class SchedoraMcpTools
         var q = _db.InspectionTasks.AsNoTracking().Include(t => t.Property).AsQueryable();
         if (propertyId.HasValue)
             q = q.Where(t => t.PropertyId == propertyId.Value);
+        else
+            q = q.Where(t => t.Property != null && t.Property.IsActive);
         if (from.HasValue)
             q = q.Where(t => t.ScheduledAt == null || t.ScheduledAt >= from.Value);
         if (toExclusive.HasValue)

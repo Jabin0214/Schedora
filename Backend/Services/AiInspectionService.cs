@@ -56,9 +56,7 @@ namespace InspectionApi.Services
                 model,
                 thinking = new { type = "disabled" },
                 temperature = 0.2,
-                max_tokens = request.HasAudienceNotes || AiInspectionPromptBuilder.IsMoveInInspection(request.InspectionType)
-                    ? 2400
-                    : 1200,
+                max_tokens = GetMaxTokens(request),
                 response_format = new { type = "json_object" },
                 messages = new[]
                 {
@@ -101,6 +99,14 @@ namespace InspectionApi.Services
             _cache.Set(cacheKey, result, CacheDuration);
             return result;
         }
+
+        // Full output translates all three English fields, so a truncated reply would be invalid JSON.
+        private static int GetMaxTokens(AiInspectionPolishRequestDto request) =>
+            request.HasAudienceNotes
+            || AiInspectionPromptBuilder.IsMoveInInspection(request.InspectionType)
+            || NormalizeOutputMode(request.OutputMode) == "full"
+                ? 2400
+                : 1200;
 
         private static string BuildCacheKey(string model, string userPrompt)
         {

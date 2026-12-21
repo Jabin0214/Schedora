@@ -224,7 +224,7 @@ const HistoryPage: React.FC = () => {
       key: 'address',
       ellipsis: { showTitle: false },
       render: (_: unknown, record: InspectionRecordDto) => editingId === record.id ? (
-        <Select showSearch optionFilterProp="label" size="small" style={{ width: '100%', minWidth: 180 }}
+        <Select showSearch optionFilterProp="label" size="small" style={{ width: '100%' }}
           value={editState!.propertyId}
           options={properties.map(p => ({ value: p.id, label: p.address }))}
           onChange={value => setEditState(s => s ? { ...s, propertyId: value } : s)}
@@ -347,23 +347,23 @@ const HistoryPage: React.FC = () => {
         }
         return (
           <Space size={4} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-          <Tooltip title="Copy">
-            <Button
-              size="small"
-              icon={<CopyOutlined />}
-              aria-label="Copy record"
-              onClick={(e) => {
-                e.stopPropagation();
-                const formatted = `${dayjs(record.executionDate).format('DMMMYYYY')}:${record.propertyAddress ?? ''}`;
-                navigator.clipboard.writeText(formatted);
-                message.success('Copied');
-              }}
-            />
-          </Tooltip>
-          <Popconfirm title="Delete this record?" description="This cannot be undone."
-            onConfirm={() => deleteRecord(record)} okText="Delete" cancelText="Cancel" okButtonProps={{ danger: true }}>
-            <Button size="small" danger icon={<DeleteOutlined />} aria-label="Delete record" />
-          </Popconfirm>
+            <Tooltip title="Copy">
+              <Button
+                size="small"
+                icon={<CopyOutlined />}
+                aria-label="Copy record"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const formatted = `${dayjs(record.executionDate).format('DMMMYYYY')}:${record.propertyAddress ?? ''}`;
+                  navigator.clipboard.writeText(formatted);
+                  message.success('Copied');
+                }}
+              />
+            </Tooltip>
+            <Popconfirm title="Delete this record?" description="This cannot be undone."
+              onConfirm={() => deleteRecord(record)} okText="Delete" cancelText="Cancel" okButtonProps={{ danger: true }}>
+              <Button size="small" danger icon={<DeleteOutlined />} aria-label="Delete record" />
+            </Popconfirm>
           </Space>
         );
       },

@@ -804,6 +804,20 @@
   overflow-wrap: anywhere;
 }
 
+.inspect-saved-notes {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #F7F6F3;
+}
+
+.inspect-saved-notes-text {
+  max-height: 160px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .inspect-audience-notes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));

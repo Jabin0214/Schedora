@@ -157,21 +157,21 @@ Inspection task notes no longer have the old 500-character validation limit. Kee
 
 The Inspect page can complete a task in place through the existing inspection task completion API.
 
+Inspect page drafts:
+
+- Tenant and landlord notes, plus the last AI result, are autosaved per user and task in browser storage (`Frontend/src/utils/inspectDraft.ts`). They do not reach the server or other devices, and are cleared when the task is completed there.
+- The task's own notes are shown read-only. "保存检查记录" replaces them with the English General text.
+
 ## AI Inspection Wording
 
 `AiInspectionPromptBuilder` controls the model prompt for inspection note polishing.
 
-The `englishGeneralText` output is expected to keep these exact labels:
+The `englishGeneralText` output is plain text and starts with `General Notes`.
 
-- General Notes
-- Overall Presentation
-- Tenant Care
-- Maintenance
-- Risk Areas
-- Assessment
-- Specific Advice
-- Tenant Tasks
-- Owner Notifications
+- Routine and move-out: Overall Presentation, Tenant Care, Maintenance, Risk Areas, Assessment.
+- Move-in: Overall Presentation, Tenant Care, Move-in Checks & Observations (fixed eight-item checklist), Assessment.
+
+When `tenantNotes` or `landlordNotes` is sent, each recipient text uses only its own box; a blank box returns an empty text. Requests with only `notes` (including the MCP tool) let the model classify the findings.
 
 Update `Backend.Tests/AiInspectionPromptBuilderTests.cs` when changing this contract.
 
