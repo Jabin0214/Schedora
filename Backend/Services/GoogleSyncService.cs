@@ -27,6 +27,11 @@ namespace InspectionApi.Services
             { InspectionType.Other,   "其他" },
         };
 
+        // Single-task syncs run one at a time, each writing the task's current state, so an
+        // earlier edit can never land after a later one.
+        private static readonly SemaphoreSlim SyncLock = new(1, 1);
+        private static readonly TimeSpan[] DeleteRetryDelays = [TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(15)];
+
         public GoogleSyncService(AppDbContext context, IConfiguration config, ILogger<GoogleSyncService> logger)
         {
             _context = context;
@@ -73,9 +78,18 @@ namespace InspectionApi.Services
         private static readonly TimeZoneInfo NzTimeZone =
             TimeZoneInfo.FindSystemTimeZoneById("Pacific/Auckland");
 
-        private static Event BuildEvent(InspectionTask task)
+        private async Task<Dictionary<int, string>> LoadTypeNamesAsync() =>
+            await _context.TaskTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name);
+
+        /// <summary>内置类型用中文名称，自定义类型用 Config 页面里的名称。</summary>
+        public static string GetTypeLabel(InspectionType type, IReadOnlyDictionary<int, string> typeNames) =>
+            TypeLabels.TryGetValue(type, out var label) ? label
+            : typeNames.TryGetValue((int)type, out var name) ? name
+            : "检查";
+
+        private static Event BuildEvent(InspectionTask task, IReadOnlyDictionary<int, string> typeNames)
         {
-            var label = TypeLabels.TryGetValue(task.Type, out var l) ? l : "检查";
+            var label = GetTypeLabel(task.Type, typeNames);
             var address = task.Property?.Address ?? $"物业#{task.PropertyId}";
             // DateTimeOffset carries UTC offset directly — no SpecifyKind needed
             var startUtc = (task.ScheduledAt ?? DateTimeOffset.UtcNow).UtcDateTime;
@@ -96,8 +110,21 @@ namespace InspectionApi.Services
         public async Task SyncTaskToCalendarAsync(InspectionTask task, string action)
         {
             var calendarId = _config["Google:CalendarId"]!;
+            await SyncLock.WaitAsync();
             try
             {
+                if (action != "delete")
+                {
+                    var current = await _context.InspectionTasks
+                        .AsNoTracking()
+                        .Include(t => t.Property)
+                        .FirstOrDefaultAsync(t => t.Id == task.Id);
+                    // Completed meanwhile: keep its event. Deleted meanwhile: the delete sync removes it.
+                    if (current == null) return;
+                    task = current;
+                }
+
+                var typeNames = await LoadTypeNamesAsync();
                 var service = BuildCalendarService();
                 var eventId = ToEventId(task.Id);
 
@@ -106,7 +133,7 @@ namespace InspectionApi.Services
                     case "create":
                         // 若任务无时间则跳过（日历事件必须有时间）
                         if (task.ScheduledAt == null) return;
-                        await UpsertEventAsync(service, calendarId, BuildEvent(task));
+                        await UpsertEventAsync(service, calendarId, BuildEvent(task, typeNames));
                         _logger.LogInformation("Calendar 创建事件成功, 任务 ID: {Id}", task.Id);
                         break;
 
@@ -118,7 +145,7 @@ namespace InspectionApi.Services
                         }
                         else
                         {
-                            await UpsertEventAsync(service, calendarId, BuildEvent(task));
+                            await UpsertEventAsync(service, calendarId, BuildEvent(task, typeNames));
                             _logger.LogInformation("Calendar 更新事件成功, 任务 ID: {Id}", task.Id);
                         }
                         break;
@@ -132,6 +159,10 @@ namespace InspectionApi.Services
             {
                 _logger.LogError(ex, "Calendar 同步失败, 任务 ID: {Id}, 操作: {Action}", task.Id, action);
             }
+            finally
+            {
+                SyncLock.Release();
+            }
         }
 
         public async Task SyncAllTasksToCalendarAsync()
@@ -141,6 +172,7 @@ namespace InspectionApi.Services
                 .Include(t => t.Property)
                 .Where(t => t.ScheduledAt != null)
                 .ToListAsync();
+            var typeNames = await LoadTypeNamesAsync();
 
             var service = BuildCalendarService();
             int created = 0, updated = 0;
@@ -149,7 +181,7 @@ namespace InspectionApi.Services
             {
                 try
                 {
-                    if (await UpsertEventAsync(service, calendarId, BuildEvent(task)))
+                    if (await UpsertEventAsync(service, calendarId, BuildEvent(task, typeNames)))
                         created++;
                     else
                         updated++;
@@ -181,13 +213,24 @@ namespace InspectionApi.Services
 
         private static async Task TryDeleteEventAsync(CalendarService service, string calendarId, string eventId)
         {
-            try
+            // The daily sync never removes events, so a delete lost to a network error would
+            // leave a cancelled inspection in the calendar. Retry, then let the caller log it.
+            for (var attempt = 0; ; attempt++)
             {
-                await service.Events.Delete(calendarId, eventId).ExecuteAsync();
-            }
-            catch
-            {
-                // 事件不存在时忽略
+                try
+                {
+                    await service.Events.Delete(calendarId, eventId).ExecuteAsync();
+                    return;
+                }
+                catch (Google.GoogleApiException gae)
+                    when (gae.HttpStatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone)
+                {
+                    return; // 事件不存在时忽略
+                }
+                catch (Exception) when (attempt < DeleteRetryDelays.Length)
+                {
+                    await Task.Delay(DeleteRetryDelays[attempt]);
+                }
             }
         }
 
@@ -200,6 +243,7 @@ namespace InspectionApi.Services
                 .Include(t => t.Property)
                 .OrderBy(t => t.ScheduledAt)
                 .ToListAsync();
+            var typeNames = await LoadTypeNamesAsync();
 
             var service = BuildSheetsService();
             var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
@@ -224,7 +268,7 @@ namespace InspectionApi.Services
                 {
                     task.Property?.Address ?? $"物业#{task.PropertyId}",
                     timeDisplay,
-                    TypeLabels.TryGetValue(task.Type, out var l) ? l : "其他",
+                    GetTypeLabel(task.Type, typeNames),
                     task.IsBillable ? "是" : "否",
                     task.Notes ?? ""
                 });
