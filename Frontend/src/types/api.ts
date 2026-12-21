@@ -116,6 +116,8 @@ export interface AiInspectionPolishRequest {
   address?: string;
   inspectionType?: string;
   notes: string;
+  tenantNotes?: string;
+  landlordNotes?: string;
   isBillable: boolean;
   outputMode?: 'full' | 'generalOnly';
 }

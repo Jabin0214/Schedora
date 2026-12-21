@@ -39,6 +39,26 @@ public class AiInspectionServiceTests
         Assert.Equal(1, handler.SendCount);
     }
 
+    [Fact]
+    public async Task PolishInspectionNotesReturnsPlainTextGeneralNotesWhenProviderAddsBold()
+    {
+        var handler = new StubHttpMessageHandler("""
+            {"choices":[{"message":{"content":"{\"englishGeneralText\":\"**General Notes**\\n\\n__Move-in Checks & Observations:__\\n\\n- **Smoke alarms** — No issues identified.\"}"}}]}
+            """);
+        using var httpClient = new HttpClient(handler);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var service = new AiInspectionService(httpClient, CreateConfig(), cache, NullLogger<AiInspectionService>.Instance);
+
+        var result = await service.PolishInspectionNotesAsync(new AiInspectionPolishRequestDto
+        {
+            InspectionType = "搬入",
+            Notes = "dryer knob loose",
+            TenantNotes = ""
+        });
+
+        Assert.Equal("General Notes\n\nMove-in Checks & Observations:\n\n- Smoke alarms — No issues identified.", result.EnglishGeneralText);
+    }
+
     private static IConfiguration CreateConfig() =>
         new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>

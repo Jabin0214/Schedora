@@ -1,13 +1,13 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
-import { Table, DatePicker, Button, Space, Spin, Empty, Tag, Select, InputNumber, Tooltip, message, Input } from 'antd';
-import { ReloadOutlined, FilePdfOutlined, SaveOutlined, CloseOutlined, SearchOutlined, CloseCircleOutlined, CopyOutlined } from '@ant-design/icons';
+import { Table, DatePicker, Button, Space, Spin, Empty, Tag, Select, InputNumber, Tooltip, message, Input, Popconfirm } from 'antd';
+import { ReloadOutlined, FilePdfOutlined, SaveOutlined, CloseOutlined, SearchOutlined, CloseCircleOutlined, CopyOutlined, DeleteOutlined } from '@ant-design/icons';
 import api from '../api';
 import dayjs, { Dayjs } from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 dayjs.extend(isoWeek);
 import { API_ENDPOINTS, EXTERNAL_LINKS } from '../config/api';
 import { handleApiError } from '../utils/errorHandler';
-import type { InspectionRecordDto } from '../types/api';
+import type { InspectionRecordDto, Property } from '../types/api';
 import { IndTitle } from '../components/shared';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import { countNzWorkingDays, getNzHolidaysInRange } from '../utils/nzWorkingDays';
@@ -19,6 +19,7 @@ const PARKING_RECEIPTS_URL = EXTERNAL_LINKS.parkingReceipts;
 const tagStyle: React.CSSProperties = { fontSize: '12px', letterSpacing: '0.2px' };
 
 interface EditState {
+  propertyId: number;
   executionDate: Dayjs;
   type: number;
   isCharged: boolean;
@@ -50,6 +51,7 @@ const StatCard: React.FC<{ label: string; value: React.ReactNode; sub?: React.Re
 const HistoryPage: React.FC = () => {
   const { getType, types } = useInspectionTypes();
   const [records,    setRecords]    = useState<InspectionRecordDto[]>([]);
+  const [properties, setProperties] = useState<Property[]>([]);
   const [loading,    setLoading]    = useState(false);
   const [saving,     setSaving]     = useState(false);
   const [editingId,  setEditingId]  = useState<number | null>(null);
@@ -68,6 +70,12 @@ const HistoryPage: React.FC = () => {
   );
 
   const displayRecords = searchText.trim() ? searchResults : records;
+
+  useEffect(() => {
+    api.get<Property[]>(API_ENDPOINTS.properties, { params: { includeInactive: true } })
+      .then(res => setProperties(res.data))
+      .catch(error => handleApiError(error, 'Failed to fetch properties'));
+  }, []);
 
   useEffect(() => {
     const q = searchText.trim();
@@ -124,6 +132,7 @@ const HistoryPage: React.FC = () => {
   const startEdit = useCallback((record: InspectionRecordDto) => {
     setEditingId(record.id);
     setEditState({
+      propertyId:    record.propertyId,
       executionDate: dayjs(record.executionDate),
       type:          record.type,
       isCharged:     record.isCharged,
@@ -142,24 +151,28 @@ const HistoryPage: React.FC = () => {
     setSaving(true);
     try {
       await api.put(`${API_ENDPOINTS.inspectionRecords}/${record.id}`, {
+        propertyId:    editState.propertyId,
         executionDate: editState.executionDate.toISOString(),
         type:          editState.type,
         isCharged:     editState.isCharged,
         workUnits:     editState.workUnits,
         parkingFee:    editState.parkingFee ?? null,
       });
-      setRecords(prev => prev.map(r =>
+      const updateRecord = (r: InspectionRecordDto): InspectionRecordDto =>
         r.id === record.id
           ? {
               ...r,
+              propertyId: editState.propertyId,
+              propertyAddress: properties.find(p => p.id === editState.propertyId)?.address ?? r.propertyAddress,
               executionDate: editState.executionDate.toISOString(),
               type:          editState.type as InspectionRecordDto['type'],
               isCharged:     editState.isCharged,
               workUnits:     editState.workUnits,
               parkingFee:    editState.parkingFee ?? undefined,
             }
-          : r
-      ));
+          : r;
+      setRecords(prev => prev.map(updateRecord));
+      setSearchResults(prev => prev.map(updateRecord).filter(r => (r.propertyAddress ?? '').toLowerCase().includes(searchText.trim().toLowerCase())));
       message.success('Record updated');
       cancelEdit();
     } catch (error) {
@@ -167,7 +180,19 @@ const HistoryPage: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [editState, cancelEdit]);
+  }, [editState, cancelEdit, properties, searchText]);
+
+  const deleteRecord = async (record: InspectionRecordDto) => {
+    try {
+      await api.delete(`${API_ENDPOINTS.inspectionRecords}/${record.id}`);
+      setRecords(prev => prev.filter(r => r.id !== record.id));
+      setSearchResults(prev => prev.filter(r => r.id !== record.id));
+      if (editingId === record.id) cancelEdit();
+      message.success('Record deleted');
+    } catch (error) {
+      handleApiError(error, 'Failed to delete record');
+    }
+  };
 
   // ── Table columns ─────────────────────────────────────────────
   const columns = [
@@ -198,7 +223,13 @@ const HistoryPage: React.FC = () => {
       title: 'Address',
       key: 'address',
       ellipsis: { showTitle: false },
-      render: (_: unknown, record: InspectionRecordDto) => (
+      render: (_: unknown, record: InspectionRecordDto) => editingId === record.id ? (
+        <Select showSearch optionFilterProp="label" size="small" style={{ width: '100%', minWidth: 180 }}
+          value={editState!.propertyId}
+          options={properties.map(p => ({ value: p.id, label: p.address }))}
+          onChange={value => setEditState(s => s ? { ...s, propertyId: value } : s)}
+          onClick={e => e.stopPropagation()} />
+      ) : (
         <Tooltip title={record.propertyAddress}>
           <span style={{ color: '#37352F', fontWeight: 600, fontSize: '14px' }}>{record.propertyAddress || '-'}</span>
         </Tooltip>
@@ -303,7 +334,7 @@ const HistoryPage: React.FC = () => {
     {
       title: '',
       key: 'actions',
-      width: 80,
+      width: 100,
       render: (_: unknown, record: InspectionRecordDto) => {
         const isEditing = editingId === record.id;
         if (isEditing) {
@@ -315,6 +346,7 @@ const HistoryPage: React.FC = () => {
           );
         }
         return (
+          <Space size={4} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
           <Tooltip title="Copy">
             <Button
               size="small"
@@ -328,6 +360,11 @@ const HistoryPage: React.FC = () => {
               }}
             />
           </Tooltip>
+          <Popconfirm title="Delete this record?" description="This cannot be undone."
+            onConfirm={() => deleteRecord(record)} okText="Delete" cancelText="Cancel" okButtonProps={{ danger: true }}>
+            <Button size="small" danger icon={<DeleteOutlined />} aria-label="Delete record" />
+          </Popconfirm>
+          </Space>
         );
       },
     },

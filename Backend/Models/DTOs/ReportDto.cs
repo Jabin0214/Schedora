@@ -43,6 +43,7 @@ namespace InspectionApi.Models.DTOs
 
     public class InspectionRecordUpdateDto
     {
+        public int? PropertyId { get; set; }
         [Required]
         public string ExecutionDate { get; set; } = string.Empty;
         public int Type { get; set; }
