@@ -16,6 +16,16 @@ describe('buildReviewComment', () => {
     })).toBe('Rent increased to $650/week from 10 Mar 2026, with a 6 months fixed term until 07 Sep 2026.');
   });
 
+  it('does not double a dollar sign typed with the rent', () => {
+    expect(buildReviewComment({
+      rent: '$650/week',
+      startDate: '',
+      tenancyType: 'periodic',
+      term: '',
+      endDate: '',
+    })).toBe('Rent increased to $650/week. Tenancy continuing as periodic.');
+  });
+
   it('builds a rent hold for a periodic tenancy', () => {
     expect(buildReviewComment({
       rent: '',

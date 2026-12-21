@@ -52,11 +52,7 @@ export const useMoveInWorkflows = () => {
   }, []);
 
   const updateChecklistItem = useCallback(async (id: number, itemKey: string, isCompleted: boolean) => {
-    let previousWorkflows: Workflow[] = [];
-    setWorkflows(prev => {
-      previousWorkflows = prev;
-      return applyChecklistItemOptimistic(prev, id, itemKey, isCompleted);
-    });
+    setWorkflows(prev => applyChecklistItemOptimistic(prev, id, itemKey, isCompleted));
 
     try {
       const res = await api.put<Workflow>(
@@ -65,7 +61,8 @@ export const useMoveInWorkflows = () => {
       );
       return res.data;
     } catch (error: unknown) {
-      setWorkflows(previousWorkflows);
+      // Undo only this tick; others made meanwhile may have been saved.
+      setWorkflows(prev => applyChecklistItemOptimistic(prev, id, itemKey, !isCompleted));
       const err = error as { response?: { data?: { message?: string } } };
       message.error(err.response?.data?.message ?? 'Failed to update checklist');
       return null;

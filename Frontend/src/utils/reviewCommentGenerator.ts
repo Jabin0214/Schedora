@@ -31,7 +31,7 @@ export function endDateForTermSelection(startDate: string, weeks: number): strin
 }
 
 export function buildReviewComment(input: ReviewCommentInput): string {
-  const rent = input.rent.trim();
+  const rent = input.rent.trim().replace(/^\$\s*/, '');
   const startDate = formatReviewDate(input.startDate);
   const base = rent ? `Rent increased to $${rent}` : 'Rent remains the same';
   const from = startDate ? ` from ${startDate}` : '';

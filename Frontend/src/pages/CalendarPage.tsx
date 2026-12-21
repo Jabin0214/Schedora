@@ -10,6 +10,7 @@ import isBetween from 'dayjs/plugin/isBetween';
 import { useTasks } from '../hooks/useTasks';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import { IndTitle } from '../components/shared';
+import { LoadFailed } from '../components/LoadFailed';
 import type { CombinedTask } from '../types/api';
 
 dayjs.extend(isoWeek);
@@ -109,7 +110,7 @@ const GridTaskCard: React.FC<{
 // ── Calendar page ──────────────────────────────────────────────
 const CalendarPage: React.FC = () => {
   const [weekStart, setWeekStart] = useState<Dayjs>(() => dayjs().isoWeekday(1).startOf('day'));
-  const { overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks, loading, fetchTasks } = useTasks();
+  const { overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks, loading, loadFailed, fetchTasks } = useTasks();
   const { types } = useInspectionTypes();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -181,6 +182,8 @@ const CalendarPage: React.FC = () => {
           )}
         </Space>
       </div>
+
+      {loadFailed && <LoadFailed what="tasks" onRetry={fetchTasks} loading={loading} />}
 
       {/* ── Overdue banner ── */}
       {overdueTasks.length > 0 && (

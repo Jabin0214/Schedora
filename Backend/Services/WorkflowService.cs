@@ -172,7 +172,8 @@ namespace InspectionApi.Services
             Id = workflow.Id,
             Type = (int)workflow.Type,
             Address = workflow.Address,
-            Stage = (int)workflow.Stage,
+            // Derived from the items, because two ticks saved at once can leave the stored stage behind.
+            Stage = (int)CalculateStage(workflow.Items),
             MoveInAppointmentAt = workflow.MoveInAppointmentAt?.ToString("O"),
             Notes = workflow.Notes,
             IsArchived = workflow.IsArchived,

@@ -20,6 +20,7 @@ import { IndTitle } from '../components/shared';
 import { modalStyles } from '../components/modalStyles';
 import { getSuggestedBillable } from '../utils/billingPolicy';
 import { AddTaskModal } from './tasks/AddTaskModal';
+import { LoadFailed } from '../components/LoadFailed';
 import { TaskDraftBar } from './tasks/TaskDraftBar';
 import { formatTaskDate, tagStyle } from './tasks/taskUi';
 import { toRecentYear, toUpcomingYear } from '../utils/typedDate';
@@ -59,6 +60,7 @@ const TasksPage: React.FC = () => {
 
   const {
     loading: tasksLoading,
+    loadFailed,
     overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks,
     fetchTasks, createInspectionTask, updateInspectionTask,
     deleteInspectionTask, completeInspectionTask,
@@ -536,6 +538,8 @@ const TasksPage: React.FC = () => {
         onChange={setAiTaskText}
         onDraft={handleAiTaskDraft}
       />
+
+      {loadFailed && <LoadFailed what="tasks" onRetry={fetchTasks} loading={tasksLoading} />}
 
       <Spin spinning={loading}>
         {overdueTasks.length > 0 && renderSection('Overdue', overdueTasks, '#E03E3E')}

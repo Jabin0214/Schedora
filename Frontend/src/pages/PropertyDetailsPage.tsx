@@ -3,9 +3,10 @@ import { Button, Empty, Space, Spin, Tag } from 'antd';
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Link, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
-import api from '../api';
+import api, { isAxiosError } from '../api';
 import { API_ENDPOINTS } from '../config/api';
 import { IndTitle } from '../components/shared';
+import { LoadFailed } from '../components/LoadFailed';
 import { handleApiError } from '../utils/errorHandler';
 import { normalizeBillingPolicy } from '../utils/billingPolicy';
 import type { CombinedTask, InspectionRecordDto, Property, TenantContact } from '../types/api';
@@ -33,6 +34,7 @@ const PropertyDetailsPage: React.FC = () => {
   const [tasks, setTasks] = useState<CombinedTask[]>([]);
   const [records, setRecords] = useState<InspectionRecordDto[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const fetchPropertyInfo = useCallback(async () => {
     if (!Number.isFinite(propertyId)) return;
@@ -48,7 +50,9 @@ const PropertyDetailsPage: React.FC = () => {
       setContacts(contactsRes.data);
       setTasks(tasksRes.data.filter(task => task.propertyId === propertyId));
       setRecords(recordsRes.data);
+      setLoadFailed(false);
     } catch (error) {
+      setLoadFailed(!(isAxiosError(error) && error.response?.status === 404));
       handleApiError(error, 'Failed to fetch property info');
     } finally {
       setLoading(false);
@@ -77,6 +81,8 @@ const PropertyDetailsPage: React.FC = () => {
           <Button icon={<ReloadOutlined />} size="small" onClick={fetchPropertyInfo} loading={loading}>Refresh</Button>
         </Space>
       </div>
+
+      {loadFailed && <LoadFailed what="this property" onRetry={fetchPropertyInfo} loading={loading} />}
 
       <Spin spinning={loading}>
         {property ? (
@@ -168,6 +174,8 @@ const PropertyDetailsPage: React.FC = () => {
               )}
             </DetailSection>
           </div>
+        ) : loading || loadFailed ? (
+          <div style={{ minHeight: 120 }} />
         ) : (
           <Empty description="Property not found" />
         )}
