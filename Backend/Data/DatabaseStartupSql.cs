@@ -106,67 +106,35 @@ namespace InspectionApi.Data
                     ON ""WorkflowChecklistItems"" (""WorkflowId"", ""DisplayOrder"");
             ";
 
+        // Moves sequences forward past imported rows, never back: completed and deleted task ids
+        // must not be reused, because Google Calendar event ids are derived from them.
         public const string IdentitySequenceSyncSql = @"
                 DO $$
                 DECLARE
-                    seq  text;
-                    nval bigint;
+                    tbl      text;
+                    seq      text;
+                    max_next bigint;
+                    seq_next bigint;
                 BEGIN
-                    -- Properties
-                    seq := pg_get_serial_sequence('""Properties""', 'Id');
-                    IF seq IS NOT NULL THEN
-                        SELECT COALESCE(MAX(""Id""), 0) + 1 INTO nval FROM ""Properties"";
-                        PERFORM setval(seq, nval, false);
-                    END IF;
-
-                    -- InspectionRecords
-                    seq := pg_get_serial_sequence('""InspectionRecords""', 'Id');
-                    IF seq IS NOT NULL THEN
-                        SELECT COALESCE(MAX(""Id""), 0) + 1 INTO nval FROM ""InspectionRecords"";
-                        PERFORM setval(seq, nval, false);
-                    END IF;
-
-                    -- TenantContacts
-                    seq := pg_get_serial_sequence('""TenantContacts""', 'Id');
-                    IF seq IS NOT NULL THEN
-                        SELECT COALESCE(MAX(""Id""), 0) + 1 INTO nval FROM ""TenantContacts"";
-                        PERFORM setval(seq, nval, false);
-                    END IF;
-
-                    -- InspectionTasks
-                    seq := pg_get_serial_sequence('""InspectionTasks""', 'Id');
-                    IF seq IS NOT NULL THEN
-                        SELECT COALESCE(MAX(""Id""), 0) + 1 INTO nval FROM ""InspectionTasks"";
-                        PERFORM setval(seq, nval, false);
-                    END IF;
-
-                    -- TemplateInspectionTypes
-                    seq := pg_get_serial_sequence('""TemplateInspectionTypes""', 'Id');
-                    IF seq IS NOT NULL THEN
-                        SELECT COALESCE(MAX(""Id""), 0) + 1 INTO nval FROM ""TemplateInspectionTypes"";
-                        PERFORM setval(seq, nval, false);
-                    END IF;
-
-                    -- GeneralTemplates
-                    seq := pg_get_serial_sequence('""GeneralTemplates""', 'Id');
-                    IF seq IS NOT NULL THEN
-                        SELECT COALESCE(MAX(""Id""), 0) + 1 INTO nval FROM ""GeneralTemplates"";
-                        PERFORM setval(seq, nval, false);
-                    END IF;
-
-                    -- Workflows
-                    seq := pg_get_serial_sequence('""Workflows""', 'Id');
-                    IF seq IS NOT NULL THEN
-                        SELECT COALESCE(MAX(""Id""), 0) + 1 INTO nval FROM ""Workflows"";
-                        PERFORM setval(seq, nval, false);
-                    END IF;
-
-                    -- WorkflowChecklistItems
-                    seq := pg_get_serial_sequence('""WorkflowChecklistItems""', 'Id');
-                    IF seq IS NOT NULL THEN
-                        SELECT COALESCE(MAX(""Id""), 0) + 1 INTO nval FROM ""WorkflowChecklistItems"";
-                        PERFORM setval(seq, nval, false);
-                    END IF;
+                    FOREACH tbl IN ARRAY ARRAY[
+                        '""Properties""',
+                        '""InspectionRecords""',
+                        '""TenantContacts""',
+                        '""InspectionTasks""',
+                        '""TemplateInspectionTypes""',
+                        '""GeneralTemplates""',
+                        '""Workflows""',
+                        '""WorkflowChecklistItems""'
+                    ] LOOP
+                        seq := pg_get_serial_sequence(tbl, 'Id');
+                        IF seq IS NOT NULL THEN
+                            EXECUTE 'SELECT COALESCE(MAX(""Id""), 0) + 1 FROM ' || tbl INTO max_next;
+                            EXECUTE 'SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END FROM ' || seq INTO seq_next;
+                            IF max_next > seq_next THEN
+                                PERFORM setval(seq, max_next, false);
+                            END IF;
+                        END IF;
+                    END LOOP;
                 END $$;
             ";
 
