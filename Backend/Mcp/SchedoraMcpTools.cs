@@ -633,6 +633,7 @@ public sealed class SchedoraMcpTools
         r.IsCharged,
         r.WorkUnits,
         r.ParkingFee,
+        r.Notes,
     };
 
     private static object ToWorkflowResult(WorkflowDto w) => new

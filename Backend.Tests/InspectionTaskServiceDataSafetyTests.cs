@@ -121,6 +121,26 @@ public class InspectionTaskServiceDataSafetyTests
         Assert.Equal(expectedWorkUnits, completedRecord.WorkUnits);
     }
 
+    [Theory]
+    [InlineData("Kitchen tap drips\nGarden is tidy", "Kitchen tap drips\nGarden is tidy")]
+    [InlineData("  \n", null)]
+    [InlineData(null, null)]
+    public async Task CompleteTaskKeepsNotesOnTheInspectionRecord(string? taskNotes, string? expected)
+    {
+        await using var context = CreateContext();
+        var property = new Property { Address = "91 Test Drive" };
+        context.Properties.Add(property);
+        await context.SaveChangesAsync();
+        var task = new InspectionTask { PropertyId = property.Id, Type = InspectionType.Routine, Notes = taskNotes };
+        context.InspectionTasks.Add(task);
+        await context.SaveChangesAsync();
+
+        await CreateService(context).CompleteTaskAsync(task.Id, new TaskCompletionDto { ExecutionDate = "2026-06-10T10:00:00+12:00" });
+
+        Assert.Empty(context.InspectionTasks);
+        Assert.Equal(expected, (await context.InspectionRecords.SingleAsync()).Notes);
+    }
+
     [Fact]
     public async Task CreateTaskPersistsManualFreeChoiceWhenPolicySuggestsCharged()
     {
