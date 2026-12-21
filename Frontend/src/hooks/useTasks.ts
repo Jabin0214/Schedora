@@ -80,7 +80,8 @@ export function useTasks() {
       () => api.post(`${API_ENDPOINTS.inspectionTasks}/${id}/complete`, data),
       'Task completed'
     );
-    if (result !== null) await fetchTasks();  // 204 No Content → data="" (falsy), must check !== null
+    // Refresh after a failure too: on a weak signal the task may be done although the reply was lost.
+    await fetchTasks();
     return result;
   }, [executeApi, fetchTasks]);
 

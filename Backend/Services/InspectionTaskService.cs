@@ -37,10 +37,6 @@ namespace InspectionApi.Services
             });
         }
 
-        // Parse any ISO 8601 string to DateTimeOffset — no Kind issues, maps directly to timestamptz
-        private static DateTimeOffset ParseDate(string iso) =>
-            DateTimeOffset.Parse(iso, null, System.Globalization.DateTimeStyles.RoundtripKind);
-
         private static int GetDefaultWorkUnits(InspectionType type) =>
             type is InspectionType.MoveIn or InspectionType.MoveOut ? 2 : 1;
 
@@ -81,9 +77,7 @@ namespace InspectionApi.Services
             if (!property.IsActive) throw new ArgumentException("该物业已停管，不能创建任务");
             await EnsureTaskTypeExistsAsync(dto.Type);
 
-            var scheduledAt = string.IsNullOrEmpty(dto.ScheduledAt)
-                ? (DateTimeOffset?)null
-                : ParseDate(dto.ScheduledAt);
+            var scheduledAt = ApiDate.ParseOptional(dto.ScheduledAt);
 
             var task = new InspectionTask
             {
@@ -117,9 +111,7 @@ namespace InspectionApi.Services
             }
             await EnsureTaskTypeExistsAsync(dto.Type);
 
-            var scheduledAt = string.IsNullOrEmpty(dto.ScheduledAt)
-                ? (DateTimeOffset?)null
-                : ParseDate(dto.ScheduledAt);
+            var scheduledAt = ApiDate.ParseOptional(dto.ScheduledAt);
 
             existingTask.PropertyId = dto.PropertyId;
             existingTask.ScheduledAt = scheduledAt;
@@ -151,7 +143,7 @@ namespace InspectionApi.Services
                 .FirstOrDefaultAsync(t => t.Id == id)
                 ?? throw new ArgumentException($"未找到ID为{id}的任务");
 
-            var executionDate = ParseDate(dto.ExecutionDate);
+            var executionDate = ApiDate.Parse(dto.ExecutionDate);
 
             _context.InspectionRecords.Add(new InspectionRecord
             {
@@ -165,7 +157,15 @@ namespace InspectionApi.Services
 
             _context.InspectionTasks.Remove(task);
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Done was pressed twice; the other request already recorded the inspection.
+                throw new ArgumentException($"任务{id}已完成或已删除");
+            }
             _logger.LogInformation("完成任务成功, ID: {Id}", id);
         }
     }

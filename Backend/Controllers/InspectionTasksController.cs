@@ -72,6 +72,10 @@ namespace InspectionApi.Controllers
                 await _taskService.CompleteTaskAsync(id, dto);
                 return NoContent();
             }
+            catch (InvalidApiDateException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
             catch (ArgumentException ex)
             {
                 return NotFound(new { message = ex.Message });
