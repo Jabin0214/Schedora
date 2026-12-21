@@ -32,7 +32,8 @@ namespace InspectionApi.Models.DTOs
         public string? PropertyAddress { get; set; }
         public string? ScheduledAt { get; set; }
         public int Type { get; set; }
-        public bool IsBillable { get; set; }
+        // Null when the instruction does not mention charging.
+        public bool? IsBillable { get; set; }
         public string? Notes { get; set; }
         public string AddressQuery { get; set; } = string.Empty;
         public IReadOnlyList<AiTaskDraftPropertyCandidateDto> PropertyCandidates { get; set; } =

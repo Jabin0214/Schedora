@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
   Button, Modal, Form, Input, Select, DatePicker, InputNumber,
   Popconfirm, Spin, Empty, Space, Tag, Tooltip, Card, message,
@@ -47,6 +47,10 @@ const TasksPage: React.FC = () => {
   const [aiDraftCandidates,   setAiDraftCandidates]   = useState<AiTaskDraftPropertyCandidate[]>([]);
   const [aiDraftAddressQuery, setAiDraftAddressQuery] = useState('');
 
+  // Charged/Free as stated in the AI instruction; null lets the billing cycle decide.
+  const draftBillableRef  = useRef<boolean | null>(null);
+  const recordsRequestRef = useRef(0);
+
   const [form]         = Form.useForm();
   const [completeForm] = Form.useForm();
   const [rowForm]      = Form.useForm();
@@ -94,6 +98,16 @@ const TasksPage: React.FC = () => {
   }, [fetchTasks]);
 
   const fetchRecentRecords = useCallback(async (propertyId: number) => {
+    // Only the latest request may fill the form; a slow reply can belong to another property.
+    const requestId = ++recordsRequestRef.current;
+    const property = properties.find(p => p.id === propertyId);
+    const applyRecords = (records: InspectionRecordDto[]) => {
+      setRecentRecords(records);
+      form.setFieldValue(
+        'isBillable',
+        draftBillableRef.current ?? getSuggestedBillable(property?.billingPolicy, records),
+      );
+    };
     setRecordsLoading(true);
     try {
       const res = await api.get<InspectionRecordDto[]>(API_ENDPOINTS.inspectionRecords, {
@@ -102,20 +116,20 @@ const TasksPage: React.FC = () => {
           startDate: dayjs().subtract(364, 'day').toISOString(),
           endDate: dayjs().toISOString(),
         },
+        timeout: 15000,
       });
-      const sorted = res.data
+      if (requestId !== recordsRequestRef.current) return;
+      applyRecords(res.data
         .sort((a, b) => dayjs(b.executionDate).valueOf() - dayjs(a.executionDate).valueOf())
-        .slice(0, 2);
-      setRecentRecords(sorted);
-
-      const property = properties.find(p => p.id === propertyId);
-      form.setFieldValue('isBillable', getSuggestedBillable(property?.billingPolicy, sorted));
+        .slice(0, 2));
     } catch {
-      setRecentRecords([]);
-      const property = properties.find(p => p.id === propertyId);
-      form.setFieldValue('isBillable', getSuggestedBillable(property?.billingPolicy, []));
+      if (requestId !== recordsRequestRef.current) return;
+      applyRecords([]);
+      if (draftBillableRef.current === null) {
+        message.warning('Could not load past inspections — please check Charged / Free');
+      }
     } finally {
-      setRecordsLoading(false);
+      if (requestId === recordsRequestRef.current) setRecordsLoading(false);
     }
   }, [form, properties]);
 
@@ -123,6 +137,8 @@ const TasksPage: React.FC = () => {
     setSelectedPropertyId(propertyId ?? null);
     if (propertyId) fetchRecentRecords(propertyId);
     else {
+      recordsRequestRef.current += 1;
+      setRecordsLoading(false);
       setRecentRecords([]);
       form.setFieldValue('isBillable', false);
     }
@@ -135,6 +151,9 @@ const TasksPage: React.FC = () => {
 
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
+    recordsRequestRef.current += 1;
+    draftBillableRef.current = null;
+    setRecordsLoading(false);
     setRecentRecords([]);
     setSelectedPropertyId(null);
     setIsAiDraftApplied(false);
@@ -158,6 +177,7 @@ const TasksPage: React.FC = () => {
         ? draft.propertyCandidates[0].propertyId
         : undefined;
 
+      draftBillableRef.current = draft.isBillable ?? null;
       setRecentRecords([]);
       setSelectedPropertyId(propertyId ?? null);
       setIsAiDraftApplied(true);
@@ -167,16 +187,13 @@ const TasksPage: React.FC = () => {
       form.setFieldsValue({
         propertyId,
         type: draft.type,
-        isBillable: draft.isBillable,
+        isBillable: draft.isBillable ?? undefined,
         scheduledAt: draft.scheduledAt ? dayjs(draft.scheduledAt) : null,
         notes: draft.notes ?? '',
       });
       setIsModalOpen(true);
 
-      if (propertyId) {
-        await fetchRecentRecords(propertyId);
-        form.setFieldValue('isBillable', draft.isBillable);
-      }
+      if (propertyId) await fetchRecentRecords(propertyId);
 
       if (draft.propertyCandidates.length === 0) {
         message.warning('Draft filled what it could. Please choose the property.');

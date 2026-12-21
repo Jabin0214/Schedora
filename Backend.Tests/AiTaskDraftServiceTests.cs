@@ -152,8 +152,9 @@ public class AiTaskDraftServiceTests
         Assert.Equal(0, extractor.CallCount);
         Assert.Equal("811/32", draft.AddressQuery);
         Assert.Equal(2, draft.Type);
-        Assert.False(draft.IsBillable);
-        var today = DateOnly.FromDateTime(DateTimeOffset.Now.DateTime);
+        Assert.Null(draft.IsBillable);
+        var nzTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Pacific/Auckland");
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, nzTimeZone).DateTime);
         var daysUntilTuesday = ((int)DayOfWeek.Tuesday - (int)today.DayOfWeek + 7) % 7;
         if (daysUntilTuesday == 0)
             daysUntilTuesday = 7;
@@ -165,10 +166,89 @@ public class AiTaskDraftServiceTests
             15,
             0,
             0,
-            DateTimeOffset.Now.Offset);
+            nzTimeZone.GetUtcOffset(expectedDate.ToDateTime(new TimeOnly(15, 0))));
         Assert.Equal(expectedScheduledAt.ToString("O"), draft.ScheduledAt);
         Assert.Contains(draft.PropertyCandidates, candidate =>
             candidate.Address == "811/32 Swanson street City Centre (Auckland City)");
+    }
+
+    // The clock is Monday 21 December 2026, 11:00 in Auckland (still Sunday in UTC).
+    [Theory]
+    [InlineData("811/32 周三下午3点例行", "2026-12-23T15:00", "811/32")]
+    [InlineData("811/32 下周三下午3点例行", "2026-12-30T15:00", "811/32")]
+    [InlineData("811/32 这周五上午9点例行", "2026-12-25T09:00", "811/32")]
+    [InlineData("811/32 周一下午3点例行", "2026-12-28T15:00", "811/32")]
+    [InlineData("811/32 明天下午3点半例行", "2026-12-22T15:30", "811/32")]
+    [InlineData("811/32 明天下午3点15例行", "2026-12-22T15:15", "811/32")]
+    [InlineData("811/32 明天三点一刻例行", "2026-12-22T15:15", "811/32")]
+    [InlineData("明天10点十五分去811/32例行", "2026-12-22T10:15", "811/32")]
+    [InlineData("明天 10:30 12 Queen St 例行", "2026-12-22T10:30", "12")]
+    [InlineData("明天下午3点11/32例行", "2026-12-22T15:00", "11/32")]
+    [InlineData("明天 12am 12 Sam St 例行", "2026-12-22T00:00", "12")]
+    [InlineData("12 Sam St 明天 12:00 例行", "2026-12-22T12:00", "12")]
+    public async Task LocalParsingReadsNzDateTimeAndAddress(string text, string expectedLocal, string expectedAddress)
+    {
+        var (draft, aiCalls) = await DraftAtFixedTime(text);
+
+        Assert.Equal(0, aiCalls);
+        Assert.StartsWith(expectedLocal, draft.ScheduledAt);
+        Assert.EndsWith("+13:00", draft.ScheduledAt);
+        Assert.Equal(expectedAddress, draft.AddressQuery);
+    }
+
+    [Theory]
+    [InlineData("811/32 下下周三下午3点例行")]
+    [InlineData("811/32 12月24日周四下午3点例行")]
+    [InlineData("811/32 后天下午3点例行")]
+    public async Task DatesTheLocalParserCannotReadGoToTheAiExtractor(string text)
+    {
+        var (_, aiCalls) = await DraftAtFixedTime(text);
+
+        Assert.Equal(1, aiCalls);
+    }
+
+    [Theory]
+    [InlineData("811/32 明天下午3点例行", null)]
+    [InlineData("811/32 明天下午3点例行 收费", true)]
+    [InlineData("811/32 明天下午3点例行 不收费", false)]
+    [InlineData("811/32 明天下午3点例行 不用收费", false)]
+    [InlineData("811/32 明天下午3点 routine no charge", false)]
+    public async Task BillingIsOnlySetWhenTheTextMentionsIt(string text, bool? expected)
+    {
+        var (draft, _) = await DraftAtFixedTime(text);
+
+        Assert.Equal(expected, draft.IsBillable);
+    }
+
+    [Fact]
+    public async Task LocalParsingKeepsExtraInstructionsAsNotes()
+    {
+        var (draft, aiCalls) = await DraftAtFixedTime("811/32 明天下午3点例行，免费，带钥匙，先打电话");
+
+        Assert.Equal(0, aiCalls);
+        Assert.False(draft.IsBillable);
+        Assert.Equal("带钥匙，先打电话", draft.Notes);
+    }
+
+    private static async Task<(AiTaskDraftResponseDto Draft, int AiCalls)> DraftAtFixedTime(string text)
+    {
+        await using var context = CreateContext();
+        context.TaskTypes.Add(new TaskType { Id = 2, Name = "Routine", Color = "green", DisplayOrder = 0 });
+        await context.SaveChangesAsync();
+        var extractor = new CountingExtractor(new AiTaskDraftExtractedFields());
+        var service = new AiTaskDraftService(
+            context,
+            extractor,
+            NullLogger<AiTaskDraftService>.Instance,
+            new FixedClock(new DateTimeOffset(2026, 12, 20, 22, 0, 0, TimeSpan.Zero)));
+
+        var draft = await service.CreateDraftAsync(new AiTaskDraftRequestDto { Text = text });
+        return (draft, extractor.CallCount);
+    }
+
+    private sealed class FixedClock(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 
     [Fact]

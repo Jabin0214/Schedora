@@ -95,6 +95,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
       onOk={onOk}
       onCancel={onCancel}
       confirmLoading={submitting}
+      okButtonProps={{ disabled: recordsLoading }}
       okText="Add"
       cancelText="Cancel"
       destroyOnHidden
