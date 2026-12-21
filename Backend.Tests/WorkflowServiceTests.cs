@@ -10,6 +10,22 @@ namespace Backend.Tests;
 public class WorkflowServiceTests
 {
     [Fact]
+    public async Task StageFollowsTheChecklistWhenTheStoredStageIsStale()
+    {
+        await using var context = CreateContext();
+        var service = CreateService(context);
+        var created = await service.CreateMoveInAsync(new WorkflowCreateDto { Address = "8 Queen Street" });
+        var workflow = await context.Workflows.Include(w => w.Items).SingleAsync();
+        workflow.Items.Single(i => i.Key == "send-declaration-email").IsCompleted = true;
+        await context.SaveChangesAsync();
+
+        var listed = Assert.Single(await service.GetMoveInsAsync());
+
+        Assert.Equal(created.Id, listed.Id);
+        Assert.Equal((int)WorkflowStage.WaitingDeclarationReply, listed.Stage);
+    }
+
+    [Fact]
     public async Task CreateMoveInWorkflowUsesAddressAsIdentityAndSeedsChecklist()
     {
         await using var context = CreateContext();
