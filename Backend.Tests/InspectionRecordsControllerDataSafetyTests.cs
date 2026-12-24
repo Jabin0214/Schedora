@@ -19,7 +19,7 @@ public class InspectionRecordsControllerDataSafetyTests
         context.Properties.AddRange(original, corrected);
         context.TaskTypes.Add(new TaskType { Id = 2, Name = "Routine", Color = "green", DisplayOrder = 0 });
         await context.SaveChangesAsync();
-        var first = new InspectionRecord { PropertyId = original.Id, ExecutionDate = DateTimeOffset.UtcNow, Type = InspectionType.Routine };
+        var first = new InspectionRecord { PropertyId = original.Id, ExecutionDate = DateTimeOffset.UtcNow, Type = InspectionType.Routine, Notes = "Kitchen tap drips" };
         var second = new InspectionRecord { PropertyId = original.Id, ExecutionDate = DateTimeOffset.UtcNow, Type = InspectionType.Routine };
         context.InspectionRecords.AddRange(first, second);
         await context.SaveChangesAsync();
@@ -27,6 +27,7 @@ public class InspectionRecordsControllerDataSafetyTests
         var dto = new InspectionRecordUpdateDto { PropertyId = corrected.Id, ExecutionDate = "2026-11-19T11:00:00+13:00", Type = 2 };
         Assert.IsType<NoContentResult>(await controller.UpdateInspectionRecord(first.Id, dto));
         Assert.Equal(corrected.Id, first.PropertyId);
+        Assert.Equal("Kitchen tap drips", first.Notes);
         Assert.Equal(original.Id, second.PropertyId);
         dto.PropertyId = 99999;
         Assert.IsType<BadRequestObjectResult>(await controller.UpdateInspectionRecord(first.Id, dto));

@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Table, DatePicker, Button, Space, Spin, Empty, Tag, Select, InputNumber, Tooltip, message, Input, Popconfirm } from 'antd';
-import { ReloadOutlined, FilePdfOutlined, SaveOutlined, CloseOutlined, SearchOutlined, CloseCircleOutlined, CopyOutlined, DeleteOutlined } from '@ant-design/icons';
+import { ReloadOutlined, FilePdfOutlined, SaveOutlined, CloseOutlined, SearchOutlined, CloseCircleOutlined, CopyOutlined, DeleteOutlined, FileTextOutlined } from '@ant-design/icons';
 import api from '../api';
 import dayjs, { Dayjs } from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
@@ -211,6 +211,15 @@ const HistoryPage: React.FC = () => {
       message.success('Record deleted');
     } catch (error) {
       handleApiError(error, 'Failed to delete record');
+    }
+  };
+
+  const copyNotes = async (record: InspectionRecordDto) => {
+    try {
+      await navigator.clipboard.writeText(record.notes ?? '');
+      message.success('检查记录 已复制');
+    } catch {
+      message.error('复制失败');
     }
   };
 
@@ -615,7 +624,28 @@ const HistoryPage: React.FC = () => {
           dataSource={displayRecords}
           columns={columns}
           rowKey="id"
-          scroll={{ x: 840 }}
+          scroll={{ x: 890 }}
+          expandable={{
+            rowExpandable: record => Boolean(record.notes),
+            columnWidth: 50,
+            expandIcon: ({ expanded, expandable, onExpand, record }) => expandable ? (
+              <Button
+                size="small"
+                type="text"
+                icon={<FileTextOutlined style={{ color: expanded ? '#2383E2' : '#787774' }} />}
+                aria-label={expanded ? 'Hide inspection notes' : 'Show inspection notes'}
+                aria-expanded={expanded}
+                onClick={e => onExpand(record, e)}
+                onDoubleClick={e => e.stopPropagation()}
+              />
+            ) : null,
+            expandedRowRender: record => (
+              <div className="history-notes">
+                <div className="record-notes">{record.notes}</div>
+                <Button size="small" icon={<CopyOutlined />} onClick={() => copyNotes(record)}>复制检查记录</Button>
+              </div>
+            ),
+          }}
           onRow={(record) => ({
             onDoubleClick: () => {
               if (editingId !== record.id) startEdit(record);

@@ -804,6 +804,27 @@
   overflow-wrap: anywhere;
 }
 
+.record-notes {
+  color: var(--n-text-primary);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The table scrolls sideways on phones; keep the notes within the visible part. */
+.history-notes {
+  position: sticky;
+  left: 8px;
+  max-width: calc(100vw - 80px);
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.property-record-notes {
+  grid-column: 1 / -1;
+}
+
 .inspect-saved-notes {
   margin-top: 12px;
   padding: 8px 12px;

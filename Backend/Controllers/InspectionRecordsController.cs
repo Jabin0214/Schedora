@@ -85,7 +85,8 @@ namespace InspectionApi.Controllers
                         Type = (int)r.Type,
                         r.IsCharged,
                         r.WorkUnits,
-                        r.ParkingFee
+                        r.ParkingFee,
+                        r.Notes
                     })
                     .ToListAsync();
 

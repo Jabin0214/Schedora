@@ -28,6 +28,9 @@ namespace InspectionApi.Data
             ";
 
         public const string InspectionRecordsTableSql = @"
+                ALTER TABLE ""InspectionRecords""
+                ADD COLUMN IF NOT EXISTS ""Notes"" text NULL;
+
                 DO $$
                 DECLARE
                     work_units_exists boolean;

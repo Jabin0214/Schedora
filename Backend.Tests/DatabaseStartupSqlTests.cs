@@ -15,6 +15,12 @@ public class DatabaseStartupSqlTests
     }
 
     [Fact]
+    public void InspectionRecordsTableAddsNotesColumn()
+    {
+        Assert.Contains("ADD COLUMN IF NOT EXISTS \"Notes\" text NULL", DatabaseStartupSql.InspectionRecordsTableSql);
+    }
+
+    [Fact]
     public void IdentitySequenceSyncIncludesProperties()
     {
         Assert.Contains("\"Properties\"", DatabaseStartupSql.IdentitySequenceSyncSql);
