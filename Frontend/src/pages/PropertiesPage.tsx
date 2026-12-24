@@ -9,10 +9,12 @@ import api, { isAxiosError } from '../api';
 import { API_ENDPOINTS } from '../config/api';
 import { handleApiError } from '../utils/errorHandler';
 import { normalizeBillingPolicy } from '../utils/billingPolicy';
-import type { Property } from '../types/api';
+import { bySchedule } from '../utils/taskOrder';
+import type { CombinedTask, Property } from '../types/api';
 import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
 import { modalStyles } from '../components/modalStyles';
+import { DeactivatePropertyModal } from './properties/DeactivatePropertyModal';
 
 // ── Billing policy tag styles ──────────────────────────────────
 const policyTagStyle: React.CSSProperties = { fontSize: '12px', letterSpacing: '0.2px' };
@@ -26,6 +28,8 @@ const PropertiesPage: React.FC = () => {
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
   const [searchText,      setSearchText]      = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
+  // Open tasks of the property being set inactive, shown before anything is saved.
+  const [deactivationTasks, setDeactivationTasks] = useState<CombinedTask[] | null>(null);
   const [form] = Form.useForm();
 
   const filteredProperties = useMemo(() => {
@@ -70,25 +74,60 @@ const PropertiesPage: React.FC = () => {
 
   const closeModal = () => {
     setIsModalOpen(false);
+    setDeactivationTasks(null);
     setEditingProperty(null);
     form.resetFields();
+  };
+
+  const saveProperty = async (tasksToDelete: CombinedTask[] = []) => {
+    const values = form.getFieldsValue();
+    if (editingProperty) {
+      await api.put(`${API_ENDPOINTS.properties}/${editingProperty.id}`, { ...values, id: editingProperty.id });
+      const results = await Promise.allSettled(
+        tasksToDelete.map(task => api.delete(`${API_ENDPOINTS.inspectionTasks}/${task.id}`)),
+      );
+      const failed = results.filter(result =>
+        // Already gone counts as deleted.
+        result.status === 'rejected' && !(isAxiosError(result.reason) && result.reason.response?.status === 404)).length;
+      if (failed > 0) {
+        message.warning(`Property updated, but ${failed} of ${tasksToDelete.length} tasks could not be deleted. They are listed under Open Tasks on the property page.`, 8);
+      } else {
+        message.success(tasksToDelete.length > 0 ? `Property updated, ${tasksToDelete.length} open tasks deleted` : 'Property updated');
+      }
+    } else {
+      await api.post(API_ENDPOINTS.properties, values);
+      message.success('Property added');
+    }
+    closeModal();
+    fetchProperties();
   };
 
   const handleOk = async () => {
     try {
       const values = await form.validateFields();
       setSubmitting(true);
-      if (editingProperty) {
-        await api.put(`${API_ENDPOINTS.properties}/${editingProperty.id}`, { ...values, id: editingProperty.id });
-        message.success('Property updated');
-      } else {
-        await api.post(API_ENDPOINTS.properties, values);
-        message.success('Property added');
+      if (editingProperty && editingProperty.isActive !== false && values.isActive === false) {
+        const res = await api.get<CombinedTask[]>(API_ENDPOINTS.inspectionTasks, { params: { includeInactive: true } });
+        const openTasks = res.data.filter(task => task.propertyId === editingProperty.id).sort(bySchedule);
+        if (openTasks.length > 0) {
+          setDeactivationTasks(openTasks);
+          return;
+        }
       }
-      closeModal();
-      fetchProperties();
+      await saveProperty();
     } catch (error) {
       if (isAxiosError(error)) handleApiError(error, editingProperty ? 'Update failed' : 'Add failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeactivate = async (deleteTasks: boolean) => {
+    setSubmitting(true);
+    try {
+      await saveProperty(deleteTasks ? deactivationTasks ?? [] : []);
+    } catch (error) {
+      handleApiError(error, 'Update failed');
     } finally {
       setSubmitting(false);
     }
@@ -273,6 +312,14 @@ const PropertiesPage: React.FC = () => {
           </Form.Item>
         </Form>
       </Modal>
+
+      <DeactivatePropertyModal
+        address={editingProperty?.address ?? ''}
+        tasks={deactivationTasks}
+        submitting={submitting}
+        onCancel={() => setDeactivationTasks(null)}
+        onConfirm={handleDeactivate}
+      />
     </div>
   );
 };
