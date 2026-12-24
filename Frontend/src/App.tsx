@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { Layout, Menu, ConfigProvider, Button, Dropdown, Spin } from 'antd';
 import type { MenuProps } from 'antd';
 import {
@@ -20,6 +20,7 @@ import './App.css';
 import ErrorBoundary from './components/ErrorBoundary';
 import { AuthProvider } from './contexts/AuthContext';
 import { useAuth } from './hooks/useAuth';
+import { lazyPage } from './utils/lazyPage';
 import {
   allNavigationItems,
   mobileMoreItems,
@@ -30,17 +31,17 @@ import {
 
 const { Header, Content, Footer, Sider } = Layout;
 
-const PropertiesPage = lazy(() => import('./pages/PropertiesPage'));
-const PropertyDetailsPage = lazy(() => import('./pages/PropertyDetailsPage'));
-const TasksPage = lazy(() => import('./pages/TasksPage'));
-const WorkflowsPage = lazy(() => import('./pages/WorkflowsPage'));
-const InspectPage = lazy(() => import('./pages/InspectPage'));
-const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
-const TenantContactsPage = lazy(() => import('./pages/TenantContactsPage'));
-const CalendarPage = lazy(() => import('./pages/CalendarPage'));
-const HistoryPage = lazy(() => import('./pages/HistoryPage'));
-const ConfigPage = lazy(() => import('./pages/ConfigPage'));
-const LoginPage = lazy(() => import('./pages/LoginPage'));
+const PropertiesPage = lazyPage(() => import('./pages/PropertiesPage'));
+const PropertyDetailsPage = lazyPage(() => import('./pages/PropertyDetailsPage'));
+const TasksPage = lazyPage(() => import('./pages/TasksPage'));
+const WorkflowsPage = lazyPage(() => import('./pages/WorkflowsPage'));
+const InspectPage = lazyPage(() => import('./pages/InspectPage'));
+const TemplatesPage = lazyPage(() => import('./pages/TemplatesPage'));
+const TenantContactsPage = lazyPage(() => import('./pages/TenantContactsPage'));
+const CalendarPage = lazyPage(() => import('./pages/CalendarPage'));
+const HistoryPage = lazyPage(() => import('./pages/HistoryPage'));
+const ConfigPage = lazyPage(() => import('./pages/ConfigPage'));
+const LoginPage = lazyPage(() => import('./pages/LoginPage'));
 
 const PageLoader: React.FC = () => (
   <div style={{ minHeight: 240, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -171,7 +172,8 @@ const AppShell: React.FC = () => {
 
         <Content id="main-content" className="app-content" tabIndex={-1}>
           <div className="page-container">
-            <ErrorBoundary>
+            {/* Keyed, so that one page's error does not stay on screen after moving to another page. */}
+            <ErrorBoundary key={location.pathname}>
               <Suspense fallback={<PageLoader />}>
                 <Routes>
                   <Route path="/" element={<PropertiesPage />} />

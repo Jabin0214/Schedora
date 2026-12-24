@@ -66,10 +66,10 @@ public class AiInspectionServiceTests
     }
 
     [Theory]
-    [InlineData("Routine", "full", null, 2400)]
+    [InlineData("Routine", "full", null, 6000)]
     [InlineData("Routine", "generalOnly", null, 1200)]
-    [InlineData("Routine", "generalOnly", "clean the oven", 2400)]
-    [InlineData("Move In", "generalOnly", null, 2400)]
+    [InlineData("Routine", "generalOnly", "clean the oven", 6000)]
+    [InlineData("Move In", "generalOnly", null, 6000)]
     public async Task ReplyLimitLeavesRoomForTheRequestedOutput(string type, string mode, string? tenantNotes, int expected)
     {
         var handler = new StubHttpMessageHandler("""{"choices":[{"message":{"content":"{}"}}]}""");

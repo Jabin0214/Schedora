@@ -252,7 +252,7 @@ if (app.Environment.IsDevelopment())
 app.UseCors("AllowReactApp"); // 启用跨域
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseDefaultFiles();       // 托管前端静态文件（/ → index.html）
-app.UseStaticFiles();
+app.UseStaticFiles(StaticFileCaching.CreateOptions());
 app.UseRateLimiter();
 app.UseAuthentication();     // JWT 认证
 app.UseAuthorization();
@@ -267,6 +267,6 @@ else
 {
     app.Logger.LogInformation("MCP server disabled (set Mcp:ApiKey to enable)");
 }
-app.MapFallbackToFile("index.html"); // SPA 路由回退
+app.MapFallbackToFile("index.html", StaticFileCaching.CreateOptions()); // SPA 路由回退
 
 app.Run();
