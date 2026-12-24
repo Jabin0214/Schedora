@@ -38,13 +38,14 @@ async function loadTypes(): Promise<TaskTypeConfig[]> {
 export function useInspectionTypes() {
   const [types, setTypes] = useState<TaskTypeConfig[]>(cache ?? []);
   const [loading, setLoading] = useState(!cache);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const refresh = useCallback(() => {
     invalidateTypeCache();
     setLoading(true);
     loadTypes()
-      .then(data => { setTypes(data); setLoading(false); notifyAll(); })
-      .catch(() => setLoading(false));
+      .then(data => { setTypes(data); setLoadFailed(false); setLoading(false); notifyAll(); })
+      .catch(() => { setLoadFailed(true); setLoading(false); });
   }, []);
 
   useEffect(() => {
@@ -57,7 +58,7 @@ export function useInspectionTypes() {
     if (!cache) {
       loadTypes()
         .then(data => { setTypes(data); setLoading(false); })
-        .catch(() => setLoading(false));
+        .catch(() => { setLoadFailed(true); setLoading(false); });
     }
 
     return () => { listeners.delete(onUpdate); };
@@ -70,5 +71,5 @@ export function useInspectionTypes() {
     [types]
   );
 
-  return { types, loading, refresh, getType };
+  return { types, loading, loadFailed, refresh, getType };
 }

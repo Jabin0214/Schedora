@@ -37,9 +37,9 @@ const TemplatesPage: React.FC = () => {
     return assemble(state, data);
   }, [state, data]);
 
-  // Default-select first inspection type once data arrives
+  // Select the first inspection type once data arrives, and again when the selected one is deleted.
   React.useEffect(() => {
-    if (data && state.inspectionTypeId == null && data.inspectionTypes.length > 0) {
+    if (data && data.inspectionTypes.length > 0 && !data.inspectionTypes.some(type => type.id === state.inspectionTypeId)) {
       setState(s => ({ ...s, inspectionTypeId: data.inspectionTypes[0].id }));
     }
   }, [data, state.inspectionTypeId]);
