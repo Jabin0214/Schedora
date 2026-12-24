@@ -15,8 +15,8 @@ namespace InspectionApi.Services
         Task SyncAllTasksToSheetsAsync();
 
         /// <summary>
-        /// 将所有任务全量同步到 Google Calendar
+        /// 将所有任务全量同步到 Google Calendar，返回同步失败的任务数
         /// </summary>
-        Task SyncAllTasksToCalendarAsync();
+        Task<int> SyncAllTasksToCalendarAsync();
     }
 }

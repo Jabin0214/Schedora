@@ -40,7 +40,10 @@ namespace InspectionApi.Controllers
             await CreateLock.WaitAsync();
             try
             {
-                var maxId = await _context.TaskTypes.MaxAsync(t => (int?)t.Id) ?? -1;
+                // Ids 0-3 belong to the built-in types, even after one of them is deleted.
+                var maxId = Math.Max(
+                    await _context.TaskTypes.MaxAsync(t => (int?)t.Id) ?? -1,
+                    (int)InspectionType.Other);
                 var count = await _context.TaskTypes.CountAsync();
 
                 var taskType = new TaskType

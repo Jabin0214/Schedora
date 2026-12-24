@@ -6,6 +6,7 @@ import dayjs, { Dayjs } from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 dayjs.extend(isoWeek);
 import { API_ENDPOINTS, EXTERNAL_LINKS } from '../config/api';
+import { copyText } from '../utils/copyText';
 import { handleApiError } from '../utils/errorHandler';
 import type { InspectionRecordDto, Property } from '../types/api';
 import { IndTitle } from '../components/shared';
@@ -374,8 +375,7 @@ const HistoryPage: React.FC = () => {
                 onClick={(e) => {
                   e.stopPropagation();
                   const formatted = `${dayjs(record.executionDate).format('DMMMYYYY')}:${record.propertyAddress ?? ''}`;
-                  navigator.clipboard.writeText(formatted);
-                  message.success('Copied');
+                  copyText(formatted);
                 }}
               />
             </Tooltip>

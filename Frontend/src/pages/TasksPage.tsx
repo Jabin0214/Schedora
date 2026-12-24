@@ -23,6 +23,7 @@ import { AddTaskModal } from './tasks/AddTaskModal';
 import { LoadFailed } from '../components/LoadFailed';
 import { TaskDraftBar } from './tasks/TaskDraftBar';
 import { formatTaskDate, tagStyle } from './tasks/taskUi';
+import { copyText } from '../utils/copyText';
 import { toRecentYear, toUpcomingYear } from '../utils/typedDate';
 
 const ModalTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -94,8 +95,9 @@ const TasksPage: React.FC = () => {
       const label = target === 'calendar' ? 'Google Calendar' : 'Google Sheets';
       message.success(`${label} synced successfully`);
       await fetchTasks();
-    } catch {
-      message.error('Sync failed — check backend logs');
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { message?: string } } };
+      message.error(err.response?.data?.message ?? 'Sync failed — check backend logs');
     } finally {
       setLoading(false);
     }
@@ -406,8 +408,7 @@ const TasksPage: React.FC = () => {
                       const formatted = record.scheduledAt
                         ? `${dayjs(record.scheduledAt).format('DMMMYYYY')}:${record.propertyAddress}`
                         : record.propertyAddress ?? '';
-                      navigator.clipboard.writeText(formatted);
-                      message.success('Copied');
+                      copyText(formatted);
                     }}
                   />
                 </Tooltip>
