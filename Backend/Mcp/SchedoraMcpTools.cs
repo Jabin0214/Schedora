@@ -368,7 +368,7 @@ public sealed class SchedoraMcpTools
     }
 
     [McpServerTool(Name = "get_payroll_report", Title = "Payroll report", ReadOnly = true, OpenWorld = false)]
-    [Description("Payroll-style report of charged inspections in a date range (same as the Reports page): count, work units and parking fees. Defaults to the last 14 days.")]
+    [Description("Report of charged inspections only in a date range: count, work units and parking fees. Free inspections are left out, so totals can be lower than the Work Report on the History page, which counts both; use list_inspection_history for all inspections. Defaults to the last 14 days.")]
     public async Task<object> GetPayrollReport(
         [Description("First day, yyyy-MM-dd. Optional (default: 13 days before toDate).")] string? fromDate = null,
         [Description("Last day, yyyy-MM-dd, inclusive. Optional (default: today).")] string? toDate = null,

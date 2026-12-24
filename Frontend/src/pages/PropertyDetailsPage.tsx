@@ -9,6 +9,7 @@ import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
 import { handleApiError } from '../utils/errorHandler';
 import { normalizeBillingPolicy } from '../utils/billingPolicy';
+import { bySchedule } from '../utils/taskOrder';
 import type { CombinedTask, InspectionRecordDto, Property, TenantContact } from '../types/api';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 
@@ -48,7 +49,7 @@ const PropertyDetailsPage: React.FC = () => {
       ]);
       setProperty(propertyRes.data);
       setContacts(contactsRes.data);
-      setTasks(tasksRes.data.filter(task => task.propertyId === propertyId));
+      setTasks(tasksRes.data.filter(task => task.propertyId === propertyId).sort(bySchedule));
       setRecords(recordsRes.data);
       setLoadFailed(false);
     } catch (error) {
@@ -65,7 +66,6 @@ const PropertyDetailsPage: React.FC = () => {
 
   const billingPolicy = normalizeBillingPolicy(property?.billingPolicy);
   const latestRecord = useMemo(() => records[0], [records]);
-  const recentTasks = property?.isActive === false ? tasks : tasks.slice(0, 3);
   const recentRecords = records.slice(0, 5);
 
   return (
@@ -129,11 +129,11 @@ const PropertyDetailsPage: React.FC = () => {
             </DetailSection>
 
             <DetailSection title="Open Tasks">
-              {recentTasks.length === 0 ? (
+              {tasks.length === 0 ? (
                 <Muted>No open tasks</Muted>
               ) : (
                 <div className="property-simple-list">
-                  {recentTasks.map(task => {
+                  {tasks.map(task => {
                     const cfg = task.type != null ? getType(task.type) : undefined;
                     return (
                       <div className="property-simple-row" key={task.id}>

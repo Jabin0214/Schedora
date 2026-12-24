@@ -191,16 +191,17 @@ const HistoryPage: React.FC = () => {
               parkingFee:    editState.parkingFee ?? undefined,
             }
           : r;
-      setRecords(prev => prev.map(updateRecord));
       setSearchResults(prev => prev.map(updateRecord).filter(r => (r.propertyAddress ?? '').toLowerCase().includes(searchText.trim().toLowerCase())));
       message.success('Record updated');
       cancelEdit();
+      // A new date can move the record into or out of the selected range, which the totals and work report follow.
+      await fetchHistoryTasks();
     } catch (error) {
       handleApiError(error, 'Failed to update record');
     } finally {
       setSaving(false);
     }
-  }, [editState, cancelEdit, properties, searchText]);
+  }, [editState, cancelEdit, properties, searchText, fetchHistoryTasks]);
 
   const deleteRecord = async (record: InspectionRecordDto) => {
     try {
