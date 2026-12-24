@@ -1,5 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using InspectionApi.Controllers;
+using InspectionApi.Data;
+using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Backend.Tests;
 
@@ -18,6 +23,22 @@ public class TaskTypeValidationTests
 
         Assert.Contains(results, result => result.MemberNames.Contains(nameof(TaskTypeCreateDto.Name)));
         Assert.Contains(results, result => result.MemberNames.Contains(nameof(TaskTypeCreateDto.Color)));
+    }
+
+    [Fact]
+    public async Task NewTypeDoesNotTakeTheIdOfADeletedBuiltInType()
+    {
+        await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        context.TaskTypes.AddRange(
+            new TaskType { Id = 0, Name = "Move In" },
+            new TaskType { Id = 2, Name = "Routine" });
+        await context.SaveChangesAsync();
+
+        await new TaskTypesController(context, NullLogger<TaskTypesController>.Instance)
+            .PostTaskType(new TaskTypeCreateDto { Name = "Pre-sale", Color = "blue" });
+
+        Assert.Equal(4, (await context.TaskTypes.SingleAsync(t => t.Name == "Pre-sale")).Id);
     }
 
     [Fact]

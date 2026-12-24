@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 import api, { isAxiosError } from '../api';
 import { API_ENDPOINTS } from '../config/api';
 import { IndTitle } from '../components/shared';
+import { LoadFailed } from '../components/LoadFailed';
 import { handleApiError } from '../utils/errorHandler';
 import type { TenantContact, TenantContactImportResponse } from '../types/api';
 
@@ -27,6 +28,7 @@ const TenantContactsPage: React.FC = () => {
   const [contacts, setContacts] = useState<TenantContact[]>([]);
   const [searchText, setSearchText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [checking, setChecking] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -41,9 +43,15 @@ const TenantContactsPage: React.FC = () => {
         params: searchText.trim() ? { search: searchText.trim() } : undefined,
         signal,
       });
-      if (!signal?.aborted) setContacts(res.data);
+      if (signal?.aborted) return;
+      setContacts(res.data);
+      setLoadFailed(false);
     } catch (error) {
-      if (!signal?.aborted) handleApiError(error, 'Failed to fetch tenant contacts');
+      if (signal?.aborted) return;
+      // Contacts of an earlier search must not be read as results of this one.
+      setContacts([]);
+      setLoadFailed(true);
+      handleApiError(error, 'Failed to fetch tenant contacts');
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -285,6 +293,8 @@ const TenantContactsPage: React.FC = () => {
           }
         />
       )}
+
+      {loadFailed && <LoadFailed what="tenant contacts" onRetry={() => fetchContacts()} loading={loading} />}
 
       <Spin spinning={loading}>
         <Table
