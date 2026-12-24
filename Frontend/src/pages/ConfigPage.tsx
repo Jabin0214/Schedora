@@ -120,7 +120,7 @@ const AiExtraRequirementsSection: React.FC = () => {
 
 // ── Task Types section ────────────────────────────────────────
 const TaskTypesSection: React.FC = () => {
-  const { types, loading, refresh } = useInspectionTypes();
+  const { types, loading, loadFailed, refresh } = useInspectionTypes();
   const [submitting, setSubmitting] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingType, setEditingType] = useState<TaskTypeConfig | null>(null);
@@ -195,6 +195,8 @@ const TaskTypesSection: React.FC = () => {
         </Button>
       </div>
 
+      {loadFailed && <LoadFailed what="task types" onRetry={refresh} loading={loading} />}
+
       <Spin spinning={loading}>
         <div style={{ border: '1px solid #E9E9E7', borderTop: '2px solid #2383E2', borderRadius: 6, background: '#FFFFFF' }}>
           <div className="config-row config-row-header" style={{ fontSize: '11px', color: '#787774', fontWeight: 500, letterSpacing: '0.5px', textTransform: 'uppercase' }}>
@@ -204,7 +206,7 @@ const TaskTypesSection: React.FC = () => {
             <div>Actions</div>
           </div>
 
-          {types.length === 0 && !loading && (
+          {types.length === 0 && !loading && !loadFailed && (
             <div style={{ padding: '24px 16px', textAlign: 'center', color: '#ACABA9', fontSize: '13px' }}>
               No types
             </div>

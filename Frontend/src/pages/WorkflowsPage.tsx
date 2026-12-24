@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback, useState } from 'react';
+import React, { useMemo, useCallback, useRef, useState } from 'react';
 import {
   Button, Checkbox, DatePicker, Empty, Form, Input, Modal,
   Popconfirm, Progress, Select, Space, Spin, Tag, Tooltip,
@@ -14,6 +14,7 @@ import { LoadFailed } from '../components/LoadFailed';
 import { modalStyles } from '../components/modalStyles';
 import { useMoveInWorkflows } from '../hooks/useWorkflows';
 import { useProperties } from '../hooks/useProperties';
+import { WorkflowNotesInput } from './workflows/WorkflowNotesInput';
 import {
   WorkflowStage,
   getWorkflowProgress,
@@ -34,6 +35,9 @@ const formatAppointment = (value?: string | null) =>
 
 const WorkflowsPage: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  // Blocks a second click before the button shows that it is busy.
+  const creatingRef = useRef(false);
   const [savingWorkflowId, setSavingWorkflowId] = useState<number | null>(null);
   const [createForm] = Form.useForm();
 
@@ -62,15 +66,25 @@ const WorkflowsPage: React.FC = () => {
   );
 
   const handleCreate = useCallback(async () => {
-    const values = await createForm.validateFields();
-    const created = await createWorkflow({
-      address: values.address,
-      moveInAppointmentAt: values.moveInAppointmentAt ? values.moveInAppointmentAt.toISOString() : undefined,
-      notes: values.notes ?? '',
-    });
-    if (created) {
-      createForm.resetFields();
-      setIsCreateOpen(false);
+    if (creatingRef.current) return;
+    creatingRef.current = true;
+    try {
+      const values = await createForm.validateFields();
+      setCreating(true);
+      const created = await createWorkflow({
+        address: values.address,
+        moveInAppointmentAt: values.moveInAppointmentAt ? values.moveInAppointmentAt.toISOString() : undefined,
+        notes: values.notes ?? '',
+      });
+      if (created) {
+        createForm.resetFields();
+        setIsCreateOpen(false);
+      }
+    } catch {
+      // Form validation error
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
     }
   }, [createForm, createWorkflow]);
 
@@ -81,13 +95,14 @@ const WorkflowsPage: React.FC = () => {
     setSavingWorkflowId(workflow.id);
     try {
       const hasMoveInAppointmentAt = Object.prototype.hasOwnProperty.call(patch, 'moveInAppointmentAt');
-      await updateWorkflow(workflow.id, {
+      const updated = await updateWorkflow(workflow.id, {
         address: workflow.address,
         moveInAppointmentAt: hasMoveInAppointmentAt
           ? patch.moveInAppointmentAt ?? undefined
           : workflow.moveInAppointmentAt ?? undefined,
         notes: patch.notes ?? workflow.notes ?? '',
       });
+      return updated !== null;
     } finally {
       setSavingWorkflowId(null);
     }
@@ -136,17 +151,10 @@ const WorkflowsPage: React.FC = () => {
               moveInAppointmentAt: value ? value.toISOString() : null,
             })}
           />
-          <Input
-            size="small"
-            defaultValue={workflow.notes ?? ''}
-            placeholder="Notes"
+          <WorkflowNotesInput
+            saved={workflow.notes ?? ''}
             disabled={savingWorkflowId === workflow.id}
-            onBlur={event => {
-              // Leaving the box unchanged is not an edit.
-              if (event.target.value !== (workflow.notes ?? '')) {
-                updateWorkflowDetails(workflow, { notes: event.target.value });
-              }
-            }}
+            onSave={notes => updateWorkflowDetails(workflow, { notes })}
           />
         </div>
 
@@ -216,6 +224,7 @@ const WorkflowsPage: React.FC = () => {
         open={isCreateOpen}
         onOk={handleCreate}
         onCancel={() => setIsCreateOpen(false)}
+        confirmLoading={creating}
         okText="Create"
         cancelText="Cancel"
         destroyOnHidden
