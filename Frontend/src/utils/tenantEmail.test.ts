@@ -33,6 +33,24 @@ describe('buildTenantEmail', () => {
     expect(body).not.toContain('2027');
   });
 
+  it.each([
+    [InspectionType.MoveIn, 'move-in inspection'],
+    [InspectionType.MoveOut, 'move-out inspection'],
+    [InspectionType.Routine, 'routine inspection'],
+    [InspectionType.Other, 'visit'],
+    // Types added on the Config page, such as Appliance and Viewing.
+    [4, 'visit'],
+    [5, 'visit'],
+    [99, 'visit'],
+    [undefined, 'visit'],
+  ])('writes an email for task type %s', (type, visit) => {
+    const { subject, body } = buildTenantEmail(
+      { propertyAddress: '1 Test Road', type: type as InspectionType | undefined }, now);
+
+    expect(subject.toLowerCase()).toBe(`${visit}: 1 test road`);
+    expect(body).toContain(`arrange a ${visit} at 1 Test Road.`);
+  });
+
   it('never includes the task notes', () => {
     const task = { propertyAddress: '1 Test Road', type: InspectionType.Other, notes: 'key in lockbox 1234' };
 

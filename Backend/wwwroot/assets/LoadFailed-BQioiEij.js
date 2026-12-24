@@ -1,1 +1,0 @@
-import{j as o}from"./index-COybY7Ow.js";import{G as s,B as a}from"./antd-BKT7zVKe.js";const i=({what:t,onRetry:e,loading:r})=>o.jsx(s,{type:"error",showIcon:!0,role:"alert",style:{marginBottom:12},message:`Could not load ${t} — this page may be empty or out of date`,action:o.jsx(a,{size:"small",onClick:e,loading:r,children:"Retry"})});export{i as L};

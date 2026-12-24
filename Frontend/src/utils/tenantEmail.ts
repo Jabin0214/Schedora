@@ -2,11 +2,11 @@ import dayjs from 'dayjs';
 import { InspectionType } from '../types/api';
 import type { CombinedTask, TenantContact } from '../types/api';
 
-const visitNames: Record<InspectionType, string> = {
+/** Types added on the Config page are not listed here and are called a visit. */
+const visitNames: Partial<Record<number, string>> = {
   [InspectionType.MoveIn]: 'move-in inspection',
   [InspectionType.MoveOut]: 'move-out inspection',
   [InspectionType.Routine]: 'routine inspection',
-  [InspectionType.Other]: 'visit',
 };
 
 /** Tenant email addresses without repeats. One contact may hold several addresses. */
@@ -30,7 +30,7 @@ export function buildTenantEmail(
   task: Pick<CombinedTask, 'propertyAddress' | 'scheduledAt' | 'type'>,
   now: Date = new Date(),
 ): { subject: string; body: string } {
-  const visit = visitNames[task.type ?? InspectionType.Other];
+  const visit = (task.type != null && visitNames[task.type]) || 'visit';
   const address = task.propertyAddress?.trim() || 'your property';
   const time = task.scheduledAt ? dayjs(task.scheduledAt) : null;
 
