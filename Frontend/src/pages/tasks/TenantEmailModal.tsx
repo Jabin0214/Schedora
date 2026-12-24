@@ -10,7 +10,8 @@ import { copyText } from '../../utils/copyText';
 import { buildMailtoLink, buildTenantEmail, getTenantEmails } from '../../utils/tenantEmail';
 
 interface TenantEmailModalProps {
-  task: CombinedTask;
+  /** A task, or a property that has no task yet. */
+  task: Pick<CombinedTask, 'propertyId' | 'propertyAddress' | 'scheduledAt' | 'type'>;
   onClose: () => void;
 }
 
