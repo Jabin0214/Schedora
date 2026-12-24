@@ -191,9 +191,7 @@ const TasksPage: React.FC = () => {
     try {
       const res = await api.post<AiTaskDraftResponse>(API_ENDPOINTS.aiTaskDraft, { text });
       const draft = res.data;
-      const propertyId = draft.propertyCandidates.length === 1
-        ? draft.propertyCandidates[0].propertyId
-        : undefined;
+      const propertyId = draft.propertyId ?? undefined;
 
       draftBillableRef.current = draft.isBillable ?? null;
       setRecentRecords([]);
@@ -215,7 +213,7 @@ const TasksPage: React.FC = () => {
 
       if (draft.propertyCandidates.length === 0) {
         message.warning('Draft filled what it could. Please choose the property.');
-      } else if (draft.propertyCandidates.length > 1) {
+      } else if (!propertyId) {
         message.info('Draft filled. Please choose the matching property.');
       } else {
         message.success('Draft filled. Review and add when ready.');

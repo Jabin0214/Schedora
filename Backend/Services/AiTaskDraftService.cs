@@ -39,12 +39,14 @@ namespace InspectionApi.Services
             var extracted = TryExtractLocally(request.Text, NzToday())
                 ?? await _extractor.ExtractAsync(request, cancellationToken);
             var addressQuery = extracted.AddressQuery?.Trim() ?? string.Empty;
-            var candidates = await FindPropertyCandidatesAsync(addressQuery, cancellationToken);
+            var (candidates, isFullMatch) = await FindPropertyCandidatesAsync(addressQuery, cancellationToken);
+            // A partly matching address (right street, wrong number) is a suggestion, never the answer.
+            var isReady = candidates.Count == 1 && isFullMatch;
             var typeId = await ResolveTaskTypeAsync(extracted.TypeName, cancellationToken);
 
             var response = new AiTaskDraftResponseDto
             {
-                Status = candidates.Count == 1 ? "ready" : "needsConfirmation",
+                Status = isReady ? "ready" : "needsConfirmation",
                 Type = typeId,
                 IsBillable = extracted.IsBillable,
                 Notes = string.IsNullOrWhiteSpace(extracted.Notes) ? null : extracted.Notes.Trim(),
@@ -55,7 +57,7 @@ namespace InspectionApi.Services
             if (TryParseScheduledAt(extracted.ScheduledAtIso, out var scheduledAt))
                 response.ScheduledAt = scheduledAt.ToString("O");
 
-            if (candidates.Count == 1)
+            if (isReady)
             {
                 response.PropertyId = candidates[0].PropertyId;
                 response.PropertyAddress = candidates[0].Address;
@@ -346,13 +348,13 @@ namespace InspectionApi.Services
                 ?? taskTypes[0].Id;
         }
 
-        private async Task<List<AiTaskDraftPropertyCandidateDto>> FindPropertyCandidatesAsync(
+        private async Task<(List<AiTaskDraftPropertyCandidateDto> Candidates, bool IsFullMatch)> FindPropertyCandidatesAsync(
             string? addressQuery,
             CancellationToken cancellationToken)
         {
             var query = Normalize(addressQuery ?? string.Empty);
             if (string.IsNullOrWhiteSpace(query))
-                return new List<AiTaskDraftPropertyCandidateDto>();
+                return (new List<AiTaskDraftPropertyCandidateDto>(), false);
 
             var queryTokens = Tokenize(query);
             var properties = await _context.Properties
@@ -360,7 +362,7 @@ namespace InspectionApi.Services
                 .OrderBy(p => p.Address)
                 .ToListAsync(cancellationToken);
 
-            return properties
+            var matches = properties
                 .Select(p => new
                 {
                     Property = p,
@@ -370,6 +372,9 @@ namespace InspectionApi.Services
                 .OrderByDescending(x => x.Score)
                 .ThenBy(x => x.Property.Address)
                 .Take(5)
+                .ToList();
+
+            var candidates = matches
                 .Select(x => new AiTaskDraftPropertyCandidateDto
                 {
                     PropertyId = x.Property.Id,
@@ -377,7 +382,10 @@ namespace InspectionApi.Services
                     BillingPolicy = x.Property.BillingPolicy.ToString()
                 })
                 .ToList();
+            return (candidates, matches.Count > 0 && matches[0].Score >= FullMatchScore);
         }
+
+        private const int FullMatchScore = 70;
 
         private static int ScoreAddressMatch(
             string query,
@@ -385,22 +393,37 @@ namespace InspectionApi.Services
             string address,
             IReadOnlyList<string> addressTokens)
         {
-            if (address.Contains(query, StringComparison.Ordinal))
+            if (ContainsWholeNumbers(address, query))
                 return 100 + query.Length;
 
             if (queryTokens.Count == 0)
                 return 0;
 
             var matchedTokens = queryTokens.Count(token =>
-                addressTokens.Any(addressToken => addressToken.Contains(token, StringComparison.Ordinal)));
+                addressTokens.Any(addressToken => TokenMatches(addressToken, token)));
 
             if (matchedTokens == 0)
                 return 0;
 
-            return matchedTokens == queryTokens.Count
-                ? 70 + matchedTokens * 10
-                : matchedTokens * 10;
+            // "5/20" and "20/5" share their numbers but are different units.
+            var unitNumber = Regex.Match(query, @"\d+[a-z]?/\d+[a-z]?");
+            var isFullMatch = matchedTokens == queryTokens.Count
+                && (!unitNumber.Success || ContainsWholeNumbers(address, unitNumber.Value));
+
+            return isFullMatch
+                ? FullMatchScore + matchedTokens * 10
+                : Math.Min(matchedTokens * 10, FullMatchScore - 1);
         }
+
+        // "12 queen" is not part of "112 queen street".
+        private static bool ContainsWholeNumbers(string address, string query) =>
+            Regex.IsMatch(address, $@"(?<!\d){Regex.Escape(query)}(?!\d)");
+
+        // Numbers must be equal, although "12" may stand for "12a"; words may be shortened.
+        private static bool TokenMatches(string addressToken, string token) =>
+            char.IsDigit(token[0])
+                ? Regex.IsMatch(addressToken, $@"^{Regex.Escape(token)}(?!\d)")
+                : addressToken.Contains(token, StringComparison.Ordinal);
 
         private static bool TryParseScheduledAt(string? value, out DateTimeOffset scheduledAt)
         {
