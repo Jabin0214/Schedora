@@ -55,6 +55,9 @@ export interface TenantContactImportResponse {
   unchangedRows: number;
   newOrChangedRows: number;
   unmatched: TenantContactImportUnmatched[];
+  /** Saved contacts of properties that the file lists without any phone or email. */
+  oldContacts: TenantContact[];
+  removedOldContacts: number;
 }
 
 export interface CombinedTask {

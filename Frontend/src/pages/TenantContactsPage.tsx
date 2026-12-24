@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Button, Empty, Input, Modal, Space, Spin, Table, Tag, Upload, message,
+  Alert, Button, Checkbox, Empty, Input, Modal, Space, Spin, Table, Tag, Upload, message,
 } from 'antd';
 import type { UploadProps } from 'antd';
 import {
@@ -35,6 +35,8 @@ const TenantContactsPage: React.FC = () => {
   const [importResult, setImportResult] = useState<TenantContactImportResponse | null>(null);
   const [previewResult, setPreviewResult] = useState<TenantContactImportResponse | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  // Old contacts ticked for removal. Nothing is ticked until the user does it.
+  const [removeIds, setRemoveIds] = useState<number[]>([]);
 
   const fetchContacts = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -73,12 +75,14 @@ const TenantContactsPage: React.FC = () => {
     beforeUpload: (file) => {
       setSelectedFile(file);
       setPreviewResult(null);
+      setRemoveIds([]);
       setImportResult(null);
       return false;
     },
     onRemove: () => {
       setSelectedFile(null);
       setPreviewResult(null);
+      setRemoveIds([]);
     },
   };
 
@@ -104,6 +108,7 @@ const TenantContactsPage: React.FC = () => {
         { headers: { 'Content-Type': 'multipart/form-data' } },
       );
       setPreviewResult(res.data);
+      setRemoveIds([]);
       setIsPreviewOpen(true);
     } catch (error) {
       if (isAxiosError(error)) handleApiError(error, 'CSV check failed');
@@ -116,6 +121,7 @@ const TenantContactsPage: React.FC = () => {
     const formData = buildFormData();
     if (!formData) return;
 
+    removeIds.forEach(id => formData.append('removeContactIds', String(id)));
     setUploading(true);
     try {
       const res = await api.post<TenantContactImportResponse>(
@@ -124,7 +130,8 @@ const TenantContactsPage: React.FC = () => {
         { headers: { 'Content-Type': 'multipart/form-data' } },
       );
       setImportResult(res.data);
-      message.success(`Imported ${res.data.importedRows} tenant contacts`);
+      message.success(`Imported ${res.data.importedRows} tenant contacts${res.data.removedOldContacts > 0 ? `, removed ${res.data.removedOldContacts} old` : ''}`);
+      setRemoveIds([]);
       setSelectedFile(null);
       setPreviewResult(null);
       setIsPreviewOpen(false);
@@ -136,6 +143,7 @@ const TenantContactsPage: React.FC = () => {
     }
   };
 
+  const applyLabel = removeIds.length > 0 ? `Apply Update, remove ${removeIds.length} old` : 'Apply Update';
   const unmatchedPreview = useMemo(() => importResult?.unmatched.slice(0, 8) ?? [], [importResult]);
   const previewUnmatched = useMemo(() => previewResult?.unmatched.slice(0, 8) ?? [], [previewResult]);
   const propertySummaries = useMemo<PropertyContactSummary[]>(() => {
@@ -244,7 +252,7 @@ const TenantContactsPage: React.FC = () => {
             loading={uploading}
             disabled={!previewResult}
           >
-            Apply Update
+            {applyLabel}
           </Button>
           <Button icon={<ReloadOutlined />} size="small" onClick={() => fetchContacts()} loading={loading}>Refresh</Button>
         </Space>
@@ -283,6 +291,7 @@ const TenantContactsPage: React.FC = () => {
               <Tag color="cyan">{importResult.newOrChangedRows} new/changed</Tag>
               <Tag>{importResult.unchangedRows} unchanged</Tag>
               <Tag>{importResult.skippedRows} blank skipped</Tag>
+              {importResult.removedOldContacts > 0 && <Tag color="red">{importResult.removedOldContacts} old removed</Tag>}
               <Tag color={importResult.unmatchedRows > 0 ? 'gold' : 'default'}>{importResult.unmatchedRows} unmatched</Tag>
             </Space>
           }
@@ -320,7 +329,7 @@ const TenantContactsPage: React.FC = () => {
         open={isPreviewOpen}
         onCancel={() => setIsPreviewOpen(false)}
         onOk={handleImport}
-        okText="Apply Update"
+        okText={applyLabel}
         cancelText="Review Later"
         confirmLoading={uploading}
         okButtonProps={{ disabled: !previewResult }}
@@ -347,6 +356,28 @@ const TenantContactsPage: React.FC = () => {
                   : 'All contact rows with phone or email can be matched to properties.'
               }
             />
+            {previewResult.oldContacts.length > 0 && (
+              <div>
+                <div style={{ fontWeight: 600 }}>Old contacts ({previewResult.oldContacts.length})</div>
+                <div style={{ color: '#787774', fontSize: 13, marginBottom: 8 }}>
+                  The CSV lists these properties without a phone or email, so the tenant may have left. Tick the contacts to remove. The rest stay.
+                </div>
+                <Checkbox.Group
+                  value={removeIds}
+                  onChange={ids => setRemoveIds(ids)}
+                  style={{ display: 'flex', flexDirection: 'column', flexWrap: 'nowrap', gap: 10, maxHeight: 260, overflowY: 'auto' }}
+                >
+                  {previewResult.oldContacts.map(contact => (
+                    <Checkbox key={contact.id} value={contact.id}>
+                      <div style={{ fontWeight: 600 }}>{contact.propertyAddress}</div>
+                      <div style={{ color: '#787774', fontSize: 13, overflowWrap: 'anywhere' }}>
+                        {[contact.phone, contact.email, contact.leaseDateEnded && `Lease end ${contact.leaseDateEnded}`].filter(Boolean).join(' · ')}
+                      </div>
+                    </Checkbox>
+                  ))}
+                </Checkbox.Group>
+              </div>
+            )}
           </Space>
         )}
       </Modal>

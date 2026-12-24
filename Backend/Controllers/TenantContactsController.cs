@@ -87,7 +87,9 @@ namespace InspectionApi.Controllers
 
         [HttpPost("import")]
         [RequestSizeLimit(5_000_000)]
-        public async Task<ActionResult<TenantContactImportResponseDto>> ImportTenantContacts([FromForm] IFormFile file)
+        public async Task<ActionResult<TenantContactImportResponseDto>> ImportTenantContacts(
+            [FromForm] IFormFile file,
+            [FromForm] List<int>? removeContactIds = null)
         {
             if (file == null || file.Length == 0)
                 return BadRequest(new { message = "请选择要导入的CSV文件" });
@@ -117,6 +119,12 @@ namespace InspectionApi.Controllers
                 _context.TenantContacts.RemoveRange(existingContacts);
             }
 
+            // Only contacts the user ticked, and only while this file still calls them old.
+            var oldContacts = await FindOldContacts(preview)
+                .Where(c => removeContactIds != null && removeContactIds.Contains(c.Id))
+                .ToListAsync();
+            _context.TenantContacts.RemoveRange(oldContacts);
+
             var importedAt = DateTimeOffset.UtcNow;
             var contacts = preview.MatchedContacts.Select(c => new TenantContact
             {
@@ -131,7 +139,7 @@ namespace InspectionApi.Controllers
             _context.TenantContacts.AddRange(contacts);
             await _context.SaveChangesAsync();
 
-            _logger.LogInformation("Imported {Count} tenant contacts across {Properties} properties", contacts.Count, propertyIds.Count);
+            _logger.LogInformation("Imported {Count} tenant contacts across {Properties} properties, removed {Removed} old contacts", contacts.Count, propertyIds.Count, oldContacts.Count);
 
             return Ok(new TenantContactImportResponseDto
             {
@@ -139,6 +147,7 @@ namespace InspectionApi.Controllers
                 MatchedRows = summary.MatchedRows,
                 SkippedRows = summary.SkippedRows,
                 ImportedRows = contacts.Count,
+                RemovedOldContacts = oldContacts.Count,
                 MatchedProperties = summary.MatchedProperties,
                 UnmatchedRows = summary.UnmatchedRows,
                 ExistingRowsToReplace = summary.ExistingRowsToReplace,
@@ -154,6 +163,12 @@ namespace InspectionApi.Controllers
                     })
                     .ToList()
             });
+        }
+
+        private IQueryable<TenantContact> FindOldContacts(TenantContactImportPreview preview)
+        {
+            var propertyIds = preview.PropertyIdsWithoutContacts.ToList();
+            return _context.TenantContacts.Where(c => propertyIds.Contains(c.PropertyId));
         }
 
         [HttpPost("preview")]
@@ -191,6 +206,22 @@ namespace InspectionApi.Controllers
                 MatchedRows = summary.MatchedRows,
                 SkippedRows = summary.SkippedRows,
                 ImportedRows = 0,
+                OldContacts = await FindOldContacts(preview)
+                    .AsNoTracking()
+                    .OrderBy(c => c.Property!.Address)
+                    .ThenBy(c => c.Id)
+                    .Select(c => new TenantContactDto
+                    {
+                        Id = c.Id,
+                        PropertyId = c.PropertyId,
+                        PropertyAddress = c.Property == null ? string.Empty : c.Property.Address,
+                        SourceAddress = c.SourceAddress,
+                        Phone = c.Phone,
+                        Email = c.Email,
+                        LeaseDateEnded = c.LeaseDateEnded,
+                        ImportedAt = c.ImportedAt.ToString("O")
+                    })
+                    .ToListAsync(),
                 MatchedProperties = summary.MatchedProperties,
                 UnmatchedRows = summary.UnmatchedRows,
                 ExistingRowsToReplace = summary.ExistingRowsToReplace,
