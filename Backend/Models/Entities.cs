@@ -154,6 +154,9 @@ namespace InspectionApi.Models
         public bool IsCharged { get; set; }
         public int WorkUnits { get; set; } = 1;
         public decimal? ParkingFee { get; set; }
+
+        // Copied from the task when it is completed, because the task itself is deleted.
+        public string? Notes { get; set; }
     }
 
     // ─── Quick-Templates feature ────────────────────────────────

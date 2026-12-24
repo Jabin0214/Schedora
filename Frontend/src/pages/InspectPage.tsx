@@ -44,6 +44,12 @@ const InspectCard: React.FC<InspectCardProps> = ({
 }) => {
   const [completeForm] = Form.useForm();
   const [savedNotes, setSavedNotes] = useState<string>(task.notes ?? '');
+  const [loadedNotes, setLoadedNotes] = useState(task.notes);
+  if (task.notes !== loadedNotes) {
+    // The list was reloaded with notes changed elsewhere.
+    setLoadedNotes(task.notes);
+    setSavedNotes(task.notes ?? '');
+  }
   const [username] = useState(() => {
     try { return window.localStorage.getItem(USERNAME_KEY) ?? ''; }
     catch { return ''; }

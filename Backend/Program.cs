@@ -27,6 +27,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IInspectionTaskService, InspectionTaskService>();
 builder.Services.AddScoped<IWorkflowService, WorkflowService>();
 builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IDueInspectionService, DueInspectionService>();
 builder.Services.AddScoped<IGoogleSyncService, GoogleSyncService>();
 builder.Services.AddHttpClient<IAiInspectionService, AiInspectionService>();
 builder.Services.AddScoped<IAiTaskDraftService, AiTaskDraftService>();
@@ -194,7 +195,7 @@ using (var scope = app.Services.CreateScope())
             logger.LogInformation("✅ Inspection task notes column ready");
 
             await db.Database.ExecuteSqlRawAsync(DatabaseStartupSql.InspectionRecordsTableSql);
-            logger.LogInformation("✅ Inspection record work units column ready");
+            logger.LogInformation("✅ Inspection record notes and work units columns ready");
 
             await db.Database.ExecuteSqlRawAsync(DatabaseStartupSql.WorkflowsTableSql);
             logger.LogInformation("✅ Workflow tables ready");

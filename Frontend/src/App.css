@@ -218,6 +218,30 @@
   min-width: 0;
 }
 
+.due-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--n-border);
+}
+
+.due-row:last-child {
+  border-bottom: none;
+}
+
+.due-main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.due-meta {
+  color: var(--n-text-secondary);
+  font-size: 12px;
+}
+
 .tasks-notes-row {
   display: grid;
   grid-template-columns: 130px 1fr;
@@ -802,6 +826,27 @@
   line-height: 1.35;
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+
+.record-notes {
+  color: var(--n-text-primary);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The table scrolls sideways on phones; keep the notes within the visible part. */
+.history-notes {
+  position: sticky;
+  left: 8px;
+  max-width: calc(100vw - 80px);
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.property-record-notes {
+  grid-column: 1 / -1;
 }
 
 .inspect-saved-notes {

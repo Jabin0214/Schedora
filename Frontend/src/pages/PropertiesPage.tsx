@@ -11,6 +11,7 @@ import { handleApiError } from '../utils/errorHandler';
 import { normalizeBillingPolicy } from '../utils/billingPolicy';
 import type { Property } from '../types/api';
 import { IndTitle } from '../components/shared';
+import { LoadFailed } from '../components/LoadFailed';
 import { modalStyles } from '../components/modalStyles';
 
 // ── Billing policy tag styles ──────────────────────────────────
@@ -19,6 +20,7 @@ const policyTagStyle: React.CSSProperties = { fontSize: '12px', letterSpacing: '
 const PropertiesPage: React.FC = () => {
   const [properties,      setProperties]      = useState<Property[]>([]);
   const [loading,         setLoading]         = useState(false);
+  const [loadFailed,      setLoadFailed]      = useState(false);
   const [submitting,      setSubmitting]      = useState(false);
   const [isModalOpen,     setIsModalOpen]     = useState(false);
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
@@ -38,7 +40,9 @@ const PropertiesPage: React.FC = () => {
     try {
       const res = await api.get<Property[]>(API_ENDPOINTS.properties, { params: { includeInactive: true } });
       setProperties(res.data);
+      setLoadFailed(false);
     } catch (error) {
+      setLoadFailed(true);
       handleApiError(error, 'Failed to fetch properties');
     } finally {
       setLoading(false);
@@ -222,6 +226,8 @@ const PropertiesPage: React.FC = () => {
           </span>
         )}
       </div>
+
+      {loadFailed && <LoadFailed what="properties" onRetry={fetchProperties} loading={loading} />}
 
       <Spin spinning={loading}>
         <Table
