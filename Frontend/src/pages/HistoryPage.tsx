@@ -64,6 +64,7 @@ const HistoryPage: React.FC = () => {
   const historyRequestRef = useRef(0);
   const [editingId,  setEditingId]  = useState<number | null>(null);
   const [editState,  setEditState]  = useState<EditState | null>(null);
+  const editChangedRef = useRef(false);
   const [dateRange,  setDateRange]  = useState<[Dayjs, Dayjs]>([
     dayjs().subtract(13, 'day'),
     dayjs(),
@@ -71,6 +72,7 @@ const HistoryPage: React.FC = () => {
   const [searchText,    setSearchText]    = useState('');
   const [searchResults, setSearchResults] = useState<InspectionRecordDto[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchFailed,  setSearchFailed]  = useState(false);
 
   const typeOptions = useMemo(
     () => types.map(t => ({ value: t.id, label: t.name })),
@@ -87,6 +89,7 @@ const HistoryPage: React.FC = () => {
 
   useEffect(() => {
     const q = searchText.trim();
+    setSearchFailed(false);
     if (!q) { setSearchResults([]); setSearchLoading(false); return; }
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -98,7 +101,11 @@ const HistoryPage: React.FC = () => {
         });
         if (!controller.signal.aborted) setSearchResults(res.data);
       } catch (error) {
-        if (!controller.signal.aborted) handleApiError(error, 'Failed to search');
+        if (controller.signal.aborted) return;
+        // Records of the previous search must not pass for this one.
+        setSearchResults([]);
+        setSearchFailed(true);
+        handleApiError(error, 'Failed to search');
       } finally {
         if (!controller.signal.aborted) setSearchLoading(false);
       }
@@ -151,6 +158,11 @@ const HistoryPage: React.FC = () => {
 
   // ── Inline edit ───────────────────────────────────────────────
   const startEdit = useCallback((record: InspectionRecordDto) => {
+    if (saving) return;
+    if (editChangedRef.current) {
+      message.info('Save or cancel the record you are editing first');
+      return;
+    }
     setEditingId(record.id);
     setEditState({
       propertyId:    record.propertyId,
@@ -160,9 +172,15 @@ const HistoryPage: React.FC = () => {
       workUnits:     getRecordWorkUnits(record),
       parkingFee:    record.parkingFee ?? null,
     });
-  }, []);
+  }, [saving]);
+
+  const changeEdit = (patch: Partial<EditState>) => {
+    editChangedRef.current = true;
+    setEditState(s => s ? { ...s, ...patch } : s);
+  };
 
   const cancelEdit = useCallback(() => {
+    editChangedRef.current = false;
     setEditingId(null);
     setEditState(null);
   }, []);
@@ -236,7 +254,7 @@ const HistoryPage: React.FC = () => {
         return isEditing ? (
           <DatePicker
             value={editState!.executionDate}
-            onChange={(v) => v && setEditState(s => s ? { ...s, executionDate: v } : s)}
+            onChange={(v) => v && changeEdit({ executionDate: v })}
             showTime
             format="YYYY-MM-DD HH:mm"
             size="small"
@@ -258,7 +276,7 @@ const HistoryPage: React.FC = () => {
         <Select showSearch optionFilterProp="label" size="small" style={{ width: '100%' }}
           value={editState!.propertyId}
           options={properties.map(p => ({ value: p.id, label: p.address }))}
-          onChange={value => setEditState(s => s ? { ...s, propertyId: value } : s)}
+          onChange={value => changeEdit({ propertyId: value })}
           onClick={e => e.stopPropagation()} />
       ) : (
         <Tooltip title={record.propertyAddress}>
@@ -276,7 +294,7 @@ const HistoryPage: React.FC = () => {
           return (
             <Select
               value={editState!.type}
-              onChange={(v) => setEditState(s => s ? { ...s, type: v } : s)}
+              onChange={(v) => changeEdit({ type: v })}
               options={typeOptions}
               size="small"
               style={{ width: 110 }}
@@ -300,7 +318,7 @@ const HistoryPage: React.FC = () => {
           return (
             <Select
               value={editState!.isCharged}
-              onChange={(v) => setEditState(s => s ? { ...s, isCharged: v } : s)}
+              onChange={(v) => changeEdit({ isCharged: v })}
               options={[{ value: true, label: 'Charged' }, { value: false, label: 'Free' }]}
               size="small"
               style={{ width: 90 }}
@@ -325,7 +343,7 @@ const HistoryPage: React.FC = () => {
           return (
             <Select
               value={editState!.workUnits}
-              onChange={(v) => setEditState(s => s ? { ...s, workUnits: v } : s)}
+              onChange={(v) => changeEdit({ workUnits: v })}
               options={[{ value: 1, label: '1x' }, { value: 2, label: '2x' }]}
               size="small"
               style={{ width: 70 }}
@@ -346,7 +364,7 @@ const HistoryPage: React.FC = () => {
           return (
             <InputNumber
               value={editState!.parkingFee}
-              onChange={(v) => setEditState(s => s ? { ...s, parkingFee: v } : s)}
+              onChange={(v) => changeEdit({ parkingFee: v })}
               min={0}
               precision={2}
               prefix="$"
@@ -613,7 +631,7 @@ const HistoryPage: React.FC = () => {
         />
         {searchText && (
           <span className="responsive-search-meta">
-            {searchLoading ? 'Searching...' : `${searchResults.length} records found`}
+            {searchLoading ? 'Searching...' : searchFailed ? 'Search failed' : `${searchResults.length} records found`}
           </span>
         )}
       </div>
