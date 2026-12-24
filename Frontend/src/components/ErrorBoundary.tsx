@@ -1,6 +1,7 @@
 import React, { Component } from 'react';
 import type { ReactNode } from 'react';
 import { Result, Button } from 'antd';
+import { PageLoadError } from '../utils/lazyPage';
 
 interface Props {
   children: ReactNode;
@@ -27,6 +28,11 @@ class ErrorBoundary extends Component<Props, State> {
   }
 
   handleRetry = () => {
+    // React keeps a failed page load, so only a reload can try it again.
+    if (this.state.error instanceof PageLoadError) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: undefined });
   };
 

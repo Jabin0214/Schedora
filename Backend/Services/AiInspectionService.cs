@@ -111,11 +111,12 @@ namespace InspectionApi.Services
         }
 
         // Full output translates all three English fields, so a truncated reply would be invalid JSON.
+        // Long notes (up to 1,200 characters a box) need several thousand tokens; this is only a cap.
         private static int GetMaxTokens(AiInspectionPolishRequestDto request) =>
             request.HasAudienceNotes
             || AiInspectionPromptBuilder.IsMoveInInspection(request.InspectionType)
             || NormalizeOutputMode(request.OutputMode) == "full"
-                ? 2400
+                ? 6000
                 : 1200;
 
         private static string BuildCacheKey(string model, string userPrompt)
