@@ -204,12 +204,12 @@
 }
 
 .tasks-list-inner {
-  min-width: 620px;
+  min-width: 648px;
 }
 
 .tasks-grid-row {
   display: grid;
-  grid-template-columns: 130px 2fr 0.9fr 1fr 164px;
+  grid-template-columns: 130px 2fr 0.9fr 1fr 192px;
   align-items: center;
   gap: 6px;
 }
