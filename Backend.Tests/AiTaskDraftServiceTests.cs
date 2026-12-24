@@ -81,6 +81,34 @@ public class AiTaskDraftServiceTests
         Assert.Equal("2026-07-14T15:00:00.0000000+12:00", draft.ScheduledAt);
     }
 
+    // A number must match as a whole, and a partly matching address is only a suggestion.
+    [Theory]
+    [InlineData("12 queen", "112 Queen Street", false)]
+    [InlineData("5/20", "15/20 King Road", false)]
+    [InlineData("12 queen", "88 Queen Street", false)]
+    [InlineData("5/20 king", "20/5 King Road", false)]
+    [InlineData("12", "120 King Road", null)]
+    [InlineData("12 queen", "12 Queen Street", true)]
+    [InlineData("12 queen", "12A Queen Street", true)]
+    [InlineData("811/32", "811/32 Swanson street", true)]
+    [InlineData("811 swanson", "811/32 Swanson street", true)]
+    public async Task OnlyAFullAddressMatchIsSelected(string query, string address, bool? selected)
+    {
+        await using var context = CreateContext();
+        context.Properties.Add(new Property { Address = address, BillingPolicy = BillingPolicy.ThreeMonthToggle });
+        await context.SaveChangesAsync();
+        var service = new AiTaskDraftService(
+            context,
+            new FakeExtractor(new AiTaskDraftExtractedFields { AddressQuery = query }),
+            NullLogger<AiTaskDraftService>.Instance);
+
+        var draft = await service.CreateDraftAsync(new AiTaskDraftRequestDto { Text = "inspection please" });
+
+        Assert.Equal(selected.HasValue ? 1 : 0, draft.PropertyCandidates.Count);
+        Assert.Equal(selected == true, draft.PropertyId.HasValue);
+        Assert.Equal(selected == true ? "ready" : "needsConfirmation", draft.Status);
+    }
+
     [Fact]
     public async Task CreateDraftReturnsEditableDraftWhenAiDoesNotFindAddress()
     {
