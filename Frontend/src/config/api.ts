@@ -9,6 +9,7 @@ export const API_ENDPOINTS = {
   properties: `${API_BASE_URL}/properties`,
   inspectionTasks: `${API_BASE_URL}/inspectiontasks`,
   inspectionRecords: `${API_BASE_URL}/inspectionrecords`,
+  dueInspections: `${API_BASE_URL}/dueinspections`,
   reports: `${API_BASE_URL}/reports`,
   googleSync: `${API_BASE_URL}/googlesync`,
   taskTypes: `${API_BASE_URL}/tasktypes`,
