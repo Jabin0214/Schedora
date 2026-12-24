@@ -5,7 +5,7 @@ import {
 } from 'antd';
 import {
   PlusOutlined, DeleteOutlined, ReloadOutlined, CopyOutlined,
-  SaveOutlined, CloseOutlined, CheckCircleOutlined, SyncOutlined,
+  SaveOutlined, CloseOutlined, CheckCircleOutlined, SyncOutlined, MailOutlined,
 } from '@ant-design/icons';
 import api from '../api';
 import dayjs from 'dayjs';
@@ -23,6 +23,7 @@ import { getSuggestedBillable } from '../utils/billingPolicy';
 import { AddTaskModal } from './tasks/AddTaskModal';
 import { LoadFailed } from '../components/LoadFailed';
 import { DueInspections } from './tasks/DueInspections';
+import { TenantEmailModal } from './tasks/TenantEmailModal';
 import { TaskDraftBar } from './tasks/TaskDraftBar';
 import { formatTaskDate, tagStyle } from './tasks/taskUi';
 import { copyText } from '../utils/copyText';
@@ -44,6 +45,7 @@ const TasksPage: React.FC = () => {
   const [selectedPropertyId,  setSelectedPropertyId]  = useState<number | null>(null);
   const [isCompleteModalOpen, setIsCompleteModalOpen] = useState(false);
   const [completingTask,      setCompletingTask]      = useState<CombinedTask | null>(null);
+  const [emailTask,           setEmailTask]           = useState<CombinedTask | null>(null);
   const [editingKey,          setEditingKey]          = useState<string | null>(null);
   const [editingRecord,       setEditingRecord]       = useState<CombinedTask | null>(null);
   const [savingEdit,          setSavingEdit]          = useState(false);
@@ -422,6 +424,11 @@ const TasksPage: React.FC = () => {
                     }}
                   />
                 </Tooltip>
+                {record.propertyId != null && (
+                  <Tooltip title="Email tenant">
+                    <Button size="small" icon={<MailOutlined />} aria-label="Email tenant" onClick={() => setEmailTask(record)} />
+                  </Tooltip>
+                )}
                 <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => openCompleteModal(record)}>Done</Button>
                 <Popconfirm title="Delete this task?" onConfirm={() => deleteInspectionTask(record.id)} okText="Delete" cancelText="Cancel">
                   <Button danger size="small" icon={<DeleteOutlined />} aria-label="Delete task" />
@@ -581,6 +588,8 @@ const TasksPage: React.FC = () => {
         onPropertyChange={handlePropertyChange}
         onDraftCandidateSelect={handleDraftCandidateSelect}
       />
+
+      {emailTask && <TenantEmailModal task={emailTask} onClose={() => setEmailTask(null)} />}
 
       {/* ── Complete task modal ── */}
       <Modal title={<ModalTitle>Complete Task</ModalTitle>} open={isCompleteModalOpen} onOk={handleComplete}
