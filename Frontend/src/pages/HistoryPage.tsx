@@ -7,6 +7,7 @@ import isoWeek from 'dayjs/plugin/isoWeek';
 dayjs.extend(isoWeek);
 import { API_ENDPOINTS, EXTERNAL_LINKS } from '../config/api';
 import { copyText } from '../utils/copyText';
+import { getInspectionRecord } from '../utils/inspectionRecordNotes';
 import { handleApiError } from '../utils/errorHandler';
 import type { InspectionRecordDto, Property } from '../types/api';
 import { IndTitle } from '../components/shared';
@@ -217,7 +218,7 @@ const HistoryPage: React.FC = () => {
 
   const copyNotes = async (record: InspectionRecordDto) => {
     try {
-      await navigator.clipboard.writeText(record.notes ?? '');
+      await navigator.clipboard.writeText(getInspectionRecord(record.notes ?? ''));
       message.success('检查记录 已复制');
     } catch {
       message.error('复制失败');
