@@ -112,6 +112,19 @@ export interface InspectionRecordDto {
   parkingFee?: number;
 }
 
+export interface DueInspection {
+  propertyId: number;
+  address: string;
+  cycleMonths: number;
+  /** NZ dates, yyyy-MM-dd. */
+  lastInspectionDate?: string | null;
+  dueDate?: string | null;
+  /** Negative when overdue; null when there is no inspection to count from. */
+  daysUntilDue?: number | null;
+  /** A move-out after the last inspection: the property may be vacant. */
+  movedOutDate?: string | null;
+}
+
 export interface AiInspectionPolishRequest {
   address?: string;
   inspectionType?: string;

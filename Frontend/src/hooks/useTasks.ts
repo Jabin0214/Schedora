@@ -95,6 +95,7 @@ export function useTasks() {
   }, [fetchTasks]);
 
   return {
+    tasks: combinedTasks,
     loading,
     loadFailed,
     overdueTasks,

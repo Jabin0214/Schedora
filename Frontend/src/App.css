@@ -218,6 +218,30 @@
   min-width: 0;
 }
 
+.due-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--n-border);
+}
+
+.due-row:last-child {
+  border-bottom: none;
+}
+
+.due-main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.due-meta {
+  color: var(--n-text-secondary);
+  font-size: 12px;
+}
+
 .tasks-notes-row {
   display: grid;
   grid-template-columns: 130px 1fr;

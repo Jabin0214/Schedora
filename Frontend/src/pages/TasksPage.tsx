@@ -14,6 +14,7 @@ dayjs.extend(isoWeek);
 import { useTasks } from '../hooks/useTasks';
 import { useProperties } from '../hooks/useProperties';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
+import { InspectionType } from '../types/api';
 import type { AiTaskDraftPropertyCandidate, AiTaskDraftResponse, CombinedTask, InspectionRecordDto } from '../types/api';
 import { API_ENDPOINTS } from '../config/api';
 import { IndTitle } from '../components/shared';
@@ -21,6 +22,7 @@ import { modalStyles } from '../components/modalStyles';
 import { getSuggestedBillable } from '../utils/billingPolicy';
 import { AddTaskModal } from './tasks/AddTaskModal';
 import { LoadFailed } from '../components/LoadFailed';
+import { DueInspections } from './tasks/DueInspections';
 import { TaskDraftBar } from './tasks/TaskDraftBar';
 import { formatTaskDate, tagStyle } from './tasks/taskUi';
 import { toRecentYear, toUpcomingYear } from '../utils/typedDate';
@@ -59,6 +61,7 @@ const TasksPage: React.FC = () => {
   const [rowForm]      = Form.useForm();
 
   const {
+    tasks,
     loading: tasksLoading,
     loadFailed,
     overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks,
@@ -151,6 +154,15 @@ const TasksPage: React.FC = () => {
   const handleDraftCandidateSelect = useCallback((propertyId: number) => {
     form.setFieldValue('propertyId', propertyId);
     handlePropertyChange(propertyId);
+  }, [form, handlePropertyChange]);
+
+  const openAddForProperty = useCallback((propertyId: number) => {
+    setAiDraftCandidates([]);
+    setAiDraftAddressQuery('');
+    setIsAiDraftApplied(false);
+    form.setFieldsValue({ propertyId, type: InspectionType.Routine });
+    handlePropertyChange(propertyId);
+    setIsModalOpen(true);
   }, [form, handlePropertyChange]);
 
   const closeModal = useCallback(() => {
@@ -538,6 +550,8 @@ const TasksPage: React.FC = () => {
         onChange={setAiTaskText}
         onDraft={handleAiTaskDraft}
       />
+
+      <DueInspections tasks={tasks} onAddTask={openAddForProperty} />
 
       {loadFailed && <LoadFailed what="tasks" onRetry={fetchTasks} loading={tasksLoading} />}
 

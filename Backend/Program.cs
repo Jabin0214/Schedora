@@ -27,6 +27,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IInspectionTaskService, InspectionTaskService>();
 builder.Services.AddScoped<IWorkflowService, WorkflowService>();
 builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IDueInspectionService, DueInspectionService>();
 builder.Services.AddScoped<IGoogleSyncService, GoogleSyncService>();
 builder.Services.AddHttpClient<IAiInspectionService, AiInspectionService>();
 builder.Services.AddScoped<IAiTaskDraftService, AiTaskDraftService>();
