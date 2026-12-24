@@ -130,8 +130,8 @@ export interface AiInspectionPolishResponse {
   summary: string;
 }
 
-export interface AiInspectionReportPromptSetting {
-  prompt: string;
+export interface AiInspectionExtraRequirements {
+  text: string;
 }
 
 export interface AiTaskDraftRequest {

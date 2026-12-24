@@ -3,7 +3,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using InspectionApi.Data;
+using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace InspectionApi.Services
@@ -17,17 +20,20 @@ namespace InspectionApi.Services
         private readonly IConfiguration _config;
         private readonly IMemoryCache _cache;
         private readonly ILogger<AiInspectionService> _logger;
+        private readonly AppDbContext _context;
 
         public AiInspectionService(
             HttpClient httpClient,
             IConfiguration config,
             IMemoryCache cache,
-            ILogger<AiInspectionService> logger)
+            ILogger<AiInspectionService> logger,
+            AppDbContext context)
         {
             _httpClient = httpClient;
             _config = config;
             _cache = cache;
             _logger = logger;
+            _context = context;
         }
 
         public async Task<AiInspectionPolishResponseDto> PolishInspectionNotesAsync(
@@ -40,7 +46,11 @@ namespace InspectionApi.Services
 
             var baseUrl = (_config["Ai:BaseUrl"] ?? "https://api.deepseek.com").TrimEnd('/');
             var model = _config["Ai:Model"] ?? "deepseek-chat";
-            var userPrompt = AiInspectionPromptBuilder.BuildUserPrompt(request);
+            var extraRequirements = await _context.SystemSettings
+                .Where(s => s.Key == SystemSetting.AiInspectionExtraRequirementsKey)
+                .Select(s => s.Value)
+                .FirstOrDefaultAsync(cancellationToken);
+            var userPrompt = AiInspectionPromptBuilder.BuildUserPrompt(request, extraRequirements);
             var cacheKey = BuildCacheKey(model, userPrompt);
             if (_cache.TryGetValue(cacheKey, out AiInspectionPolishResponseDto? cached) && cached != null)
             {

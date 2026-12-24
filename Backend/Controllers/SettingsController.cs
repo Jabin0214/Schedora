@@ -1,7 +1,6 @@
 using InspectionApi.Data;
 using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
-using InspectionApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,8 +12,7 @@ namespace InspectionApi.Controllers
     [Authorize]
     public class SettingsController : ControllerBase
     {
-        public const string AiInspectionReportPromptKey = "AiInspectionReportPrompt";
-        private const int MaxPromptLength = 12000;
+        private const int MaxExtraRequirementsLength = 4000;
 
         private readonly AppDbContext _context;
 
@@ -23,43 +21,33 @@ namespace InspectionApi.Controllers
             _context = context;
         }
 
-        [HttpGet("ai-inspection-report-prompt")]
-        public async Task<ActionResult<AiInspectionReportPromptDto>> GetAiInspectionReportPrompt()
+        [HttpGet("ai-inspection-extra-requirements")]
+        public async Task<ActionResult<AiInspectionExtraRequirementsDto>> GetAiInspectionExtraRequirements()
         {
             var setting = await _context.SystemSettings
                 .AsNoTracking()
-                .FirstOrDefaultAsync(s => s.Key == AiInspectionReportPromptKey);
+                .FirstOrDefaultAsync(s => s.Key == SystemSetting.AiInspectionExtraRequirementsKey);
 
-            return Ok(new AiInspectionReportPromptDto
-            {
-                Prompt = string.IsNullOrWhiteSpace(setting?.Value)
-                    ? AiInspectionPromptBuilder.DefaultReportPrompt
-                    : setting.Value,
-            });
+            return Ok(new AiInspectionExtraRequirementsDto { Text = setting?.Value ?? string.Empty });
         }
 
-        [HttpPut("ai-inspection-report-prompt")]
-        public async Task<IActionResult> UpdateAiInspectionReportPrompt(
-            [FromBody] AiInspectionReportPromptDto dto)
+        [HttpPut("ai-inspection-extra-requirements")]
+        public async Task<IActionResult> UpdateAiInspectionExtraRequirements(
+            [FromBody] AiInspectionExtraRequirementsDto dto)
         {
-            var prompt = (dto.Prompt ?? string.Empty).Trim();
-            if (prompt.Length > MaxPromptLength)
-                return BadRequest(new { message = $"Prompt must be {MaxPromptLength} characters or less." });
+            var text = (dto.Text ?? string.Empty).Trim();
+            if (text.Length > MaxExtraRequirementsLength)
+                return BadRequest(new { message = $"附加要求不能超过 {MaxExtraRequirementsLength} 个字符" });
 
-            var setting = await _context.SystemSettings.FindAsync(AiInspectionReportPromptKey);
+            var setting = await _context.SystemSettings.FindAsync(SystemSetting.AiInspectionExtraRequirementsKey);
             if (setting == null)
-            {
-                setting = new SystemSetting
+                _context.SystemSettings.Add(new SystemSetting
                 {
-                    Key = AiInspectionReportPromptKey,
-                    Value = prompt,
-                };
-                _context.SystemSettings.Add(setting);
-            }
+                    Key = SystemSetting.AiInspectionExtraRequirementsKey,
+                    Value = text,
+                });
             else
-            {
-                setting.Value = prompt;
-            }
+                setting.Value = text;
 
             await _context.SaveChangesAsync();
             return NoContent();
