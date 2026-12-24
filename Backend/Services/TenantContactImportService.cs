@@ -11,6 +11,8 @@ namespace InspectionApi.Services
         public int SkippedRows { get; set; }
         public List<TenantContactImportMatch> MatchedContacts { get; set; } = new();
         public List<TenantContactImportUnmatched> UnmatchedRows { get; set; } = new();
+        /// <summary>Properties the file lists without any phone or email, so their tenant has probably left.</summary>
+        public HashSet<int> PropertyIdsWithoutContacts { get; set; } = new();
     }
 
     public class TenantContactImportSummary
@@ -71,6 +73,8 @@ namespace InspectionApi.Services
 
             var preview = new TenantContactImportPreview();
             var matchedContactKeys = new HashSet<string>();
+            // Without both columns, a blank cell says nothing about the tenant.
+            var hasContactColumns = phoneIndex >= 0 && emailIndex >= 0;
             foreach (var row in rows.Skip(headerIndex + 1))
             {
                 if (row.Count == 0 || row.All(string.IsNullOrWhiteSpace))
@@ -87,6 +91,8 @@ namespace InspectionApi.Services
                 if (string.IsNullOrWhiteSpace(phone) && string.IsNullOrWhiteSpace(email))
                 {
                     preview.SkippedRows++;
+                    if (hasContactColumns && propertyLookup.TryGetValue(NormalizeAddress(sourceAddress), out var emptyProperty))
+                        preview.PropertyIdsWithoutContacts.Add(emptyProperty.Id);
                     continue;
                 }
 
@@ -122,6 +128,7 @@ namespace InspectionApi.Services
                 });
             }
 
+            preview.PropertyIdsWithoutContacts.ExceptWith(preview.MatchedContacts.Select(c => c.PropertyId));
             preview.MatchedRows = preview.MatchedContacts.Count;
             return preview;
         }

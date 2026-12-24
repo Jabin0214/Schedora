@@ -24,6 +24,9 @@ namespace InspectionApi.Models.DTOs
         public int UnchangedRows { get; set; }
         public int NewOrChangedRows { get; set; }
         public List<TenantContactImportUnmatchedDto> Unmatched { get; set; } = new();
+        /// <summary>Saved contacts of properties that the file lists without any phone or email.</summary>
+        public List<TenantContactDto> OldContacts { get; set; } = new();
+        public int RemovedOldContacts { get; set; }
     }
 
     public class TenantContactImportUnmatchedDto
