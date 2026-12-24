@@ -156,25 +156,21 @@ namespace InspectionApi.Services
             - Check the actual tenant paragraph before returning it. If the notes say "mould behind curtains, window leaking, wall persistently damp", the tenant may be informed of the observations, but must not be asked to clean any of that mould, even if it is accessible. If the notes also report a dirty kitchen rangehood filter, the 2-week cleaning and photo request applies to the filter alone. If the notes say only "mould behind curtains; bathroom light bulb not working", ask the tenant to clean the accessible surface mould within 2 weeks and send a photo, and tell the owner only about the bulb.
             """;
 
-        public const string DefaultReportPrompt = RoutineReportPrompt;
-
         public static string BuildUserPrompt(
             AiInspectionPolishRequestDto request,
-            string? reportPrompt = null)
+            string? extraRequirements = null)
         {
             var address = string.IsNullOrWhiteSpace(request.Address) ? "Unknown property" : request.Address.Trim();
             var inspectionType = string.IsNullOrWhiteSpace(request.InspectionType) ? "Unknown inspection type" : request.InspectionType.Trim();
             var notes = request.Notes?.Trim() ?? string.Empty;
             var billable = request.IsBillable ? "Yes" : "No";
             var generalOnly = string.Equals(request.OutputMode, "generalOnly", StringComparison.OrdinalIgnoreCase);
-            var basePrompt = SelectReportPrompt(inspectionType);
-            var configuredPrompt = string.IsNullOrWhiteSpace(reportPrompt)
-                ? basePrompt
+            var reportPrompt = SelectReportPrompt(inspectionType);
+            var extraSection = string.IsNullOrWhiteSpace(extraRequirements)
+                ? string.Empty
                 : $"""
-                  {basePrompt}
-
-                  Additional configured report prompt:
-                  {reportPrompt.Trim()}
+                  Additional requirements from the inspector. Follow them for wording, tone and layout, and prefer them where they differ from the wording rules above. They do not allow adding facts that are not in the notes, moving findings to another recipient, or changing the JSON shape below.
+                  {extraRequirements.Trim()}
                   """;
             var outputContract = generalOnly
                 ? """
@@ -229,6 +225,8 @@ namespace InspectionApi.Services
                     Tenant notes: {{request.TenantNotes?.Trim()}}
                     Landlord notes: {{request.LandlordNotes?.Trim()}}
 
+                    {{extraSection}}
+
                     {{outputContract}}
                     """;
             }
@@ -243,8 +241,10 @@ namespace InspectionApi.Services
             - Rough notes from inspector: {{notes}}
 
             Configured report prompt:
-            {{configuredPrompt}}
+            {{reportPrompt}}
             {{OverallJudgmentPrompt}}
+
+            {{extraSection}}
 
             {{outputContract}}
             """;

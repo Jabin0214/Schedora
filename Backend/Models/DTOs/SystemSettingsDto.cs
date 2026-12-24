@@ -1,7 +1,7 @@
 namespace InspectionApi.Models.DTOs
 {
-    public class AiInspectionReportPromptDto
+    public class AiInspectionExtraRequirementsDto
     {
-        public string Prompt { get; set; } = string.Empty;
+        public string Text { get; set; } = string.Empty;
     }
 }

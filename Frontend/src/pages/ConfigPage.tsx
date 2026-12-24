@@ -7,8 +7,9 @@ import { PlusOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons';
 import api, { isAxiosError } from '../api';
 import { API_ENDPOINTS } from '../config/api';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
-import type { AiInspectionReportPromptSetting, TaskTypeConfig } from '../types/api';
+import type { AiInspectionExtraRequirements, TaskTypeConfig } from '../types/api';
 import { IndTitle } from '../components/shared';
+import { LoadFailed } from '../components/LoadFailed';
 import { modalStyles } from '../components/modalStyles';
 
 const COLOR_OPTIONS = [
@@ -29,72 +30,81 @@ const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   </div>
 );
 
-// ── AI Inspect Report Prompt section ───────────────────────────
-const AiInspectPromptSection: React.FC = () => {
-  const [prompt, setPrompt] = useState('');
-  const [lastLoadedPrompt, setLastLoadedPrompt] = useState('');
+// ── AI extra requirements section ───────────────────────────
+const AiExtraRequirementsSection: React.FC = () => {
+  const [text, setText] = useState('');
+  const [savedText, setSavedText] = useState('');
   const [loading, setLoading] = useState(true);
+  // Saving after a failed load would overwrite the stored text with an empty box.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const loadPrompt = async () => {
+  const loadText = async () => {
     setLoading(true);
     try {
-      const res = await api.get<AiInspectionReportPromptSetting>(
-        `${API_ENDPOINTS.settings}/ai-inspection-report-prompt`,
+      const res = await api.get<AiInspectionExtraRequirements>(
+        `${API_ENDPOINTS.settings}/ai-inspection-extra-requirements`,
       );
-      setPrompt(res.data.prompt);
-      setLastLoadedPrompt(res.data.prompt);
-    } catch (err) {
-      if (isAxiosError(err)) {
-        message.error(err.response?.data?.message ?? 'Prompt load failed');
-      }
+      setText(res.data.text);
+      setSavedText(res.data.text);
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
   };
 
   React.useEffect(() => {
-    loadPrompt();
+    loadText();
   }, []);
 
-  const savePrompt = async () => {
+  const saveText = async () => {
     try {
       setSaving(true);
-      await api.put(`${API_ENDPOINTS.settings}/ai-inspection-report-prompt`, { prompt });
-      setLastLoadedPrompt(prompt);
-      message.success('Prompt saved');
+      await api.put(`${API_ENDPOINTS.settings}/ai-inspection-extra-requirements`, { text });
+      setSavedText(text);
+      message.success('附加要求已保存');
     } catch (err) {
       if (isAxiosError(err)) {
-        message.error(err.response?.data?.message ?? 'Prompt save failed');
+        message.error(err.response?.data?.message ?? '附加要求保存失败');
       }
     } finally {
       setSaving(false);
     }
   };
 
-  const hasChanges = prompt !== lastLoadedPrompt;
+  const hasChanges = text !== savedText;
 
   return (
     <>
       <div className="config-section-header">
-        <SectionTitle>AI Inspect Report Prompt</SectionTitle>
+        <SectionTitle>AI 附加要求</SectionTitle>
         <Space size={8}>
-          <Button size="small" onClick={() => setPrompt(lastLoadedPrompt)} disabled={!hasChanges || saving}>
+          <Button size="small" onClick={() => setText(savedText)} disabled={!hasChanges || saving}>
             Reset
           </Button>
-          <Button size="small" type="primary" onClick={savePrompt} loading={saving} disabled={!hasChanges || loading}>
-            Save Prompt
+          <Button size="small" type="primary" onClick={saveText} loading={saving} disabled={!hasChanges || loading || loadFailed}>
+            Save
           </Button>
         </Space>
       </div>
 
+      {loadFailed && <LoadFailed what="AI 附加要求" onRetry={loadText} loading={loading} />}
+
       <Spin spinning={loading}>
         <div style={{ border: '1px solid #E9E9E7', borderTop: '2px solid #2383E2', borderRadius: 6, background: '#FFFFFF', padding: 12 }}>
+          <div style={{ color: '#787774', fontSize: 13, marginBottom: 8 }}>
+            这里写的要求会加在内置规则后面，保存后对 Inspect 页的「AI 记录」和「AI 润色」生效。留空则只用内置规则。
+          </div>
           <Input.TextArea
-            value={prompt}
-            onChange={e => setPrompt(e.target.value)}
-            autoSize={{ minRows: 14, maxRows: 28 }}
-            maxLength={12000}
+            value={text}
+            onChange={e => setText(e.target.value)}
+            autoSize={{ minRows: 5, maxRows: 20 }}
+            maxLength={4000}
+            disabled={loadFailed}
+            aria-label="AI 附加要求"
+            placeholder="例如：发给房客的内容用更口语的英文，每段不超过三句"
             showCount
             style={{
               fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
@@ -272,7 +282,7 @@ const ConfigPage: React.FC = () => (
     </section>
 
     <section style={{ marginBottom: 32 }}>
-      <AiInspectPromptSection />
+      <AiExtraRequirementsSection />
     </section>
   </div>
 );

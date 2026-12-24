@@ -185,6 +185,10 @@ namespace InspectionApi.Models
 
     public class SystemSetting
     {
+        // Separate from the older "AiInspectionReportPrompt", which stored a copy of the built-in
+        // prompt that was never sent to the AI. Reusing it would repeat the whole prompt.
+        public const string AiInspectionExtraRequirementsKey = "AiInspectionExtraRequirements";
+
         [Key]
         [StringLength(100)]
         public string Key { get; set; } = string.Empty;
