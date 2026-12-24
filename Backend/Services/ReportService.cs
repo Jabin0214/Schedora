@@ -17,6 +17,7 @@ namespace InspectionApi.Services
 
         public async Task<PayrollReportDto> GetPayrollReportAsync(DateTime startDate, DateTime endDate)
         {
+            (startDate, endDate) = ToUtcPeriod(startDate, endDate);
             var inspectionRecords = await _context.InspectionRecords
                 .Include(r => r.Property)
                 .Where(r => r.ExecutionDate >= startDate && r.ExecutionDate <= endDate && r.IsCharged)
@@ -51,9 +52,23 @@ namespace InspectionApi.Services
 
         public async Task<PayrollReportDto> GetTwoWeeksReportAsync()
         {
-            var endDate = DateTime.UtcNow.Date;
-            var startDate = endDate.AddDays(-13);
-            return await GetPayrollReportAsync(startDate, endDate);
+            var today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, AiTaskDraftService.NzTimeZone).Date;
+            return await GetPayrollReportAsync(today.AddDays(-13), today);
         }
+
+        /// <summary>
+        /// Npgsql only accepts UTC. A value without an offset is New Zealand time, and an end date
+        /// without a time includes that whole day.
+        /// </summary>
+        public static (DateTime Start, DateTime End) ToUtcPeriod(DateTime startDate, DateTime endDate)
+        {
+            if (endDate.Kind == DateTimeKind.Unspecified && endDate.TimeOfDay == TimeSpan.Zero)
+                endDate = endDate.AddDays(1).AddTicks(-1);
+            return (ToUtc(startDate), ToUtc(endDate));
+        }
+
+        private static DateTime ToUtc(DateTime value) => value.Kind == DateTimeKind.Unspecified
+            ? TimeZoneInfo.ConvertTimeToUtc(value, AiTaskDraftService.NzTimeZone)
+            : value.ToUniversalTime();
     }
 }

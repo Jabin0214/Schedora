@@ -61,7 +61,7 @@ namespace InspectionApi.Services
             });
         }
 
-        private SheetsService BuildSheetsService()
+        protected virtual SheetsService BuildSheetsService()
         {
             return new SheetsService(new BaseClientService.Initializer
             {
@@ -258,6 +258,16 @@ namespace InspectionApi.Services
         public static string ToSheetText(string? value) =>
             string.IsNullOrEmpty(value) ? "" : "'" + value;
 
+        /// <summary>用空单元格补齐，使写入范围覆盖表里原有的全部内容。</summary>
+        private static void PadToCover(List<IList<object>> rows, IList<IList<object>>? existing)
+        {
+            if (existing == null || existing.Count == 0) return;
+            var width = Math.Max(rows[0].Count, existing.Max(row => row.Count));
+            while (rows.Count < existing.Count) rows.Add(new List<object>());
+            foreach (var row in rows)
+                while (row.Count < width) row.Add("");
+        }
+
         public async Task SyncAllTasksToSheetsAsync()
         {
             var sheetId = _config["Google:SheetId"]!;
@@ -268,7 +278,6 @@ namespace InspectionApi.Services
             var typeNames = await LoadTypeNamesAsync();
 
             var service = BuildSheetsService();
-            var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
             var rows = new List<IList<object>>
             {
@@ -296,10 +305,9 @@ namespace InspectionApi.Services
                 });
             }
 
-            // 清空再写入
-            var clearRequest = service.Spreadsheets.Values.Clear(
-                new ClearValuesRequest(), sheetId, "工作表1");
-            await clearRequest.ExecuteAsync();
+            // 一次写入新内容并清掉旧内容。先清空再写入的话，中途断网会留下一张空表。
+            var existing = await service.Spreadsheets.Values.Get(sheetId, "工作表1").ExecuteAsync();
+            PadToCover(rows, existing.Values);
 
             var updateRequest = service.Spreadsheets.Values.Update(
                 new ValueRange { Values = rows },
