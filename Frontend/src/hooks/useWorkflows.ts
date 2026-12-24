@@ -8,13 +8,16 @@ import { applyChecklistItemOptimistic } from '../pages/workflows/workflowKanban'
 export const useMoveInWorkflows = () => {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const fetchWorkflows = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get<Workflow[]>(`${API_ENDPOINTS.workflows}/move-ins`);
       setWorkflows(res.data);
+      setLoadFailed(false);
     } catch {
+      setLoadFailed(true);
       message.error('Failed to load workflows');
     } finally {
       setLoading(false);
@@ -84,6 +87,7 @@ export const useMoveInWorkflows = () => {
   return {
     workflows,
     loading,
+    loadFailed,
     fetchWorkflows,
     createWorkflow,
     updateWorkflow,

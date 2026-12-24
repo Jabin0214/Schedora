@@ -12,6 +12,7 @@ import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
 import type { CombinedTask } from '../types/api';
+import { assignLanes, type Lane } from './calendarLanes';
 
 dayjs.extend(isoWeek);
 dayjs.extend(isBetween);
@@ -48,10 +49,12 @@ const GridTaskCard: React.FC<{
   typeName:  string;
   typeColor: string;
   top:       number;
+  lane:      Lane;
   isPast:    boolean;
-}> = ({ task, typeName, typeColor, top, isPast }) => {
+}> = ({ task, typeName, typeColor, top, lane, isPast }) => {
   const time     = task.scheduledAt ? dayjs(task.scheduledAt).format('HH:mm') : '';
   const colorHex = toHex(typeColor);
+  const narrow   = lane.lanes > 1;
 
   return (
     <Tooltip
@@ -70,21 +73,25 @@ const GridTaskCard: React.FC<{
         style={{
           position:    'absolute',
           top,
-          left:        4,
-          right:       4,
+          left:        `calc(${(lane.lane / lane.lanes) * 100}% + 4px)`,
+          width:       `calc(${100 / lane.lanes}% - 8px)`,
           height:      TASK_H,
           background:  isPast ? '#F7F7F5' : '#FFFFFF',
           border:      `1px solid ${colorHex}33`,
           borderLeft:  `3px solid ${isPast ? '#ACABA9' : colorHex}`,
           borderRadius: 4,
-          padding:     '0 7px',
+          padding:     narrow ? '0 4px' : '0 7px',
           overflow:    'hidden',
           cursor:      'default',
           opacity:     isPast ? 0.6 : 1,
           zIndex:      1,
           display:     'flex',
-          alignItems:  'center',
-          gap:         6,
+          // Time above address, so that a half-width card still shows both.
+          flexDirection: narrow ? 'column' : 'row',
+          justifyContent: narrow ? 'center' : undefined,
+          alignItems:  narrow ? 'stretch' : 'center',
+          gap:         narrow ? 1 : 6,
+          lineHeight:  narrow ? '13px' : undefined,
           transition:  'background 0.1s',
         }}
         onMouseEnter={e => { if (!isPast) (e.currentTarget as HTMLDivElement).style.background = '#EBEBEA'; }}
@@ -99,7 +106,7 @@ const GridTaskCard: React.FC<{
           {task.propertyAddress ?? `Property #${task.propertyId}`}
         </span>
         {/* Billable dot */}
-        {task.isBillable && (
+        {task.isBillable && !narrow && (
           <span style={{ fontSize: '10px', color: '#CB912F', flexShrink: 0 }}>$</span>
         )}
       </div>
@@ -271,6 +278,14 @@ const CalendarPage: React.FC = () => {
               const isToday = day.isSame(today, 'day');
               const isPast  = day.isBefore(today, 'day');
               const tasks   = tasksByDay.get(key) ?? [];
+              const tops    = tasks.map(task => {
+                const d = dayjs(task.scheduledAt);
+                return Math.max(0, Math.min(
+                  TOTAL_HEIGHT - TASK_H,
+                  (d.hour() - START_HOUR) * SLOT_HEIGHT + (d.minute() / 60) * SLOT_HEIGHT
+                ));
+              });
+              const lanes   = assignLanes(tops, TASK_H);
 
               return (
                 <div
@@ -306,24 +321,17 @@ const CalendarPage: React.FC = () => {
                   )}
 
                   {/* Task cards */}
-                  {tasks.map(task => {
-                    if (!task.scheduledAt) return null;
-                    const d   = dayjs(task.scheduledAt);
-                    const top = Math.max(0, Math.min(
-                      TOTAL_HEIGHT - TASK_H,
-                      (d.hour() - START_HOUR) * SLOT_HEIGHT + (d.minute() / 60) * SLOT_HEIGHT
-                    ));
-                    return (
-                      <GridTaskCard
-                        key={task.id}
-                        task={task}
-                        typeName={getTypeName(task.type)}
-                        typeColor={getTypeColor(task.type)}
-                        top={top}
-                        isPast={isPast && !isToday}
-                      />
-                    );
-                  })}
+                  {tasks.map((task, i) => (
+                    <GridTaskCard
+                      key={task.id}
+                      task={task}
+                      typeName={getTypeName(task.type)}
+                      typeColor={getTypeColor(task.type)}
+                      top={tops[i]}
+                      lane={lanes[i]}
+                      isPast={isPast && !isToday}
+                    />
+                  ))}
                 </div>
               );
             })}

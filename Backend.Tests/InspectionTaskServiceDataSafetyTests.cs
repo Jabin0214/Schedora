@@ -258,6 +258,6 @@ public class InspectionTaskServiceDataSafetyTests
     {
         public Task SyncTaskToCalendarAsync(InspectionTask task, string action) => Task.CompletedTask;
         public Task SyncAllTasksToSheetsAsync() => Task.CompletedTask;
-        public Task SyncAllTasksToCalendarAsync() => Task.CompletedTask;
+        public Task<int> SyncAllTasksToCalendarAsync() => Task.FromResult(0);
     }
 }

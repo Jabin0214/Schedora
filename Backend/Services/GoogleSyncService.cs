@@ -165,22 +165,31 @@ namespace InspectionApi.Services
             }
         }
 
-        public async Task SyncAllTasksToCalendarAsync()
+        public async Task<int> SyncAllTasksToCalendarAsync()
         {
             var calendarId = _config["Google:CalendarId"]!;
-            var tasks = await _context.InspectionTasks
-                .Include(t => t.Property)
+            var taskIds = await _context.InspectionTasks
                 .Where(t => t.ScheduledAt != null)
+                .Select(t => t.Id)
                 .ToListAsync();
             var typeNames = await LoadTypeNamesAsync();
 
             var service = BuildCalendarService();
-            int created = 0, updated = 0;
+            int created = 0, updated = 0, failed = 0;
 
-            foreach (var task in tasks)
+            foreach (var taskId in taskIds)
             {
+                await SyncLock.WaitAsync();
                 try
                 {
+                    // Read each task just before writing it: one deleted or moved while this runs
+                    // must not come back, or go back to its old time.
+                    var task = await _context.InspectionTasks
+                        .AsNoTracking()
+                        .Include(t => t.Property)
+                        .FirstOrDefaultAsync(t => t.Id == taskId);
+                    if (task?.ScheduledAt == null) continue;
+
                     if (await UpsertEventAsync(service, calendarId, BuildEvent(task, typeNames)))
                         created++;
                     else
@@ -188,11 +197,17 @@ namespace InspectionApi.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "全量 Calendar 同步失败, 任务 ID: {Id}", task.Id);
+                    failed++;
+                    _logger.LogError(ex, "全量 Calendar 同步失败, 任务 ID: {Id}", taskId);
+                }
+                finally
+                {
+                    SyncLock.Release();
                 }
             }
 
-            _logger.LogInformation("Calendar 全量同步完成: 新增 {Created}, 更新 {Updated}", created, updated);
+            _logger.LogInformation("Calendar 全量同步完成: 新增 {Created}, 更新 {Updated}, 失败 {Failed}", created, updated, failed);
+            return failed;
         }
 
         /// <summary>更新事件；仅在事件不存在（404）时插入。返回 true 表示新建。</summary>
@@ -236,6 +251,13 @@ namespace InspectionApi.Services
 
         // ── Sheets ───────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// 单元格按"用户输入"解析，前导单引号让 Sheets 原样保留文字，
+        /// 否则电话号码会丢掉开头的 0，"=" 或 "+" 开头的备注会变成公式。
+        /// </summary>
+        public static string ToSheetText(string? value) =>
+            string.IsNullOrEmpty(value) ? "" : "'" + value;
+
         public async Task SyncAllTasksToSheetsAsync()
         {
             var sheetId = _config["Google:SheetId"]!;
@@ -266,11 +288,11 @@ namespace InspectionApi.Services
 
                 rows.Add(new List<object>
                 {
-                    task.Property?.Address ?? $"物业#{task.PropertyId}",
+                    ToSheetText(task.Property?.Address ?? $"物业#{task.PropertyId}"),
                     timeDisplay,
                     GetTypeLabel(task.Type, typeNames),
                     task.IsBillable ? "是" : "否",
-                    task.Notes ?? ""
+                    ToSheetText(task.Notes)
                 });
             }
 

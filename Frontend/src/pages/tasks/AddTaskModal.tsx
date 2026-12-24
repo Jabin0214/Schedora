@@ -1,6 +1,6 @@
 import React from 'react';
 import type { FormInstance } from 'antd';
-import { Alert, Button, DatePicker, Form, Input, message, Modal, Select, Space, Spin, Tag } from 'antd';
+import { Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Spin, Tag } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type {
@@ -11,6 +11,7 @@ import type {
 } from '../../types/api';
 import { modalStyles } from '../../components/modalStyles';
 import { isSixMonthFreePolicy } from '../../utils/billingPolicy';
+import { copyText } from '../../utils/copyText';
 import { toUpcomingYear } from '../../utils/typedDate';
 import { disabledMinutes, tagStyle } from './taskUi';
 
@@ -79,15 +80,10 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
   onPropertyChange,
   onDraftCandidateSelect,
 }) => {
-  const copyRoutineEmailSubject = () => {
-    navigator.clipboard.writeText(getRoutineInspectionEmailSubject(selectedProperty?.address));
-    message.success('Subject copied');
-  };
+  const copyRoutineEmailSubject = () =>
+    copyText(getRoutineInspectionEmailSubject(selectedProperty?.address), 'Subject copied');
 
-  const copyRoutineEmailBody = () => {
-    navigator.clipboard.writeText(routineInspectionEmailBody);
-    message.success('Body copied');
-  };
+  const copyRoutineEmailBody = () => copyText(routineInspectionEmailBody, 'Body copied');
 
   return (
     <Modal
