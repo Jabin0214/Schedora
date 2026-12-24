@@ -12,6 +12,7 @@ import { formatInspectionTemplateForCopy } from '../utils/inspectionTextFormat';
 import { USERNAME_KEY } from '../auth/session';
 import { clearInspectDraft, readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
 import type { InspectDraft } from '../utils/inspectDraft';
+import { getInspectionRecord, withInspectionRecord } from '../utils/inspectionRecordNotes';
 import { toRecentYear } from '../utils/typedDate';
 import type {
   AiInspectionPolishResponse,
@@ -123,7 +124,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
   };
 
   const copyNotes = () => {
-    copy('检查记录', savedNotes);
+    copy('检查记录', getInspectionRecord(savedNotes));
   };
 
   const openComplete = () => {
@@ -155,7 +156,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
 
   const insertGeneralIntoNotes = async () => {
     if (!aiResult?.englishGeneralText) return;
-    const nextNotes = aiResult.englishGeneralText;
+    const nextNotes = withInspectionRecord(savedNotes, aiResult.englishGeneralText);
     setInsertLoading(true);
     try {
       const payload: InspectionTaskUpdateRequest = {
