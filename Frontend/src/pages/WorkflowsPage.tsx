@@ -10,6 +10,7 @@ import {
 import dayjs from 'dayjs';
 import type { Workflow } from '../types/api';
 import { IndTitle } from '../components/shared';
+import { LoadFailed } from '../components/LoadFailed';
 import { modalStyles } from '../components/modalStyles';
 import { useMoveInWorkflows } from '../hooks/useWorkflows';
 import { useProperties } from '../hooks/useProperties';
@@ -39,6 +40,7 @@ const WorkflowsPage: React.FC = () => {
   const {
     workflows,
     loading: workflowsLoading,
+    loadFailed,
     fetchWorkflows,
     createWorkflow,
     updateWorkflow,
@@ -195,8 +197,10 @@ const WorkflowsPage: React.FC = () => {
         </Space>
       </div>
 
+      {loadFailed && <LoadFailed what="workflows" onRetry={fetchWorkflows} loading={workflowsLoading} />}
+
       <Spin spinning={loading}>
-        {sortedWorkflows.length === 0 ? (
+        {sortedWorkflows.length === 0 ? !loadFailed && (
           <div className="workflow-empty">
             <Empty description="No move in workflows" />
           </div>

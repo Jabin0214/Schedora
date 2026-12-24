@@ -152,7 +152,8 @@ namespace InspectionApi.Services
                 Type = task.Type,
                 IsCharged = task.IsBillable,
                 WorkUnits = GetDefaultWorkUnits(task.Type),
-                ParkingFee = dto.ParkingFee
+                ParkingFee = dto.ParkingFee,
+                Notes = string.IsNullOrWhiteSpace(task.Notes) ? null : task.Notes.Trim()
             });
 
             _context.InspectionTasks.Remove(task);

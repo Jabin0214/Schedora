@@ -167,6 +167,7 @@ const PropertyDetailsPage: React.FC = () => {
                           <span>{record.isCharged ? 'Charged' : 'Free'}</span>
                           {record.parkingFee ? <span>Parking ${record.parkingFee.toFixed(2)}</span> : null}
                         </div>
+                        {record.notes && <div className="record-notes property-record-notes">{record.notes}</div>}
                       </div>
                     );
                   })}

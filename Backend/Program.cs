@@ -195,7 +195,7 @@ using (var scope = app.Services.CreateScope())
             logger.LogInformation("✅ Inspection task notes column ready");
 
             await db.Database.ExecuteSqlRawAsync(DatabaseStartupSql.InspectionRecordsTableSql);
-            logger.LogInformation("✅ Inspection record work units column ready");
+            logger.LogInformation("✅ Inspection record notes and work units columns ready");
 
             await db.Database.ExecuteSqlRawAsync(DatabaseStartupSql.WorkflowsTableSql);
             logger.LogInformation("✅ Workflow tables ready");

@@ -110,6 +110,8 @@ export interface InspectionRecordDto {
   isCharged: boolean;
   workUnits: number;
   parkingFee?: number;
+  /** Task notes / saved inspection record, kept when the task was completed. */
+  notes?: string | null;
 }
 
 export interface DueInspection {
