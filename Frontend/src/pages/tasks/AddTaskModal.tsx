@@ -5,6 +5,7 @@ import { CopyOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type {
   AiTaskDraftPropertyCandidate,
+  CombinedTask,
   InspectionRecordDto,
   Property,
   TaskTypeConfig,
@@ -13,6 +14,7 @@ import { modalStyles } from '../../components/modalStyles';
 import { isSixMonthFreePolicy } from '../../utils/billingPolicy';
 import { copyText } from '../../utils/copyText';
 import { toUpcomingYear } from '../../utils/typedDate';
+import { DayPlan } from './DayPlan';
 import { disabledMinutes, tagStyle } from './taskUi';
 
 const { TextArea } = Input;
@@ -45,6 +47,8 @@ interface AddTaskModalProps {
   open: boolean;
   submitting: boolean;
   form: FormInstance;
+  /** All open tasks, to show what else is planned that day. */
+  tasks: CombinedTask[];
   propertyOptions: SelectOption[];
   typeOptions: SelectOption[];
   selectedProperty?: Property;
@@ -65,6 +69,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
   open,
   submitting,
   form,
+  tasks,
   propertyOptions,
   typeOptions,
   selectedProperty,
@@ -80,6 +85,8 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
   onPropertyChange,
   onDraftCandidateSelect,
 }) => {
+  const scheduledAt = Form.useWatch('scheduledAt', form);
+
   const copyRoutineEmailSubject = () =>
     copyText(getRoutineInspectionEmailSubject(selectedProperty?.address), 'Subject copied');
 
@@ -250,6 +257,13 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
             placeholder="03/02 10am  or  03/02 10:30am"
           />
         </Form.Item>
+
+        <DayPlan
+          tasks={tasks}
+          address={selectedProperty?.address}
+          value={scheduledAt}
+          onPick={time => form.setFieldValue('scheduledAt', time)}
+        />
 
         <Form.Item name="notes" label="Notes">
           <TextArea rows={3} placeholder="Enter notes..." showCount maxLength={500} />

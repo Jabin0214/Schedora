@@ -1,6 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, DatePicker, InputNumber } from 'antd';
 import { CheckCircleOutlined, ClockCircleOutlined, CopyOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
+import { useSearchParams } from 'react-router-dom';
 import api from '../api';
 import dayjs from 'dayjs';
 import { LoadFailed } from '../components/LoadFailed';
@@ -26,7 +27,7 @@ const { Text, Title } = Typography;
 
 interface InspectCardProps {
   task: CombinedTask;
-  isOverdue: boolean;
+  isPast: boolean;
   typeName: string;
   templateOptions: Array<{ id: number; name: string; text: string }>;
   templateLoading: boolean;
@@ -36,7 +37,7 @@ interface InspectCardProps {
 
 const InspectCard: React.FC<InspectCardProps> = ({
   task,
-  isOverdue,
+  isPast,
   typeName,
   templateOptions,
   templateLoading,
@@ -202,10 +203,10 @@ const InspectCard: React.FC<InspectCardProps> = ({
   );
 
   return (
-    <Card size="small" className="inspect-card">
+    <Card size="small" className="inspect-card" id={`inspect-task-${task.id}`}>
       <div className="inspect-card-topline">
         <div className="inspect-card-meta">
-          <Tag color={isOverdue ? 'error' : undefined} className="inspect-date-tag" icon={<ClockCircleOutlined />}>
+          <Tag className="inspect-date-tag" icon={<ClockCircleOutlined />}>
             {dateLabel || 'No date'}
           </Tag>
           <Tag className="inspect-type-tag">{typeName}</Tag>
@@ -213,7 +214,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
             {task.isBillable ? 'Charged' : 'Free'}
           </Tag>
         </div>
-        {isOverdue && <Text type="danger" className="inspect-overdue-text">Overdue</Text>}
+        {isPast && <Text type="secondary" className="inspect-wrap-up-text">To wrap up</Text>}
       </div>
       <Text
         strong
@@ -402,8 +403,8 @@ const InspectPage: React.FC = () => {
   }, [templates]);
 
   const items = useMemo(() => {
-    const overdue = overdueTasks.map(t => ({ task: t, isOverdue: true }));
-    const today = todayTasks.map(t => ({ task: t, isOverdue: false }));
+    const overdue = overdueTasks.map(t => ({ task: t, isPast: true }));
+    const today = todayTasks.map(t => ({ task: t, isPast: false }));
     return [...overdue, ...today].sort((a, b) => {
       const da = a.task.scheduledAt ? dayjs(a.task.scheduledAt).valueOf() : 0;
       const db = b.task.scheduledAt ? dayjs(b.task.scheduledAt).valueOf() : 0;
@@ -411,13 +412,21 @@ const InspectPage: React.FC = () => {
     });
   }, [overdueTasks, todayTasks]);
 
+  // "Report" on the Tasks page opens this page at that task.
+  const [searchParams] = useSearchParams();
+  const linkedTaskId = searchParams.get('task');
+  const isLinkedTaskShown = items.some(({ task }) => String(task.id) === linkedTaskId);
+  useEffect(() => {
+    if (isLinkedTaskShown) document.getElementById(`inspect-task-${linkedTaskId}`)?.scrollIntoView();
+  }, [isLinkedTaskShown, linkedTaskId]);
+
   return (
     <div className="inspect-page">
       <div className="inspect-page-header">
         <div>
           <Title level={4} className="inspect-page-title">Inspect</Title>
           <Text type="secondary" className="inspect-page-subtitle">
-            {items.length > 0 ? `${items.length} due today or overdue` : 'Field notes workspace'}
+            {items.length > 0 ? `${items.length} for today or to wrap up` : 'Field notes workspace'}
           </Text>
         </div>
       </div>
@@ -432,14 +441,14 @@ const InspectPage: React.FC = () => {
         !loadFailed && <Empty description="今天没有需要检查的任务" style={{ marginTop: 48 }} />
       ) : (
         <div className="inspect-list">
-          {items.map(({ task, isOverdue }) => {
+          {items.map(({ task, isPast }) => {
             const typeName = getType(task.type)?.name ?? `Type ${task.type ?? '?'}`;
 
             return (
               <InspectCard
                 key={task.id}
                 task={task}
-                isOverdue={isOverdue}
+                isPast={isPast}
                 typeName={typeName}
                 templateOptions={templateOptions}
                 templateLoading={templatesLoading}
