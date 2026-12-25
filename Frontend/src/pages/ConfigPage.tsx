@@ -25,9 +25,7 @@ const ModalTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.5px', textTransform: 'uppercase', color: '#787774', marginBottom: 10 }}>
-    {children}
-  </div>
+  <h2 className="config-title">{children}</h2>
 );
 
 // ── AI extra requirements section ───────────────────────────
@@ -81,10 +79,10 @@ const AiExtraRequirementsSection: React.FC = () => {
       <div className="config-section-header">
         <SectionTitle>AI 附加要求</SectionTitle>
         <Space size={8}>
-          <Button size="small" onClick={() => setText(savedText)} disabled={!hasChanges || saving}>
+          <Button onClick={() => setText(savedText)} disabled={!hasChanges || saving}>
             Reset
           </Button>
-          <Button size="small" type="primary" onClick={saveText} loading={saving} disabled={!hasChanges || loading || loadFailed}>
+          <Button type="primary" onClick={saveText} loading={saving} disabled={!hasChanges || loading || loadFailed}>
             Save
           </Button>
         </Space>
@@ -93,7 +91,7 @@ const AiExtraRequirementsSection: React.FC = () => {
       {loadFailed && <LoadFailed what="AI 附加要求" onRetry={loadText} loading={loading} />}
 
       <Spin spinning={loading}>
-        <div style={{ border: '1px solid #E9E9E7', borderTop: '2px solid #2383E2', borderRadius: 6, background: '#FFFFFF', padding: 12 }}>
+        <div style={{ border: '1px solid #E9E9E7', borderRadius: 6, padding: '12px 12px 32px' }}>
           <div style={{ color: '#787774', fontSize: 13, marginBottom: 8 }}>
             这里写的要求会加在内置规则后面，保存后对 Inspect 页的「AI 记录」和「AI 润色」生效。留空则只用内置规则。
           </div>
@@ -190,7 +188,7 @@ const TaskTypesSection: React.FC = () => {
     <>
       <div className="config-section-header">
         <SectionTitle>Task Types</SectionTitle>
-        <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openAdd}>
+        <Button type="primary" icon={<PlusOutlined />} onClick={openAdd}>
           Add Type
         </Button>
       </div>
@@ -198,14 +196,7 @@ const TaskTypesSection: React.FC = () => {
       {loadFailed && <LoadFailed what="task types" onRetry={refresh} loading={loading} />}
 
       <Spin spinning={loading}>
-        <div style={{ border: '1px solid #E9E9E7', borderTop: '2px solid #2383E2', borderRadius: 6, background: '#FFFFFF' }}>
-          <div className="config-row config-row-header" style={{ fontSize: '11px', color: '#787774', fontWeight: 500, letterSpacing: '0.5px', textTransform: 'uppercase' }}>
-            <div>ID</div>
-            <div>Name</div>
-            <div>Color</div>
-            <div>Actions</div>
-          </div>
-
+        <div style={{ border: '1px solid #E9E9E7', borderRadius: 6 }}>
           {types.length === 0 && !loading && !loadFailed && (
             <div style={{ padding: '24px 16px', textAlign: 'center', color: '#ACABA9', fontSize: '13px' }}>
               No types
@@ -213,19 +204,10 @@ const TaskTypesSection: React.FC = () => {
           )}
 
           {types.map(t => (
-            <div
-              key={t.id}
-              className="config-row"
-              onMouseEnter={e => (e.currentTarget.style.background = '#EBEBEA')}
-              onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-            >
-              <span style={{ color: '#787774', fontSize: '13px' }}>{t.id}</span>
-              <span style={{ fontWeight: 600, color: '#37352F', fontSize: '14px' }}>{t.name}</span>
-              <div>
-                <Tag color={t.color} style={{ fontSize: '12px' }}>{t.color}</Tag>
-              </div>
+            <div key={t.id} className="config-row">
+              <Tag color={t.color}>{t.name}</Tag>
               <Space size={4}>
-                <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(t)} aria-label="Edit type" />
+                <Button type="text" icon={<EditOutlined />} onClick={() => openEdit(t)} aria-label="Edit type" />
                 <Popconfirm
                   title={`Delete "${t.name}"?`}
                   description="Types in use by existing tasks cannot be deleted."
@@ -233,7 +215,7 @@ const TaskTypesSection: React.FC = () => {
                   okText="Delete"
                   cancelText="Cancel"
                 >
-                  <Button danger size="small" icon={<DeleteOutlined />} aria-label="Delete type" />
+                  <Button type="text" icon={<DeleteOutlined />} aria-label="Delete type" />
                 </Popconfirm>
               </Space>
             </div>
@@ -274,8 +256,8 @@ const TaskTypesSection: React.FC = () => {
 
 // ── Config page ───────────────────────────────────────────────
 const ConfigPage: React.FC = () => (
-  <div>
-    <div style={{ marginBottom: 16, paddingBottom: 12, borderBottom: '1px solid #E9E9E7' }}>
+  <div className="config-page">
+    <div className="page-toolbar">
       <IndTitle>Config</IndTitle>
     </div>
 

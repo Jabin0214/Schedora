@@ -329,7 +329,7 @@ public class AiTaskDraftServiceTests
             extractor.ExtractAsync(new AiTaskDraftRequestDto
             {
                 Text = "811/32 周二下午三点例行检查"
-            }));
+            }, ["Routine"]));
 
         Assert.Equal("AI provider returned empty message content.", ex.Message);
     }
@@ -361,11 +361,58 @@ public class AiTaskDraftServiceTests
         var fields = await extractor.ExtractAsync(new AiTaskDraftRequestDto
         {
             Text = "811/32 周二下午三点例行检查"
-        });
+        }, ["Routine"]);
 
         Assert.Equal("811/32", fields.AddressQuery);
         Assert.Equal("2026-07-28T15:00:00+12:00", fields.ScheduledAtIso);
         Assert.Equal(2, handler.SendCount);
+    }
+
+    [Fact]
+    public async Task AddedTaskTypesAreOfferedToTheAiAndSelected()
+    {
+        await using var context = CreateContext();
+        context.TaskTypes.AddRange(
+            new TaskType { Id = 2, Name = "Routine", Color = "green", DisplayOrder = 0 },
+            new TaskType { Id = 3, Name = "Other", Color = "default", DisplayOrder = 1 },
+            new TaskType { Id = 5, Name = "Viewing", Color = "gold", DisplayOrder = 2 });
+        await context.SaveChangesAsync();
+        var handler = new StubHttpMessageHandler(
+            """
+            {"choices":[{"message":{"content":"{\"addressQuery\":\"12 queen\",\"typeName\":\"Viewing\"}"}}]}
+            """);
+        using var httpClient = new HttpClient(handler);
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Ai:ApiKey"] = "test-key" })
+            .Build();
+        var service = new AiTaskDraftService(
+            context,
+            new AiTaskDraftExtractor(httpClient, config, NullLogger<AiTaskDraftExtractor>.Instance),
+            NullLogger<AiTaskDraftService>.Instance);
+
+        var draft = await service.CreateDraftAsync(new AiTaskDraftRequestDto { Text = "明天三点带人看 12 queen" });
+
+        Assert.Equal(5, draft.Type);
+        using var body = System.Text.Json.JsonDocument.Parse(handler.LastRequestBody);
+        var prompt = body.RootElement.GetProperty("messages")[0].GetProperty("content").GetString();
+        Assert.Contains("from this list: \"Routine\", \"Other\", \"Viewing\";", prompt);
+        Assert.Contains("\"addressQuery\": \"811/32\"", prompt);
+    }
+
+    [Fact]
+    public async Task RenamedBuiltInTypeIsStillSelected()
+    {
+        await using var context = CreateContext();
+        context.TaskTypes.AddRange(
+            new TaskType { Id = 2, Name = "定期检查", Color = "green", DisplayOrder = 0 },
+            new TaskType { Id = 3, Name = "Other", Color = "default", DisplayOrder = 1 });
+        await context.SaveChangesAsync();
+        var service = new AiTaskDraftService(
+            context, new FakeExtractor(new AiTaskDraftExtractedFields()), NullLogger<AiTaskDraftService>.Instance);
+
+        var draft = await service.CreateDraftAsync(new AiTaskDraftRequestDto { Text = "12 queen 明天下午三点例行" });
+
+        Assert.Equal(2, draft.Type);
     }
 
     private static AppDbContext CreateContext()
@@ -387,6 +434,7 @@ public class AiTaskDraftServiceTests
 
         public Task<AiTaskDraftExtractedFields> ExtractAsync(
             AiTaskDraftRequestDto request,
+            IReadOnlyList<string> typeNames,
             CancellationToken cancellationToken = default) => Task.FromResult(_fields);
     }
 
@@ -402,6 +450,7 @@ public class AiTaskDraftServiceTests
 
         public Task<AiTaskDraftExtractedFields> ExtractAsync(
             AiTaskDraftRequestDto request,
+            IReadOnlyList<string> typeNames,
             CancellationToken cancellationToken = default)
         {
             CallCount++;
@@ -412,6 +461,7 @@ public class AiTaskDraftServiceTests
     private sealed class StubHttpMessageHandler : HttpMessageHandler
     {
         private readonly Queue<string> _responseBodies;
+        public string LastRequestBody { get; private set; } = string.Empty;
         public int SendCount { get; private set; }
 
         public StubHttpMessageHandler(params string[] responseBodies)
@@ -424,6 +474,7 @@ public class AiTaskDraftServiceTests
             CancellationToken cancellationToken)
         {
             SendCount++;
+            LastRequestBody = request.Content!.ReadAsStringAsync(cancellationToken).Result;
             var responseBody = _responseBodies.Count > 1
                 ? _responseBodies.Dequeue()
                 : _responseBodies.Peek();

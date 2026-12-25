@@ -13,6 +13,7 @@ namespace InspectionApi.Services
     {
         Task<AiTaskDraftExtractedFields> ExtractAsync(
             AiTaskDraftRequestDto request,
+            IReadOnlyList<string> typeNames,
             CancellationToken cancellationToken = default);
     }
 }

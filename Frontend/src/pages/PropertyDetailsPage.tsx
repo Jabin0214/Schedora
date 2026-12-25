@@ -1,34 +1,44 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Empty, Space, Spin, Tag } from 'antd';
-import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
-import { Link, useParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Button, Empty, Spin, Tag } from 'antd';
+import {
+  ArrowLeftOutlined, EditOutlined, EnvironmentOutlined, MailOutlined, MessageOutlined, PhoneOutlined, PlusOutlined,
+} from '@ant-design/icons';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import api, { isAxiosError } from '../api';
 import { API_ENDPOINTS } from '../config/api';
-import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
+import { RefreshButton } from '../components/RefreshButton';
 import { handleApiError } from '../utils/errorHandler';
+import { splitAddress } from '../utils/address';
 import { normalizeBillingPolicy } from '../utils/billingPolicy';
 import { bySchedule } from '../utils/taskOrder';
+import { buildDirectionsLink, getTenantPhones } from '../utils/tenantPhone';
+import { InspectionType } from '../types/api';
 import type { CombinedTask, InspectionRecordDto, Property, TenantContact } from '../types/api';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
+import { PropertyFormModal } from './properties/PropertyFormModal';
+import { formatTime } from './tasks/agenda';
+import { TenantEmailModal } from './tasks/TenantEmailModal';
 
-const tagStyle: React.CSSProperties = { fontSize: 12, letterSpacing: 0 };
+const RECORDS_SHOWN = 5;
 
-const DetailSection: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section className="property-section">
-    <div className="property-section-title">{title}</div>
+const DetailSection: React.FC<{ title: string; count?: number; children: React.ReactNode }> = ({ title, count, children }) => (
+  <section className="tasks-block">
+    <div className="tasks-block-head">
+      <h2>{title}</h2>
+      {count ? <span className="tasks-count">{count}</span> : null}
+    </div>
     {children}
   </section>
 );
 
-const Muted: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span style={{ color: '#787774' }}>{children}</span>
-);
+const formatDay = (date: string) => dayjs(date).format('D MMM YYYY');
 
 const PropertyDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const propertyId = Number(id);
+  const navigate = useNavigate();
   const { getType } = useInspectionTypes();
   const [property, setProperty] = useState<Property | null>(null);
   const [contacts, setContacts] = useState<TenantContact[]>([]);
@@ -36,6 +46,9 @@ const PropertyDetailsPage: React.FC = () => {
   const [records, setRecords] = useState<InspectionRecordDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [emailing, setEmailing] = useState(false);
+  const [showAllRecords, setShowAllRecords] = useState(false);
 
   const fetchPropertyInfo = useCallback(async () => {
     if (!Number.isFinite(propertyId)) return;
@@ -64,117 +77,136 @@ const PropertyDetailsPage: React.FC = () => {
     fetchPropertyInfo();
   }, [fetchPropertyInfo]);
 
-  const billingPolicy = normalizeBillingPolicy(property?.billingPolicy);
-  const latestRecord = useMemo(() => records[0], [records]);
-  const recentRecords = records.slice(0, 5);
+  const { street, area } = splitAddress(property?.address);
+  const shownRecords = showAllRecords ? records : records.slice(0, RECORDS_SHOWN);
 
   return (
     <div>
-      <div className="page-toolbar">
-        <Space size={8} align="center">
-          <Link to="/">
-            <Button icon={<ArrowLeftOutlined />} size="small" aria-label="Back to properties" />
-          </Link>
-          <IndTitle>Property Info</IndTitle>
-        </Space>
-        <Space className="page-toolbar-actions" size={4} wrap>
-          <Button icon={<ReloadOutlined />} size="small" onClick={fetchPropertyInfo} loading={loading}>Refresh</Button>
-        </Space>
+      <div className="property-nav">
+        <Link to="/properties"><ArrowLeftOutlined /> Properties</Link>
+        <RefreshButton loading={loading} onClick={fetchPropertyInfo} />
       </div>
 
       {loadFailed && <LoadFailed what="this property" onRetry={fetchPropertyInfo} loading={loading} />}
 
       <Spin spinning={loading}>
         {property ? (
-          <div className="property-page">
+          <>
             <div className="property-summary">
-              <h2>{property.address}</h2>
-              <div className="property-summary-meta">
-                <span>ID #{property.id}</span>
-                <Tag color={property.isActive === false ? 'default' : 'green'}>{property.isActive === false ? 'Inactive' : 'Active'}</Tag>
-                <span>{billingPolicy === 'SixMonthFree' ? '6-Month Free' : '3-Month Toggle'}</span>
-                <span>{contacts.length} contacts</span>
-                <span>Latest: {latestRecord ? dayjs(latestRecord.executionDate).format('YYYY-MM-DD') : '-'}</span>
+              <h1>
+                {street}
+                {area && <span className="task-area">{area}</span>}
+                {property.isActive === false && <Tag className="record-tag">Inactive</Tag>}
+              </h1>
+              <div className="due-meta">
+                {normalizeBillingPolicy(property.billingPolicy) === 'SixMonthFree' ? '6-Month Free' : '3-Month Toggle'}
+                {records[0] ? ` · last inspected ${formatDay(records[0].executionDate)}` : ' · no inspections yet'}
+              </div>
+              <div className="property-actions">
+                {property.isActive !== false && (
+                  <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate(`/tasks?add=${property.id}`)}>Add Task</Button>
+                )}
+                <Button icon={<MailOutlined />} onClick={() => setEmailing(true)}>Email tenant</Button>
+                <Button icon={<EnvironmentOutlined />} href={buildDirectionsLink(property.address)} target="_blank" rel="noreferrer">Directions</Button>
+                <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>Edit</Button>
               </div>
             </div>
 
-            <DetailSection title="Owner">
-              {property.ownerName || <Muted>No owner recorded</Muted>}
-            </DetailSection>
-
-            <DetailSection title="Property Condition">
-              {property.propertyCondition ? (
-                <div style={{ whiteSpace: 'pre-wrap', color: '#37352F' }}>{property.propertyCondition}</div>
-              ) : (
-                <Muted>No property condition recorded</Muted>
-              )}
-            </DetailSection>
-
-            <DetailSection title="Tenant Contacts">
-              {contacts.length === 0 ? (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No tenant contacts" />
-              ) : (
-                <div className="property-simple-list">
-                  {contacts.map(contact => (
-                    <div className="property-simple-row" key={contact.id}>
-                      <div className="property-simple-main">{contact.email || contact.phone || 'Contact'}</div>
-                      <div className="property-simple-meta">
-                        {contact.phone && <span>{contact.phone}</span>}
-                        {contact.leaseDateEnded && <span>Lease end {contact.leaseDateEnded}</span>}
+            <div className="property-columns">
+              <div>
+                <DetailSection title="Open tasks" count={tasks.length}>
+                  {tasks.length === 0 && <div className="tasks-empty">No open tasks</div>}
+                  {tasks.map(task => {
+                    const type = getType(task.type);
+                    return (
+                      <div className="record-row" key={task.id}>
+                        <div className="due-main">
+                          <Link className="due-address" to={`/tasks?edit=${task.id}`}>
+                            {task.scheduledAt ? `${dayjs(task.scheduledAt).format('ddd D MMM')}, ${formatTime(task.scheduledAt)}` : 'No time yet'}
+                          </Link>
+                          {type && <Tag color={type.color} className="record-tag">{type.name}</Tag>}
+                          <Tag color={task.isBillable ? 'gold' : undefined} className="record-tag">{task.isBillable ? 'Charged' : 'Free'}</Tag>
+                          {task.notes && <div className="task-notes">{task.notes}</div>}
+                        </div>
                       </div>
+                    );
+                  })}
+                </DetailSection>
+
+                <DetailSection title="Past inspections" count={records.length}>
+                  {records.length === 0 && <div className="tasks-empty">No inspection records</div>}
+                  {shownRecords.map(record => {
+                    const type = getType(record.type);
+                    return (
+                      <div className="record-row" key={record.id}>
+                        <div className="due-main property-record">
+                          <span className="due-address">{formatDay(record.executionDate)}</span>
+                          {type && <Tag color={type.color} className="record-tag">{type.name}</Tag>}
+                          <Tag color={record.isCharged ? 'gold' : undefined} className="record-tag">{record.isCharged ? 'Charged' : 'Free'}</Tag>
+                          {record.parkingFee ? <span className="due-meta"> Parking ${record.parkingFee.toFixed(2)}</span> : null}
+                          {record.notes && (
+                            <details className="record-details">
+                              <summary>Notes</summary>
+                              <div className="record-notes">{record.notes}</div>
+                            </details>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {records.length > shownRecords.length && (
+                    <Button type="link" onClick={() => setShowAllRecords(true)}>Show {records.length - shownRecords.length} more</Button>
+                  )}
+                </DetailSection>
+              </div>
+
+              <div>
+                <DetailSection title="Tenant contacts" count={contacts.length}>
+                  {contacts.length === 0 && <div className="tasks-empty">No tenant contacts</div>}
+                  {contacts.map(contact => (
+                    <div className="property-contact" key={contact.id}>
+                      {getTenantPhones([contact]).map(phone => (
+                        <div className="property-contact-line" key={phone.dial}>
+                          <a href={`tel:${phone.dial}`}><PhoneOutlined /> {phone.label}</a>
+                          <Button size="small" type="text" icon={<MessageOutlined />} href={`sms:${phone.dial}`} aria-label={`Text ${phone.label}`} />
+                        </div>
+                      ))}
+                      {getTenantPhones([contact]).length === 0 && contact.phone && <div>{contact.phone}</div>}
+                      {contact.email && <div>{contact.email}</div>}
+                      {contact.leaseDateEnded && <div className="due-meta">Lease ends {contact.leaseDateEnded}</div>}
                     </div>
                   ))}
-                </div>
-              )}
-            </DetailSection>
+                </DetailSection>
 
-            <DetailSection title="Open Tasks">
-              {tasks.length === 0 ? (
-                <Muted>No open tasks</Muted>
-              ) : (
-                <div className="property-simple-list">
-                  {tasks.map(task => {
-                    const cfg = task.type != null ? getType(task.type) : undefined;
-                    return (
-                      <div className="property-simple-row" key={task.id}>
-                        <div className="property-simple-main">
-                          {task.scheduledAt ? dayjs(task.scheduledAt).format('YYYY-MM-DD HH:mm') : 'Unscheduled'}
-                        </div>
-                        <div className="property-simple-meta">
-                          {cfg && <Tag color={cfg.color} style={tagStyle}>{cfg.name}</Tag>}
-                          <span>{task.isBillable ? 'Billable' : 'Free'}</span>
-                          {task.notes && <span>{task.notes}</span>}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </DetailSection>
+                <DetailSection title="Property condition">
+                  {property.propertyCondition
+                    ? <div className="record-notes property-text">{property.propertyCondition}</div>
+                    : <div className="tasks-empty">Nothing recorded</div>}
+                </DetailSection>
 
-            <DetailSection title="Recent Inspections">
-              {recentRecords.length === 0 ? (
-                <Muted>No inspection records</Muted>
-              ) : (
-                <div className="property-simple-list">
-                  {recentRecords.map(record => {
-                    const cfg = getType(record.type);
-                    return (
-                      <div className="property-simple-row" key={record.id}>
-                        <div className="property-simple-main">{dayjs(record.executionDate).format('YYYY-MM-DD HH:mm')}</div>
-                        <div className="property-simple-meta">
-                          {cfg && <Tag color={cfg.color} style={tagStyle}>{cfg.name}</Tag>}
-                          <span>{record.isCharged ? 'Charged' : 'Free'}</span>
-                          {record.parkingFee ? <span>Parking ${record.parkingFee.toFixed(2)}</span> : null}
-                        </div>
-                        {record.notes && <div className="record-notes property-record-notes">{record.notes}</div>}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </DetailSection>
-          </div>
+                <DetailSection title="Owner">
+                  {property.ownerName
+                    ? <div className="property-text">{property.ownerName}</div>
+                    : <div className="tasks-empty">Not recorded</div>}
+                </DetailSection>
+              </div>
+            </div>
+
+            {editing && (
+              <PropertyFormModal
+                property={property}
+                onClose={() => setEditing(false)}
+                onSaved={() => { setEditing(false); fetchPropertyInfo(); }}
+                onDeleted={() => navigate('/properties', { replace: true })}
+              />
+            )}
+            {emailing && (
+              <TenantEmailModal
+                task={{ propertyId: property.id, propertyAddress: property.address, type: InspectionType.Routine }}
+                onClose={() => setEmailing(false)}
+              />
+            )}
+          </>
         ) : loading || loadFailed ? (
           <div style={{ minHeight: 120 }} />
         ) : (
