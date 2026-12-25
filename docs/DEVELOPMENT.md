@@ -51,10 +51,14 @@ npm audit --audit-level=moderate
 npm run test
 npm run lint
 npm run build
+cd ..
+./scripts/e2e.sh
 ```
 
 Notes:
 
+- `scripts/e2e.sh` walks through the daily work (add, schedule, report, finish, history, delete, tenant import) in a browser, against a real backend and a real PostgreSQL database that it creates in a temporary folder and removes afterwards. It needs PostgreSQL's server programs (`brew install postgresql@16`) and a browser (`npx playwright install chromium`, once). It never reads `appsettings.local.json` or contacts the live database, Google or the AI provider.
+- The page layout is known only to `Frontend/e2e/app.ts` and the labels used in the tests. After a redesign, fix those rather than the checks on saved data.
 - `npm run build` updates `Backend/wwwroot`.
 - Vite may warn that the main chunk is larger than 500 kB. That is currently expected and does not fail the build.
 

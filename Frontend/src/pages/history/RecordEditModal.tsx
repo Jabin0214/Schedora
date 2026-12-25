@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { DatePicker, Form, InputNumber, Modal, Segmented, Select, message } from 'antd';
+import { Form, InputNumber, Modal, Segmented, Select, message } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import api from '../../api';
+import { DateTimePicker } from '../../components/DateTimePicker';
 import { modalStyles } from '../../components/modalStyles';
 import { API_ENDPOINTS } from '../../config/api';
 import type { InspectionRecordDto, Property, TaskTypeConfig } from '../../types/api';
@@ -86,7 +87,7 @@ export const RecordEditModal: React.FC<RecordEditModalProps> = ({ record, proper
           />
         </Form.Item>
         <Form.Item name="executionDate" label="Date and time" rules={[{ required: true, message: 'Select a date' }]}>
-          <DatePicker showTime={{ format: 'HH:mm' }} format="YYYY-MM-DD HH:mm" style={{ width: '100%' }} />
+          <DateTimePicker showTime={{ format: 'HH:mm' }} format="YYYY-MM-DD HH:mm" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="type" label="Type" rules={[{ required: true }]}>
           <Select options={types.map(t => ({ value: t.id, label: t.name }))} />
