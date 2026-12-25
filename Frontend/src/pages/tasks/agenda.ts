@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
+import { buildingKey } from '../../utils/address';
 import { sortTasks } from '../../hooks/taskBuckets';
 import type { TaskBuckets } from '../../hooks/taskBuckets';
 import type { CombinedTask } from '../../types/api';
@@ -61,27 +62,6 @@ export function buildAgenda(
   return sections;
 }
 
-/**
- * Splits "3/18 Some Road (Suburb)" or "3/18 Some Road, Suburb" so that the part that tells tasks
- * apart stands out. "(Auckland City)" is on most addresses and says nothing, so it is left out.
- */
-export function splitAddress(address?: string): { street: string; area: string } {
-  const text = (address ?? '').trim();
-  const match = text.match(/^(.+?)\s*(?:\(([^()]*)\)|,\s*(.*))$/);
-  const area = (match?.[2] ?? match?.[3] ?? '').trim();
-  return {
-    street: match?.[1] ?? (text || 'No address'),
-    area: /^auckland( city)?$/i.test(area) ? '' : area,
-  };
-}
-
-/** "1207/8 Some Lane" is unit 1207 of the building at "8 Some Lane". */
-export function splitUnit(address?: string): { unit: string; building: string } {
-  const { street } = splitAddress(address);
-  const match = street.match(/^([^/\s]+)\s*\/\s*(\d.*)$/);
-  return match ? { unit: match[1], building: match[2] } : { unit: '', building: street };
-}
-
 /** Midnight means that only the day was chosen. */
 export const formatTime = (scheduledAt?: string): string => {
   if (!scheduledAt) return '';
@@ -97,10 +77,6 @@ export const findNextVisit = (todayTasks: CombinedTask[], now = dayjs()): Combin
 
 export const visitsOnDay = (tasks: CombinedTask[], day: dayjs.Dayjs): CombinedTask[] =>
   sortTasks(tasks.filter(task => task.scheduledAt && dayjs(task.scheduledAt).isSame(day, 'day')));
-
-/** Two addresses in the same building get the same key. */
-export const buildingKey = (address?: string): string =>
-  splitUnit(address).building.toLowerCase().replace(/\s+/g, ' ');
 
 /** Visits from today on in the building of this address, earliest first. */
 export function sameBuildingVisits(tasks: CombinedTask[], address?: string, now = dayjs()): CombinedTask[] {

@@ -23,13 +23,14 @@ import { useAuth } from './hooks/useAuth';
 import { lazyPage } from './utils/lazyPage';
 import {
   allNavigationItems,
+  homePath,
   mobileMoreItems,
   mobilePrimaryItems,
   selectedNavigationKey,
   type NavigationKey,
 } from './navigation';
 
-const { Header, Content, Footer, Sider } = Layout;
+const { Content, Sider } = Layout;
 
 const PropertiesPage = lazyPage(() => import('./pages/PropertiesPage'));
 const PropertyDetailsPage = lazyPage(() => import('./pages/PropertyDetailsPage'));
@@ -88,12 +89,16 @@ const AppShell: React.FC = () => {
     icon: icons[item.key],
     label: <Link to={item.path}>{item.label}</Link>,
   }));
-  const moreMenuItems: MenuProps['items'] = mobileMoreItems.map(item => ({
-    key: item.key,
-    icon: icons[item.key],
-    label: item.label,
-  }));
+  const moreMenuItems: MenuProps['items'] = [
+    ...mobileMoreItems.map(item => ({ key: item.key, icon: icons[item.key], label: item.label })),
+    { type: 'divider' },
+    { key: 'logout', icon: <LogoutOutlined />, label: 'Sign out' },
+  ];
   const handleMoreNavigation: MenuProps['onClick'] = ({ key }) => {
+    if (key === 'logout') {
+      logout();
+      return;
+    }
     const destination = mobileMoreItems.find(item => item.key === key);
     if (destination) navigate(destination.path);
   };
@@ -117,31 +122,15 @@ const AppShell: React.FC = () => {
           style={{ background: '#F7F7F5', borderRight: 'none', fontSize: '14px' }}
           items={navItems}
         />
+        <div className="sidebar-foot">
+          {username && <span className="sidebar-user">{username}</span>}
+          <Button type="text" size="small" icon={<LogoutOutlined />} onClick={logout}>Sign out</Button>
+          <span className="sidebar-credit">Schedora PMS © 2026 — Created by Jabin</span>
+        </div>
       </Sider>
 
       {/* ── Main Area ── */}
       <Layout style={{ background: '#FFFFFF' }}>
-        <Header className="app-header">
-          <span className="app-mobile-brand">Schedora</span>
-          <span className="app-header-title">
-            Property Management System
-          </span>
-          <div className="app-header-actions">
-            {username && (
-              <span className="app-username">{username}</span>
-            )}
-            <Button
-              type="text"
-              size="small"
-              icon={<LogoutOutlined />}
-              onClick={logout}
-              style={{ color: '#787774' }}
-            >
-              Sign out
-            </Button>
-          </div>
-        </Header>
-
         <nav className="mobile-nav" aria-label="Primary navigation">
           {mobilePrimaryItems.map(item => (
             <Link
@@ -157,7 +146,7 @@ const AppShell: React.FC = () => {
           <Dropdown
             menu={{ items: moreMenuItems, onClick: handleMoreNavigation, selectedKeys: [selectedKey] }}
             trigger={['click']}
-            placement="bottomRight"
+            placement="topRight"
           >
             <button
               type="button"
@@ -176,7 +165,8 @@ const AppShell: React.FC = () => {
             <ErrorBoundary key={location.pathname}>
               <Suspense fallback={<PageLoader />}>
                 <Routes>
-                  <Route path="/" element={<PropertiesPage />} />
+                  <Route path="/" element={<Navigate to={homePath} replace />} />
+                  <Route path="/properties" element={<PropertiesPage />} />
                   <Route path="/properties/:id" element={<PropertyDetailsPage />} />
                   <Route path="/tasks" element={<TasksPage />} />
                   <Route path="/workflows" element={<WorkflowsPage />} />
@@ -191,10 +181,6 @@ const AppShell: React.FC = () => {
             </ErrorBoundary>
           </div>
         </Content>
-
-        <Footer className="app-footer">
-          Schedora PMS © 2026 — Created by Jabin
-        </Footer>
       </Layout>
       </Layout>
     </>

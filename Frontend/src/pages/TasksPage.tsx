@@ -1,9 +1,9 @@
-import React, { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   Button, DatePicker, Dropdown, Form, InputNumber, Modal, Segmented, Spin, message,
 } from 'antd';
 import { MoreOutlined, PlusOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import api from '../api';
 import dayjs from 'dayjs';
 import { useTasks } from '../hooks/useTasks';
@@ -170,6 +170,18 @@ const TasksPage: React.FC = () => {
     handlePropertyChange(propertyId);
     setIsModalOpen(true);
   }, [form, handlePropertyChange]);
+
+  // Other pages open a new task with ?add=<property id> and a task with ?edit=<task id>.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const addPropertyId = Number(searchParams.get('add'));
+  const editTaskId = Number(searchParams.get('edit'));
+  useEffect(() => {
+    if ((!addPropertyId && !editTaskId) || loading || properties.length === 0) return;
+    const task = tasks.find(t => t.id === editTaskId);
+    if (task) setEditingTask(task);
+    else if (properties.some(p => p.id === addPropertyId)) openAddForProperty(addPropertyId);
+    setSearchParams({}, { replace: true });
+  }, [addPropertyId, editTaskId, loading, openAddForProperty, properties, setSearchParams, tasks]);
 
   const closeModal = useCallback(() => {
     setIsModalOpen(false);

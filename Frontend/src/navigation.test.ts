@@ -25,7 +25,7 @@ describe('navigation model', () => {
     expect(selectedNavigationKey('/properties/42')).toBe('properties');
   });
 
-  it('falls back to properties for unknown routes', () => {
-    expect(selectedNavigationKey('/missing')).toBe('properties');
+  it('falls back to the home page, tasks, for unknown routes', () => {
+    expect(selectedNavigationKey('/missing')).toBe('tasks');
   });
 });
