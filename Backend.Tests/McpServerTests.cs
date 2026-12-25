@@ -195,7 +195,6 @@ public class McpServerTests
         services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(dbName));
         services.AddScoped<IInspectionTaskService, InspectionTaskService>();
         services.AddScoped<IReportService, ReportService>();
-        services.AddScoped<IWorkflowService, WorkflowService>();
         services.AddSingleton<IAiInspectionService, UnavailableAiService>();
         services.AddScoped<SchedoraMcpTools>();
         return services.BuildServiceProvider();

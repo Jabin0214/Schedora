@@ -16,7 +16,6 @@ export const API_ENDPOINTS = {
   templates: `${API_BASE_URL}/templates`,
   settings: `${API_BASE_URL}/settings`,
   tenantContacts: `${API_BASE_URL}/tenantcontacts`,
-  workflows: `${API_BASE_URL}/workflows`,
   aiInspectionPolish: `${API_BASE_URL}/ai/inspection-polish`,
   aiTaskDraft: `${API_BASE_URL}/ai/task-draft`,
 } as const;

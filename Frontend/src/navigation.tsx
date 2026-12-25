@@ -1,7 +1,6 @@
 export type NavigationKey =
   | 'properties'
   | 'tasks'
-  | 'workflows'
   | 'inspect'
   | 'templates'
   | 'contacts'
@@ -20,7 +19,6 @@ export const allNavigationItems: readonly NavigationItem[] = [
   { key: 'tasks', path: '/tasks', label: 'Tasks' },
   { key: 'inspect', path: '/inspect', label: 'Inspect' },
   { key: 'properties', path: '/properties', label: 'Properties' },
-  { key: 'workflows', path: '/workflows', label: 'Workflows' },
   { key: 'calendar', path: '/calendar', label: 'Calendar' },
   { key: 'contacts', path: '/tenant-contacts', label: 'Contacts' },
   { key: 'history', path: '/history', label: 'History' },
