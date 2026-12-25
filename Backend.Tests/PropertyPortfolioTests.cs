@@ -71,7 +71,7 @@ public class PropertyPortfolioTests
         await using var db = Db();
         db.Properties.Add(new Property { Address = "10 Test Road", OwnerName = "Owner One", BillingPolicy = BillingPolicy.SixMonthFree });
         await db.SaveChangesAsync();
-        await Controller(db).PostProperty(new PropertyCreateDto { Address = "20 Test Road", OwnerName = " owner   ONE ", BillingPolicy = "ThreeMonthToggle" });
+        await Controller(db).PostProperty(new PropertyCreateDto { Address = " 20 Test Road ", OwnerName = " owner   ONE ", BillingPolicy = "ThreeMonthToggle" });
         var added = await db.Properties.SingleAsync(p => p.Address == "20 Test Road");
         Assert.Equal(BillingPolicy.SixMonthFree, added.BillingPolicy);
         Assert.Equal("Owner One", added.OwnerName);
