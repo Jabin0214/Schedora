@@ -123,7 +123,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
       updateDraft({ aiResult: res.data });
       setAiOpen(true);
     } catch {
-      message.error('AI 润色失败，请检查后端 AI 配置');
+      message.error('AI 整理失败，请检查后端 AI 配置');
     } finally {
       setAiLoading(null);
     }
@@ -336,7 +336,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
           disabled={aiLoading === 'full'}
           onClick={() => handleAiPolish('generalOnly')}
         >
-          AI 记录
+          只写检查记录
         </Button>
         <Button
           className="inspect-action-button"
@@ -346,7 +346,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
           disabled={aiLoading === 'generalOnly'}
           onClick={() => handleAiPolish('full')}
         >
-          AI 润色
+          记录 + 租客 + 房东
         </Button>
         </Space>
       </div>
