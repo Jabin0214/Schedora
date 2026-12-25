@@ -140,6 +140,12 @@ namespace InspectionApi.Services
             normalized = Regex.Replace(normalized, @"\bave\b", "avenue");
             normalized = Regex.Replace(normalized, @"\brd\b", "road");
             normalized = Regex.Replace(normalized, @"\bst\b", "street");
+            normalized = Regex.Replace(normalized, @"\bdr\b", "drive");
+            normalized = Regex.Replace(normalized, @"\bpl\b", "place");
+            normalized = Regex.Replace(normalized, @"\bcres\b", "crescent");
+            normalized = Regex.Replace(normalized, @"\btce\b", "terrace");
+            normalized = Regex.Replace(normalized, @"\bpde\b", "parade");
+            normalized = Regex.Replace(normalized, @"\bln\b", "lane");
             normalized = Regex.Replace(normalized, @"[^a-z0-9]+", " ");
             return Regex.Replace(normalized, @"\s+", " ").Trim();
         }

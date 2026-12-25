@@ -56,6 +56,20 @@ public class TenantContactImportServiceTests
         Assert.Equal("tenant@example.com", row.Email);
     }
 
+    [Theory]
+    [InlineData("1 Test Dr", "1 Test Drive")]
+    [InlineData("2 Test Pl, Epsom", "2 Test Place Epsom")]
+    [InlineData("3 Test Cres", "3 Test Crescent")]
+    [InlineData("4 Test Tce", "4 Test Terrace")]
+    [InlineData("5 Test Pde", "5 Test Parade")]
+    [InlineData("6 Test Ln", "6 Test Lane")]
+    public void ShortAndFullStreetNamesAreTheSameAddress(string shortForm, string fullForm)
+    {
+        Assert.Equal(
+            TenantContactImportService.NormalizeAddress(fullForm),
+            TenantContactImportService.NormalizeAddress(shortForm));
+    }
+
     [Fact]
     public async Task PreviewImportDoesNotFuzzyMatchDifferentUnitNumbers()
     {
