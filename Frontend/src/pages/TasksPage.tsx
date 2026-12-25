@@ -24,7 +24,8 @@ import { TaskDraftBar } from './tasks/TaskDraftBar';
 import { TaskDrawer } from './tasks/TaskDrawer';
 import { TaskRow } from './tasks/TaskRow';
 import { WaitingTasks } from './tasks/WaitingTasks';
-import { buildAgenda, findNextVisit } from './tasks/agenda';
+import { buildAgenda, findNextVisit, formatPlannedTime } from './tasks/agenda';
+import { splitAddress } from '../utils/address';
 import type { AgendaSection } from './tasks/agenda';
 import { copyText } from '../utils/copyText';
 import { USERNAME_KEY } from '../auth/session';
@@ -504,6 +505,12 @@ const TasksPage: React.FC = () => {
       {/* ── Complete task modal ── */}
       <Modal title={<ModalTitle>Complete Task</ModalTitle>} open={isCompleteModalOpen} onOk={handleComplete}
         onCancel={closeCompleteModal} okText="Confirm" cancelText="Cancel" destroyOnHidden width={400} styles={modalStyles}>
+        {completingTask && (
+          <div className="complete-visit">
+            <strong>{splitAddress(completingTask.propertyAddress).street}</strong>
+            <div className="due-meta">{[getType(completingTask.type)?.name, formatPlannedTime(completingTask)].filter(Boolean).join(' · ')}</div>
+          </div>
+        )}
         {completingTask && hasUnsavedDraft(readInspectDraft(readUsername(), completingTask.id), completingTask.notes ?? '') && (
           <Alert
             type="warning"

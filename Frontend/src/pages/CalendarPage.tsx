@@ -11,7 +11,7 @@ import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
 import { RefreshButton } from '../components/RefreshButton';
 import { shortAddress, splitAddress } from '../utils/address';
-import { formatTime } from './tasks/agenda';
+import { formatPlannedTime, formatTime } from './tasks/agenda';
 import type { CombinedTask } from '../types/api';
 import { assignLanes, type Lane } from './calendarLanes';
 
@@ -21,7 +21,7 @@ dayjs.extend(isBetween);
 // ── Time grid constants ────────────────────────────────────────
 const START_HOUR   = 7;
 const END_HOUR     = 22;
-const SLOT_HEIGHT  = 64;                      // px per hour
+const SLOT_HEIGHT  = 56;                      // px per hour, so that 8 am to 6 pm fits without scrolling
 const TIME_COL_W   = 52;                      // px for time label column
 const TASK_H       = Math.round(SLOT_HEIGHT / 2); // 30-min duration → 32px
 const TOTAL_HEIGHT = (END_HOUR - START_HOUR) * SLOT_HEIGHT;
@@ -118,7 +118,7 @@ const GridTaskCard: React.FC<{
 // ── Calendar page ──────────────────────────────────────────────
 const CalendarPage: React.FC = () => {
   const [weekStart, setWeekStart] = useState<Dayjs>(() => dayjs().isoWeekday(1).startOf('day'));
-  const { overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks, loading, loadFailed, fetchTasks } = useTasks();
+  const { overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks, waitingTasks, loading, loadFailed, fetchTasks } = useTasks();
   const { types } = useInspectionTypes();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -164,6 +164,7 @@ const CalendarPage: React.FC = () => {
   }, [weekStart]);
 
   // Current time indicator
+  const withoutTime      = [...unscheduledTasks, ...waitingTasks];
   const nowTop           = (now.hour() - START_HOUR) * SLOT_HEIGHT + (now.minute() / 60) * SLOT_HEIGHT;
   const showNowIndicator = isCurrentWeek && now.hour() >= START_HOUR && now.hour() < END_HOUR;
 
@@ -352,13 +353,16 @@ const CalendarPage: React.FC = () => {
         })}
       </div>
 
-      {unscheduledTasks.length > 0 && (
+      {withoutTime.length > 0 && (
         <section className="calendar-unscheduled">
-          <h2>No time yet <span className="tasks-count">{unscheduledTasks.length}</span></h2>
+          <h2>No time yet <span className="tasks-count">{withoutTime.length}</span></h2>
           <div className="calendar-unscheduled-list">
-            {unscheduledTasks.map(t => (
+            {withoutTime.map(t => (
               <Link key={t.id} to={`/tasks?edit=${t.id}`}>
-                <span className="due-address">{shortAddress(t.propertyAddress)}</span>
+                <span className="due-main">
+                  <span className="due-address">{shortAddress(t.propertyAddress)}</span>
+                  {waitingTasks.includes(t) && <span className="due-meta calendar-waiting">{formatPlannedTime(t)}</span>}
+                </span>
                 <span className="due-meta">{getTypeName(t.type)}{t.isBillable && ' · Charged'}</span>
               </Link>
             ))}

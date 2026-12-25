@@ -11,6 +11,7 @@ import { compareAddresses, splitAddress } from '../utils/address';
 import { handleApiError } from '../utils/errorHandler';
 import { buildMailtoLink, getTenantEmails } from '../utils/tenantEmail';
 import { getTenantPhones } from '../utils/tenantPhone';
+import { describeLeaseEnd } from '../utils/leaseDate';
 import type { TenantContact, TenantContactImportResponse } from '../types/api';
 import { ImportContactsModal } from './contacts/ImportContactsModal';
 
@@ -159,7 +160,7 @@ const TenantContactsPage: React.FC = () => {
                         {getTenantEmails([contact]).map(email => <a key={email} href={buildMailtoLink([email], '', '')}>{email}</a>)}
                         {getTenantEmails([contact]).length === 0 && contact.email}
                       </span>
-                      <span className="due-meta">{contact.leaseDateEnded && `Lease ends ${contact.leaseDateEnded}`}</span>
+                      <span className="due-meta">{contact.leaseDateEnded && describeLeaseEnd(contact.leaseDateEnded)}</span>
                     </div>
                   ))}
                 </div>

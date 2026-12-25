@@ -960,6 +960,14 @@
   flex: 0 0 auto;
 }
 
+.calendar-unscheduled-list .calendar-waiting {
+  display: block;
+}
+
+.complete-visit {
+  margin-bottom: 16px;
+}
+
 /* ── Config ───────────────────────────────────────── */
 .config-page {
   max-width: 760px;

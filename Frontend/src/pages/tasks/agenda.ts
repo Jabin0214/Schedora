@@ -100,3 +100,10 @@ export function followUpTimes(tasks: CombinedTask[], address?: string, now = day
   }
   return Array.from(lastOfDay.values()).filter(time => time.isAfter(now));
 }
+
+/** When a visit is, or why it has no time, for places outside the task list. */
+export function formatPlannedTime(task: Pick<CombinedTask, 'scheduledAt' | 'waitUntil'>): string {
+  if (task.scheduledAt) return `${formatDay(dayjs(task.scheduledAt))}, ${formatTime(task.scheduledAt)}`;
+  if (task.waitUntil && dayjs(task.waitUntil).isAfter(dayjs(), 'day')) return `Waiting until ${formatDay(dayjs(task.waitUntil))}`;
+  return 'No time yet';
+}

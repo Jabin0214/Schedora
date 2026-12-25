@@ -16,7 +16,7 @@ import { modalStyles } from '../../components/modalStyles';
 import { isSixMonthFreePolicy } from '../../utils/billingPolicy';
 import { copyText } from '../../utils/copyText';
 import { toUpcomingYear } from '../../utils/typedDate';
-import { formatTime } from './agenda';
+import { formatPlannedTime } from './agenda';
 import { DayPlan } from './DayPlan';
 import { WaitUntilField } from './WaitUntilField';
 import { disabledMinutes, tagStyle } from './taskUi';
@@ -173,9 +173,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
             title="This property already has an open task"
             description={openTasks.map(task => (
               <div key={task.id}>
-                {(task.type != null && getType(task.type)?.name) || 'Task'}, {task.scheduledAt
-                  ? `${dayjs(task.scheduledAt).format('ddd D MMM')}, ${formatTime(task.scheduledAt)}`
-                  : 'no time yet'}
+                {(task.type != null && getType(task.type)?.name) || 'Task'}: {formatPlannedTime(task)}
               </div>
             ))}
           />

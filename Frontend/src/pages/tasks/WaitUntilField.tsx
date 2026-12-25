@@ -27,9 +27,9 @@ export const WaitUntilField: React.FC<WaitUntilFieldProps> = ({ onPick }) => (
       />
     </Form.Item>
     <div className="wait-until-quick" role="group" aria-label="Wait until">
-      <Button size="small" onClick={() => onPick(dayjs().add(1, 'week').startOf('day'))}>In a week</Button>
-      <Button size="small" onClick={() => onPick(dayjs().add(2, 'week').startOf('day'))}>In 2 weeks</Button>
-      <Button size="small" onClick={() => onPick(dayjs().add(1, 'month').startOf('day'))}>In a month</Button>
+      <Button size="small" onClick={() => onPick(dayjs().add(1, 'week').startOf('day'))}>Wait 1 week</Button>
+      <Button size="small" onClick={() => onPick(dayjs().add(2, 'week').startOf('day'))}>2 weeks</Button>
+      <Button size="small" onClick={() => onPick(dayjs().add(1, 'month').startOf('day'))}>1 month</Button>
     </div>
   </div>
 );
