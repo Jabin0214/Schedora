@@ -1,3 +1,4 @@
+import { InspectionType } from '../types/api';
 import type { BillingPolicy, BillingPolicyValue, InspectionRecordDto } from '../types/api';
 
 export function normalizeBillingPolicy(value: BillingPolicyValue | null | undefined): BillingPolicy {
@@ -9,11 +10,15 @@ export function isSixMonthFreePolicy(value: BillingPolicyValue | null | undefine
   return normalizeBillingPolicy(value) === 'SixMonthFree';
 }
 
+/**
+ * Charged and free take turns over routine inspections only; a viewing or repair visit in between does not count.
+ * Expects the newest record first.
+ */
 export function getSuggestedBillable(
   billingPolicy: BillingPolicyValue | null | undefined,
-  recentRecords: InspectionRecordDto[]
+  records: Pick<InspectionRecordDto, 'type' | 'isCharged'>[]
 ): boolean {
   if (isSixMonthFreePolicy(billingPolicy)) return false;
-  const latestRecord = recentRecords[0];
-  return latestRecord ? !latestRecord.isCharged : true;
+  const latestRoutine = records.find(record => record.type === InspectionType.Routine);
+  return latestRoutine ? !latestRoutine.isCharged : true;
 }

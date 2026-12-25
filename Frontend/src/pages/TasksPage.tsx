@@ -124,7 +124,7 @@ const TasksPage: React.FC = () => {
     const requestId = ++recordsRequestRef.current;
     const property = properties.find(p => p.id === propertyId);
     const applyRecords = (records: InspectionRecordDto[]) => {
-      setRecentRecords(records);
+      setRecentRecords(records.slice(0, 2));
       form.setFieldValue(
         'isBillable',
         draftBillableRef.current ?? getSuggestedBillable(property?.billingPolicy, records),
@@ -142,8 +142,7 @@ const TasksPage: React.FC = () => {
       });
       if (requestId !== recordsRequestRef.current) return;
       applyRecords(res.data
-        .sort((a, b) => dayjs(b.executionDate).valueOf() - dayjs(a.executionDate).valueOf())
-        .slice(0, 2));
+        .sort((a, b) => dayjs(b.executionDate).valueOf() - dayjs(a.executionDate).valueOf()));
     } catch {
       if (requestId !== recordsRequestRef.current) return;
       applyRecords([]);

@@ -161,10 +161,12 @@ test('delete a task only after confirming', async ({ page }) => {
   expect(await api.tasks(property.id)).toEqual([]);
 });
 
-test('a routine visit is suggested as free after a charged one', async ({ page }) => {
+test('a routine visit is suggested as free after a charged one, whatever visits came in between', async ({ page }) => {
   const property = await api.addProperty('Billing');
   const last = await api.addTask(property.id, { isBillable: true });
   await api.send('POST', `inspectiontasks/${last.id}/complete`, { executionDate: nzTime(-90, '10:00').toISOString() });
+  const moveOut = await api.addTask(property.id, { type: 1, isBillable: false });
+  await api.send('POST', `inspectiontasks/${moveOut.id}/complete`, { executionDate: nzTime(-10, '10:00').toISOString() });
 
   await openPage(page, '/tasks');
   await page.getByRole('button', { name: /Add Task$/ }).click();
