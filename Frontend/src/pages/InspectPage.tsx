@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, DatePicker, InputNumber } from 'antd';
-import { CheckCircleOutlined, ClockCircleOutlined, CopyOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, ClockCircleOutlined, CopyOutlined, EnvironmentOutlined, PhoneOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api';
 import dayjs from 'dayjs';
@@ -14,6 +14,8 @@ import { USERNAME_KEY } from '../auth/session';
 import { clearInspectDraft, readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
 import type { InspectDraft } from '../utils/inspectDraft';
 import { getInspectionRecord, withInspectionRecord } from '../utils/inspectionRecordNotes';
+import { buildDirectionsLink } from '../utils/tenantPhone';
+import { TenantContactModal } from './inspect/TenantContactModal';
 import { toRecentYear } from '../utils/typedDate';
 import type {
   AiInspectionPolishResponse,
@@ -72,6 +74,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [insertLoading, setInsertLoading] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [completeLoading, setCompleteLoading] = useState(false);
   const copy = async (label: string, text: string) => {
@@ -232,6 +235,23 @@ const InspectCard: React.FC<InspectCardProps> = ({
       >
         {task.propertyAddress ?? '(no address)'}
       </Text>
+      <div className="inspect-quick-actions">
+        {task.propertyAddress && (
+          <Button icon={<EnvironmentOutlined />} href={buildDirectionsLink(task.propertyAddress)} target="_blank" rel="noreferrer">
+            导航
+          </Button>
+        )}
+        {task.propertyId != null && (
+          <Button icon={<PhoneOutlined />} onClick={() => setContactOpen(true)}>联系租客</Button>
+        )}
+      </div>
+      {contactOpen && task.propertyId != null && (
+        <TenantContactModal
+          propertyId={task.propertyId}
+          address={task.propertyAddress ?? ''}
+          onClose={() => setContactOpen(false)}
+        />
+      )}
       {savedNotes.trim() && (
         <div className="inspect-saved-notes">
           <Text type="secondary" style={{ fontSize: 12 }}>已保存的备注 / 检查记录</Text>

@@ -1090,6 +1090,42 @@
   grid-column: 1 / -1;
 }
 
+.inspect-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inspect-quick-actions .ant-btn,
+.inspect-contact-row .ant-btn {
+  min-height: 40px;
+}
+
+.inspect-contact-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.inspect-contact-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--n-border);
+}
+
+.inspect-contact-row:last-child {
+  border-bottom: 0;
+}
+
+.inspect-contact-value {
+  flex: 1 1 110px;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .inspect-saved-notes {
   margin-top: 12px;
   padding: 8px 12px;
