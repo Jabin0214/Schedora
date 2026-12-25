@@ -7,7 +7,8 @@ dayjs.extend(isoWeek);
 
 export interface AgendaSection {
   key: string;
-  kind: 'overdue' | 'today' | 'later';
+  /** 'wrapUp': the visit time has passed, usually because the report is not sent yet. */
+  kind: 'today' | 'wrapUp' | 'later';
   title: string;
   /** The date, when the title is a word such as "Today". */
   date?: string;
@@ -24,10 +25,10 @@ export function buildAgenda(
   now = dayjs(),
 ): AgendaSection[] {
   const sections: AgendaSection[] = [];
-  if (overdueTasks.length > 0) {
-    sections.push({ key: 'overdue', kind: 'overdue', title: 'Overdue', tasks: overdueTasks });
-  }
   sections.push({ key: 'today', kind: 'today', title: 'Today', date: formatDay(now), tasks: todayTasks });
+  if (overdueTasks.length > 0) {
+    sections.push({ key: 'wrapUp', kind: 'wrapUp', title: 'To wrap up', tasks: overdueTasks });
+  }
 
   const thisWeek = now.startOf('isoWeek');
   const tomorrow = now.add(1, 'day').format('YYYY-MM-DD');

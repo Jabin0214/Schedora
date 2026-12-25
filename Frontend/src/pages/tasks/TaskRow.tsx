@@ -2,8 +2,9 @@ import React from 'react';
 import { Button, Dropdown, Tag } from 'antd';
 import type { MenuProps } from 'antd';
 import {
-  CheckOutlined, CopyOutlined, DeleteOutlined, EnvironmentOutlined, MailOutlined, MoreOutlined,
+  CalendarOutlined, CheckOutlined, CopyOutlined, DeleteOutlined, EditOutlined, EnvironmentOutlined, MailOutlined, MoreOutlined,
 } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { CombinedTask, TaskTypeConfig } from '../../types/api';
 import { formatTime, splitAddress } from './agenda';
@@ -20,19 +21,21 @@ export interface TaskActions {
 interface TaskRowProps extends TaskActions {
   task: CombinedTask;
   /** Later tasks keep Done in the menu, so it is not pressed by accident. */
-  kind: 'overdue' | 'today' | 'later' | 'unscheduled';
+  kind: 'wrapUp' | 'today' | 'later' | 'unscheduled';
   type?: TaskTypeConfig;
 }
 
 export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, ...actions }) => {
+  const navigate = useNavigate();
   const { street, area } = splitAddress(task.propertyAddress);
   const time = task.scheduledAt ? dayjs(task.scheduledAt) : null;
-  const needsTime = kind === 'overdue' || kind === 'unscheduled';
-  const showDone = kind === 'overdue' || kind === 'today';
+  const needsTime = kind === 'unscheduled';
+  const showDone = kind === 'wrapUp' || kind === 'today';
 
   const menu: MenuProps = {
     items: [
       ...(showDone ? [] : [{ key: 'done', icon: <CheckOutlined />, label: 'Done' }]),
+      ...(kind === 'wrapUp' ? [{ key: 'reschedule', icon: <CalendarOutlined />, label: 'Reschedule' }] : []),
       ...(task.propertyId != null ? [{ key: 'email', icon: <MailOutlined />, label: 'Email tenant' }] : []),
       ...(task.propertyAddress ? [{
         key: 'map',
@@ -53,6 +56,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, ...actions }
     ],
     onClick: ({ key }) => {
       if (key === 'done') actions.onComplete(task);
+      else if (key === 'reschedule') actions.onOpen(task);
       else if (key === 'email') actions.onEmail(task);
       else if (key === 'copy') actions.onCopy(task);
       else if (key === 'delete') actions.onDelete(task);
@@ -63,7 +67,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, ...actions }
     <div className={`task-row task-row-${kind}`} onClick={() => actions.onOpen(task)}>
       {kind !== 'unscheduled' && (
         <div className="task-time">
-          {kind === 'overdue' && <span className="task-time-day">{time?.format('D MMM')}</span>}
+          {kind === 'wrapUp' && <span className="task-time-day">{time?.format('D MMM')}</span>}
           {formatTime(task.scheduledAt)}
         </div>
       )}
@@ -81,8 +85,9 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, ...actions }
       {/* Menus and dialogs opened from here must not also open the task. */}
       {(needsTime || showDone) && (
         <div className="task-actions" onClick={event => event.stopPropagation()}>
-          {needsTime && (
-            <Button onClick={() => actions.onOpen(task)}>{kind === 'overdue' ? 'Reschedule' : 'Set time'}</Button>
+          {needsTime && <Button onClick={() => actions.onOpen(task)}>Set time</Button>}
+          {kind === 'wrapUp' && (
+            <Button icon={<EditOutlined />} onClick={() => navigate(`/inspect?task=${task.id}`)}>Report</Button>
           )}
           {showDone && (
             <Button type={kind === 'today' ? 'primary' : 'default'} icon={<CheckOutlined />} onClick={() => actions.onComplete(task)}>

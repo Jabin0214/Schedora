@@ -394,6 +394,7 @@ const TasksPage: React.FC = () => {
                     <h2>{section.title}</h2>
                     {section.date && <span className="tasks-block-hint">{section.date}</span>}
                     {section.tasks.length > 0 && <span className="tasks-count">{section.tasks.length}</span>}
+                    {section.kind === 'wrapUp' && <span className="tasks-block-hint">send the report, then Done</span>}
                     {section.kind === 'today' && section.tasks.length > 0 && (
                       <Link className="tasks-block-link" to="/inspect">Open Inspect</Link>
                     )}

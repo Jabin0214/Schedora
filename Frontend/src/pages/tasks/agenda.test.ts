@@ -20,11 +20,11 @@ describe('buildAgenda', () => {
     ]);
   });
 
-  it('puts overdue first and groups later tasks by day', () => {
+  it('puts past visits after today and groups later tasks by day', () => {
     const sections = agenda([task(1, 8, 14), task(2, 4), task(3, 6), task(4, 8, 9), task(5, 5)]);
 
     expect(sections.map(s => [s.title, s.tasks.map(t => t.id)])).toEqual([
-      ['Overdue', [2]], ['Today', [5]], ['Tomorrow', [3]], ['Fri 8 Jan', [4, 1]],
+      ['Today', [5]], ['To wrap up', [2]], ['Tomorrow', [3]], ['Fri 8 Jan', [4, 1]],
     ]);
   });
 
