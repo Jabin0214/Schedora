@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Dropdown, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, DatePicker, InputNumber } from 'antd';
+import { Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, DatePicker, InputNumber } from 'antd';
 import { CheckCircleOutlined, CopyOutlined, DownOutlined, EnvironmentOutlined, PhoneOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api';
@@ -201,8 +201,6 @@ const InspectCard: React.FC<InspectCardProps> = ({
   };
 
   const { street, area } = splitAddress(task.propertyAddress);
-  const ownTemplate = templateOptions.find(template => template.id === task.type);
-  const otherTemplates = templateOptions.filter(template => template !== ownTemplate);
   const hasDraft = Boolean(tenantNotes.trim() || landlordNotes.trim() || aiResult);
 
   const aiTextBlock = (label: string, text: string) => (
@@ -295,25 +293,12 @@ const InspectCard: React.FC<InspectCardProps> = ({
       </Text>
       <div className="inspect-actions">
         <div className="inspect-quick-actions">
-          {ownTemplate && (
-            <Button icon={<CopyOutlined />} onClick={() => copyTemplate(ownTemplate.name, ownTemplate.text)}>
-              复制 {ownTemplate.name} 模板
+          {/* Template ids are a separate numbering from task type ids, so never pick one by task.type. */}
+          {templateOptions.map(template => (
+            <Button key={template.id} icon={<CopyOutlined />} onClick={() => copyTemplate(template.name, template.text)}>
+              {template.name} 模板
             </Button>
-          )}
-          {otherTemplates.length > 0 && (
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: otherTemplates.map(template => ({ key: template.id, label: template.name })),
-                onClick: ({ key }) => {
-                  const template = otherTemplates.find(option => String(option.id) === key);
-                  if (template) copyTemplate(template.name, template.text);
-                },
-              }}
-            >
-              <Button type="text">{ownTemplate ? '其他模板' : '复制模板'} <DownOutlined /></Button>
-            </Dropdown>
-          )}
+          ))}
         </div>
         <Space className="inspect-primary-actions" size={8}>
         {aiResult && (
