@@ -181,6 +181,28 @@ public class McpServerTests
         Assert.Contains("404", ex.Message);
     }
 
+    [Fact]
+    public async Task WaitUntilCanBeSetChangedAndRemoved()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var property = new Property { Address = "12 Queen Street, Auckland" };
+        db.Properties.Add(property);
+        db.TaskTypes.Add(new TaskType { Id = 2, Name = "Routine" });
+        await db.SaveChangesAsync();
+        var tools = provider.GetRequiredService<SchedoraMcpTools>();
+        static string? WaitUntil(object result) => Serialize(result).GetProperty("Task").GetProperty("WaitUntil").GetString();
+
+        var created = await tools.CreateTask(property.Id, 2, waitUntil: "2027-01-05");
+        Assert.Equal("2027-01-05", WaitUntil(created));
+        var id = Serialize(created).GetProperty("Task").GetProperty("TaskId").GetInt32();
+
+        Assert.Equal("2027-01-05", WaitUntil(await tools.UpdateTask(id, notes: "Tenant overseas")));
+        Assert.Equal("2027-01-12", WaitUntil(await tools.UpdateTask(id, waitUntil: "2027-01-12")));
+        Assert.Null(WaitUntil(await tools.UpdateTask(id, waitUntil: "")));
+        await Assert.ThrowsAsync<McpException>(() => tools.UpdateTask(id, waitUntil: "next week"));
+    }
+
     private static IConfiguration Config(Dictionary<string, string?> values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 

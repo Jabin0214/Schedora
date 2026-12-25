@@ -77,6 +77,10 @@ namespace InspectionApi.Models
         public InspectionType Type { get; set; }
         public bool IsBillable { get; set; }
 
+        // NZ day from which a visit can be arranged, e.g. when the tenant is back. Not an
+        // appointment: only used while ScheduledAt is empty, and never sent to Google.
+        public DateOnly? WaitUntil { get; set; }
+
         public string? Notes { get; set; }
     }
 

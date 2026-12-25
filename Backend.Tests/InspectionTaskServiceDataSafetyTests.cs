@@ -255,6 +255,77 @@ public class InspectionTaskServiceDataSafetyTests
         Assert.Empty(await context.InspectionTasks.ToListAsync());
     }
 
+    [Fact]
+    public async Task WaitUntilIsKeptUntilItIsClearedOrATimeIsSet()
+    {
+        await using var context = CreateContext();
+        var service = CreateService(context);
+        var property = new Property { Address = "90 Test Street" };
+        context.Properties.Add(property);
+        context.TaskTypes.Add(new TaskType { Id = 5, Name = "Viewing" });
+        await context.SaveChangesAsync();
+
+        var created = await service.CreateTaskAsync(new InspectionTaskCreateDto
+        {
+            PropertyId = property.Id,
+            Type = 5,
+            WaitUntil = "2027-01-05"
+        });
+        Assert.Equal("2027-01-05", created.WaitUntil);
+        Assert.Null(created.ScheduledAt);
+
+        async Task<DateOnly?> UpdateAsync(string? waitUntil, string? scheduledAt = null)
+        {
+            await service.UpdateTaskAsync(created.Id, new InspectionTaskUpdateDto
+            {
+                PropertyId = property.Id,
+                Type = 5,
+                WaitUntil = waitUntil,
+                ScheduledAt = scheduledAt
+            });
+            return (await context.InspectionTasks.AsNoTracking().SingleAsync()).WaitUntil;
+        }
+
+        // Callers that do not send the field, such as an older open tab, leave it alone.
+        Assert.Equal(new DateOnly(2027, 1, 5), await UpdateAsync(null));
+        Assert.Equal(new DateOnly(2027, 1, 12), await UpdateAsync("2027-01-12"));
+        Assert.Null(await UpdateAsync(""));
+        await UpdateAsync("2027-01-12");
+        Assert.Null(await UpdateAsync("2027-01-12", "2027-01-13T10:00:00+13:00"));
+    }
+
+    [Fact]
+    public async Task UpdateTaskRejectsInvalidWaitUntilAndChangesNothing()
+    {
+        await using var context = CreateContext();
+        var service = CreateService(context);
+        var property = new Property { Address = "92 Test Street" };
+        context.Properties.Add(property);
+        context.TaskTypes.Add(new TaskType { Id = 2, Name = "Routine" });
+        await context.SaveChangesAsync();
+        context.InspectionTasks.Add(new InspectionTask
+        {
+            PropertyId = property.Id,
+            Type = InspectionType.Routine,
+            Notes = "Before",
+            WaitUntil = new DateOnly(2027, 1, 5)
+        });
+        await context.SaveChangesAsync();
+        var id = (await context.InspectionTasks.SingleAsync()).Id;
+
+        await Assert.ThrowsAsync<InvalidApiDateException>(() => service.UpdateTaskAsync(id, new InspectionTaskUpdateDto
+        {
+            PropertyId = property.Id,
+            Type = 2,
+            Notes = "After",
+            WaitUntil = "05/01/2027"
+        }));
+
+        var saved = await context.InspectionTasks.AsNoTracking().SingleAsync();
+        Assert.Equal("Before", saved.Notes);
+        Assert.Equal(new DateOnly(2027, 1, 5), saved.WaitUntil);
+    }
+
     private static AppDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()

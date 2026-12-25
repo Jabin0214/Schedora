@@ -155,7 +155,7 @@ public sealed class SchedoraMcpTools
     // ─── Inspection tasks ───────────────────────────────────────
 
     [McpServerTool(Name = "list_tasks", Title = "List scheduled inspection tasks", ReadOnly = true, OpenWorld = false)]
-    [Description("List open (not yet completed) inspection tasks, optionally within a date range or for one property. Dates are New Zealand local dates (Pacific/Auckland). Returned times are in NZ time.")]
+    [Description("List open (not yet completed) inspection tasks, optionally within a date range or for one property. Dates are New Zealand local dates (Pacific/Auckland). Returned times are in NZ time. WaitUntil on an unscheduled task is the NZ date from which its visit can be arranged, for example because the tenant is away until then; it is not an appointment.")]
     public async Task<object> ListTasks(
         [Description("First day to include, yyyy-MM-dd (NZ date). Optional.")] string? fromDate = null,
         [Description("Last day to include, yyyy-MM-dd (NZ date, inclusive). Optional.")] string? toDate = null,
@@ -198,6 +198,7 @@ public sealed class SchedoraMcpTools
         [Description("When the inspection is scheduled, ISO 8601. Without an offset it is treated as New Zealand local time, e.g. '2026-12-22T10:30'. Omit to leave unscheduled.")] string? scheduledAt = null,
         [Description("Whether this inspection is billable to the owner.")] bool isBillable = false,
         [Description("Free-text notes for the inspector.")] string? notes = null,
+        [Description("For an unscheduled task: the first day to arrange the visit, yyyy-MM-dd (NZ date), for example when the tenant is back. Not an appointment. Ignored when scheduledAt is set.")] string? waitUntil = null,
         CancellationToken cancellationToken = default)
     {
         var scheduled = ParseNzDateTime(scheduledAt, nameof(scheduledAt));
@@ -210,6 +211,7 @@ public sealed class SchedoraMcpTools
                 ScheduledAt = scheduled?.ToUniversalTime().ToString("O"),
                 IsBillable = isBillable,
                 Notes = NormalizeNotes(notes),
+                WaitUntil = waitUntil,
             });
 
             var typeNames = await LoadTaskTypeNamesAsync(cancellationToken);
@@ -231,6 +233,7 @@ public sealed class SchedoraMcpTools
         [Description("New billable flag.")] bool? isBillable = null,
         [Description("Replace the notes. Pass an empty string to clear them.")] string? notes = null,
         [Description("Move the task to another property id.")] int? propertyId = null,
+        [Description("For an unscheduled task: the first day to arrange the visit, yyyy-MM-dd (NZ date). Pass an empty string to remove it. Setting a scheduled time removes it too.")] string? waitUntil = null,
         CancellationToken cancellationToken = default)
     {
         var existing = await _db.InspectionTasks
@@ -253,6 +256,7 @@ public sealed class SchedoraMcpTools
                 IsBillable = isBillable ?? existing.IsBillable,
                 Notes = notes is null ? existing.Notes : NormalizeNotes(notes),
                 ScheduledAt = newSchedule?.ToUniversalTime().ToString("O"),
+                WaitUntil = waitUntil,
             });
             if (!updated)
                 throw new McpException($"Task {taskId} was not found.");
@@ -584,6 +588,7 @@ public sealed class SchedoraMcpTools
         t.PropertyId,
         PropertyAddress = address,
         ScheduledAt = t.ScheduledAt is { } s ? ToNzIso(s) : null,
+        WaitUntil = ApiDate.FormatDay(t.WaitUntil),
         TypeId = (int)t.Type,
         Type = TypeName((int)t.Type, typeNames),
         t.IsBillable,
@@ -598,6 +603,7 @@ public sealed class SchedoraMcpTools
         ScheduledAt = string.IsNullOrEmpty(t.ScheduledAt)
             ? null
             : ToNzIso(DateTimeOffset.Parse(t.ScheduledAt, CultureInfo.InvariantCulture)),
+        t.WaitUntil,
         TypeId = t.Type,
         Type = TypeName(t.Type, typeNames),
         t.IsBillable,
