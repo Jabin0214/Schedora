@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { CombinedTask, TaskTypeConfig } from '../../types/api';
 import { splitAddress } from '../../utils/address';
+import { buildDirectionsLink } from '../../utils/tenantPhone';
 import { formatTime } from './agenda';
 import { tagStyle } from './taskUi';
 
@@ -39,8 +40,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, isNext, ...a
   // Midnight is "no time yet", so such a visit has not started.
   const hasStarted = kind === 'wrapUp'
     || (kind === 'today' && formatTime(task.scheduledAt) !== 'Time TBC' && time!.isBefore(dayjs()));
-  const mapLink = task.propertyAddress
-    && `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(task.propertyAddress)}`;
+  const mapLink = task.propertyAddress && buildDirectionsLink(task.propertyAddress);
 
   const menu: MenuProps = {
     items: [
@@ -52,7 +52,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, isNext, ...a
         key: 'map',
         icon: <EnvironmentOutlined />,
         label: (
-          <a href={mapLink} target="_blank" rel="noreferrer">Open in Maps</a>
+          <a href={mapLink} target="_blank" rel="noreferrer">Directions</a>
         ),
       }] : []),
       { key: 'copy', icon: <CopyOutlined />, label: 'Copy date and address' },
@@ -100,7 +100,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, isNext, ...a
         <div className="task-actions" onClick={event => event.stopPropagation()}>
           {needsTime && <Button onClick={() => actions.onOpen(task)}>Set time</Button>}
           {isNext && mapLink && (
-            <Button type="primary" icon={<EnvironmentOutlined />} href={mapLink} target="_blank" rel="noreferrer">Maps</Button>
+            <Button type="primary" icon={<EnvironmentOutlined />} href={mapLink} target="_blank" rel="noreferrer">Directions</Button>
           )}
           {hasStarted && (
             <Button icon={<EditOutlined />} onClick={() => navigate(`/inspect?task=${task.id}`)}>Report</Button>

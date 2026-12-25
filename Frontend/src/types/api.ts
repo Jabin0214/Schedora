@@ -181,37 +181,3 @@ export interface AiTaskDraftResponse {
   propertyCandidates: AiTaskDraftPropertyCandidate[];
 }
 
-export interface WorkflowChecklistItem {
-  id: number;
-  key: string;
-  label: string;
-  stage: number;
-  displayOrder: number;
-  isCompleted: boolean;
-  completedAt?: string | null;
-}
-
-export interface Workflow {
-  id: number;
-  type: number;
-  address: string;
-  stage: number;
-  moveInAppointmentAt?: string | null;
-  notes?: string | null;
-  isArchived: boolean;
-  createdAt: string;
-  updatedAt: string;
-  items: WorkflowChecklistItem[];
-}
-
-export interface WorkflowCreateRequest {
-  address: string;
-  moveInAppointmentAt?: string;
-  notes?: string;
-}
-
-export interface WorkflowUpdateRequest {
-  address: string;
-  moveInAppointmentAt?: string;
-  notes?: string;
-}

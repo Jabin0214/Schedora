@@ -44,14 +44,14 @@ namespace InspectionApi.Controllers
                 var maxId = Math.Max(
                     await _context.TaskTypes.MaxAsync(t => (int?)t.Id) ?? -1,
                     (int)InspectionType.Other);
-                var count = await _context.TaskTypes.CountAsync();
+                var lastOrder = await _context.TaskTypes.MaxAsync(t => (int?)t.DisplayOrder) ?? -1;
 
                 var taskType = new TaskType
                 {
                     Id = maxId + 1,
                     Name = dto.Name.Trim(),
                     Color = dto.Color,
-                    DisplayOrder = count,
+                    DisplayOrder = lastOrder + 1,
                 };
 
                 _context.TaskTypes.Add(taskType);

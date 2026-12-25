@@ -13,7 +13,7 @@ namespace InspectionApi.Mcp;
 
 /// <summary>
 /// MCP tools that expose Schedora's properties, inspection tasks, inspection history,
-/// tenant contacts, move-in workflows and AI inspection wording to AI assistants.
+/// tenant contacts and AI inspection wording to AI assistants.
 /// Writes go through the same services as the web app, so Google Calendar sync and
 /// validation behave identically.
 /// </summary>
@@ -25,20 +25,17 @@ public sealed class SchedoraMcpTools
     private readonly AppDbContext _db;
     private readonly IInspectionTaskService _tasks;
     private readonly IReportService _reports;
-    private readonly IWorkflowService _workflows;
     private readonly IAiInspectionService _ai;
 
     public SchedoraMcpTools(
         AppDbContext db,
         IInspectionTaskService tasks,
         IReportService reports,
-        IWorkflowService workflows,
         IAiInspectionService ai)
     {
         _db = db;
         _tasks = tasks;
         _reports = reports;
-        _workflows = workflows;
         _ai = ai;
     }
 
@@ -452,39 +449,6 @@ public sealed class SchedoraMcpTools
         return new { Count = contacts.Count, Contacts = contacts };
     }
 
-    // ─── Move-in workflows ──────────────────────────────────────
-
-    [McpServerTool(Name = "list_move_in_workflows", Title = "List move-in workflows", ReadOnly = true, OpenWorld = false)]
-    [Description("List active move-in workflows with their current stage and checklist (keys, labels, done/not done).")]
-    public async Task<object> ListMoveInWorkflows(CancellationToken cancellationToken = default)
-    {
-        var workflows = await _workflows.GetMoveInsAsync(cancellationToken);
-        return new { Workflows = workflows.Select(ToWorkflowResult).ToList() };
-    }
-
-    [McpServerTool(Name = "update_move_in_checklist_item", Title = "Tick a move-in checklist item", Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Mark a move-in workflow checklist item as done or not done. The workflow stage is recalculated automatically.")]
-    public async Task<object> UpdateMoveInChecklistItem(
-        [Description("Workflow id from list_move_in_workflows.")] int workflowId,
-        [Description("Checklist item key, e.g. 'send-declaration-email'.")] string itemKey,
-        [Description("true = done, false = not done.")] bool isCompleted,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var workflow = await _workflows.UpdateChecklistItemAsync(
-                workflowId,
-                itemKey,
-                new WorkflowChecklistItemUpdateDto { IsCompleted = isCompleted },
-                cancellationToken);
-            return ToWorkflowResult(workflow);
-        }
-        catch (ArgumentException ex)
-        {
-            throw new McpException(ex.Message);
-        }
-    }
-
     // ─── AI inspection wording ──────────────────────────────────
 
     [McpServerTool(Name = "polish_inspection_notes", Title = "Polish inspection notes", ReadOnly = true, OpenWorld = true)]
@@ -657,19 +621,5 @@ public sealed class SchedoraMcpTools
         r.WorkUnits,
         r.ParkingFee,
         r.Notes,
-    };
-
-    private static object ToWorkflowResult(WorkflowDto w) => new
-    {
-        WorkflowId = w.Id,
-        w.Address,
-        Stage = ((WorkflowStage)w.Stage).ToString(),
-        MoveInAppointmentAt = string.IsNullOrEmpty(w.MoveInAppointmentAt)
-            ? null
-            : ToNzIso(DateTimeOffset.Parse(w.MoveInAppointmentAt, CultureInfo.InvariantCulture)),
-        w.Notes,
-        Checklist = w.Items
-            .OrderBy(i => i.DisplayOrder)
-            .Select(i => new { i.Key, i.Label, Stage = ((WorkflowStage)i.Stage).ToString(), i.IsCompleted }),
     };
 }

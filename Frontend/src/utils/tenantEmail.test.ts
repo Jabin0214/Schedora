@@ -51,6 +51,14 @@ describe('buildTenantEmail', () => {
     expect(body).toContain(`arrange a ${visit} at 1 Test Road.`);
   });
 
+  it('gives only the day while the time is not agreed (saved as midnight)', () => {
+    const { body } = buildTenantEmail({ propertyAddress: '1 Test Road', scheduledAt: at(12, 0), type: InspectionType.MoveOut }, now);
+
+    expect(body).toContain('on Tuesday 12 January 2027.');
+    expect(body).toContain('a time that suits you on that day');
+    expect(body).not.toContain('12:00');
+  });
+
   it('never includes the task notes', () => {
     const task = { propertyAddress: '1 Test Road', type: InspectionType.Other, notes: 'key in lockbox 1234' };
 

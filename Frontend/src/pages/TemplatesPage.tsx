@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Card, Radio, Button, DatePicker, Empty, Input, Select, Space, Spin, Tabs, message } from 'antd';
 import { CopyOutlined, SettingOutlined } from '@ant-design/icons';
+import { InspectionType } from '../types/api';
+import { matchTemplate } from '../utils/matchTemplate';
 import { useTemplates } from '../hooks/useTemplates';
 import { assemble } from '../utils/templateAssembly';
 import { IndTitle } from '../components/shared';
@@ -37,10 +39,11 @@ const TemplatesPage: React.FC = () => {
     return assemble(state, data);
   }, [state, data]);
 
-  // Select the first inspection type once data arrives, and again when the selected one is deleted.
+  // Select the routine type, the most common one, once data arrives, and again when the selected one is deleted.
   React.useEffect(() => {
     if (data && data.inspectionTypes.length > 0 && !data.inspectionTypes.some(type => type.id === state.inspectionTypeId)) {
-      setState(s => ({ ...s, inspectionTypeId: data.inspectionTypes[0].id }));
+      const initial = matchTemplate(data.inspectionTypes, InspectionType.Routine, 'Routine') ?? data.inspectionTypes[0];
+      setState(s => ({ ...s, inspectionTypeId: initial.id }));
     }
   }, [data, state.inspectionTypeId]);
 

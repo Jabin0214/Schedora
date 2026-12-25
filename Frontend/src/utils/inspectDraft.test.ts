@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clearInspectDraft, readInspectDraft, writeInspectDraft } from './inspectDraft';
+import { clearInspectDraft, readInspectDraft, writeInspectDraft, hasUnsavedDraft } from './inspectDraft';
 
 const createStorage = () => {
   const values = new Map<string, string>();
@@ -65,5 +65,21 @@ describe('Inspect draft persistence', () => {
     };
     expect(readInspectDraft('alice', 12, storage).aiResult).toBeNull();
     expect(writeInspectDraft('alice', 12, draft, storage)).toBe(false);
+  });
+});
+
+describe('hasUnsavedDraft', () => {
+  const aiResult = {
+    englishGeneralText: 'General Notes\nTidy.', englishTenantText: '', englishLandlordText: '', chineseReferenceText: '', summary: '',
+  };
+
+  it.each([
+    ['nothing written', { tenantNotes: '', landlordNotes: ' ', aiResult: null }, 'Key at office', false],
+    ['notes only', { tenantNotes: 'oven', landlordNotes: '', aiResult: null }, '', true],
+    ['an AI record that was not saved', { tenantNotes: 'oven', landlordNotes: '', aiResult }, 'Key at office', true],
+    ['an AI record newer than the saved one', { tenantNotes: 'oven', landlordNotes: '', aiResult }, '【检查记录】\nGeneral Notes\nOld.', true],
+    ['a saved AI record', { tenantNotes: 'oven', landlordNotes: '', aiResult }, 'Key at office\n\n【检查记录】\nGeneral Notes\nTidy.', false],
+  ])('knows about %s', (_, draft, notes, expected) => {
+    expect(hasUnsavedDraft(draft, notes)).toBe(expected);
   });
 });

@@ -34,7 +34,14 @@ export function buildTenantEmail(
   const address = task.propertyAddress?.trim() || 'your property';
   const time = task.scheduledAt ? dayjs(task.scheduledAt) : null;
 
-  const request = time?.isAfter(now)
+  // Midnight means that only the day is agreed.
+  const isDayOnly = time != null && time.isSame(time.startOf('day')) && !time.isBefore(now, 'day');
+  const request = isDayOnly
+    ? [
+        `We would like to carry out a ${visit} at ${address} on ${time.format('dddd D MMMM YYYY')}.`,
+        'Please reply with a time that suits you on that day. If the day does not suit you, please suggest another one.',
+      ]
+    : time?.isAfter(now)
     ? [
         `We would like to carry out a ${visit} at ${address} on ${time.format('dddd D MMMM YYYY')} at ${time.format('h:mm a')}.`,
         'Please reply to let us know if this time suits you. If it does not, please suggest another time.',
