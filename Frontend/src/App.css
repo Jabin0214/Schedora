@@ -1169,6 +1169,25 @@
   margin-top: 14px;
 }
 
+.inspect-step {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--n-border);
+}
+
+.inspect-step-title {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.inspect-done {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--n-border);
+}
+
 .inspect-saved-notes-head {
   display: flex;
   flex-wrap: wrap;
@@ -1434,18 +1453,15 @@
     gap: 8px;
   }
 
-  .inspect-primary-actions .ant-space-item {
-    min-width: 0;
-  }
-
-  .inspect-primary-actions .ant-space-item:last-child {
-    grid-column: 1 / -1;
-  }
 
   .inspect-action-button {
     width: 100%;
     min-width: 0;
     min-height: 46px;
+  }
+
+  .inspect-quick-actions .ant-btn {
+    padding: 4px 12px;
   }
 
   .inspect-ai-modal.ant-modal {
