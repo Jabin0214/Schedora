@@ -20,7 +20,6 @@ export const WorkflowNotesInput: React.FC<WorkflowNotesInputProps> = ({ saved, d
 
   return (
     <Input
-      size="small"
       value={draft ?? saved}
       placeholder="Notes"
       disabled={disabled}

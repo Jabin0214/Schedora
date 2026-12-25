@@ -1,9 +1,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Button, Tag, Tooltip, Space } from 'antd';
-import {
-  LeftOutlined, RightOutlined, CalendarOutlined,
-  DollarOutlined,
-} from '@ant-design/icons';
+import { Button, Tag, Tooltip } from 'antd';
+import { LeftOutlined, RightOutlined } from '@ant-design/icons';
+import { Link } from 'react-router-dom';
 import dayjs, { Dayjs } from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import isBetween from 'dayjs/plugin/isBetween';
@@ -11,6 +9,9 @@ import { useTasks } from '../hooks/useTasks';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
+import { RefreshButton } from '../components/RefreshButton';
+import { shortAddress, splitAddress } from '../utils/address';
+import { formatTime } from './tasks/agenda';
 import type { CombinedTask } from '../types/api';
 import { assignLanes, type Lane } from './calendarLanes';
 
@@ -69,7 +70,8 @@ const GridTaskCard: React.FC<{
       placement="right"
       mouseEnterDelay={0.3}
     >
-      <div
+      <Link
+        to={`/tasks?edit=${task.id}`}
         style={{
           position:    'absolute',
           top,
@@ -82,8 +84,7 @@ const GridTaskCard: React.FC<{
           borderRadius: 4,
           padding:     narrow ? '0 4px' : '0 7px',
           overflow:    'hidden',
-          cursor:      'default',
-          opacity:     isPast ? 0.6 : 1,
+          cursor:      'pointer',
           zIndex:      1,
           display:     'flex',
           // Time above address, so that a half-width card still shows both.
@@ -94,22 +95,22 @@ const GridTaskCard: React.FC<{
           lineHeight:  narrow ? '13px' : undefined,
           transition:  'background 0.1s',
         }}
-        onMouseEnter={e => { if (!isPast) (e.currentTarget as HTMLDivElement).style.background = '#EBEBEA'; }}
-        onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.background = isPast ? '#F7F7F5' : '#FFFFFF'; }}
+        onMouseEnter={e => { if (!isPast) e.currentTarget.style.background = '#EBEBEA'; }}
+        onMouseLeave={e => { e.currentTarget.style.background = isPast ? '#F7F7F5' : '#FFFFFF'; }}
       >
         {/* Time */}
-        <span style={{ fontSize: '11px', fontWeight: 600, color: isPast ? '#ACABA9' : colorHex, whiteSpace: 'nowrap', flexShrink: 0 }}>
+        <span style={{ fontSize: '11px', fontWeight: 600, color: isPast ? '#787774' : colorHex, whiteSpace: 'nowrap', flexShrink: 0 }}>
           {time}
         </span>
         {/* Address */}
-        <span style={{ fontSize: '12px', fontWeight: 600, color: isPast ? '#ACABA9' : '#37352F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {task.propertyAddress ?? `Property #${task.propertyId}`}
+        <span style={{ fontSize: '12px', fontWeight: 600, color: isPast ? '#787774' : '#37352F', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {shortAddress(task.propertyAddress)}
         </span>
         {/* Billable dot */}
         {task.isBillable && !narrow && (
           <span style={{ fontSize: '10px', color: '#CB912F', flexShrink: 0 }}>$</span>
         )}
-      </div>
+      </Link>
     </Tooltip>
   );
 };
@@ -147,7 +148,7 @@ const CalendarPage: React.FC = () => {
 
   const today         = dayjs().startOf('day');
   const now           = dayjs();
-  const weekLabel     = `${weekStart.format('MMM D')} – ${weekStart.add(6, 'day').format('MMM D, YYYY')}`;
+  const weekLabel     = `${weekStart.format('D MMM')} – ${weekStart.add(6, 'day').format('D MMM')}`;
   const isCurrentWeek = weekStart.isSame(dayjs().isoWeekday(1).startOf('day'), 'day');
 
   const weekTaskCount = useMemo(
@@ -171,37 +172,24 @@ const CalendarPage: React.FC = () => {
       {/* ── Toolbar ── */}
       <div className="page-toolbar">
         <IndTitle>Calendar</IndTitle>
-        <Space className="page-toolbar-actions" size={6} wrap>
-          <Button size="small" icon={<CalendarOutlined />} onClick={fetchTasks} loading={loading}>
-            Refresh
-          </Button>
-          <div className="calendar-toolbar-week" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <Button size="small" icon={<LeftOutlined />} onClick={() => setWeekStart(d => d.subtract(7, 'day'))} />
-            <span className="calendar-week-label" style={{ fontSize: '13px', fontWeight: 500, color: isCurrentWeek ? '#2383E2' : '#787774', minWidth: 160, textAlign: 'center', userSelect: 'none' }}>
-              {weekLabel}
-            </span>
-            <Button size="small" icon={<RightOutlined />} onClick={() => setWeekStart(d => d.add(7, 'day'))} />
-          </div>
+        <div className="page-toolbar-actions calendar-toolbar">
+          <RefreshButton loading={loading} onClick={fetchTasks} />
           {!isCurrentWeek && (
-            <Button size="small" onClick={() => setWeekStart(dayjs().isoWeekday(1).startOf('day'))}>
-              Today
-            </Button>
+            <Button onClick={() => setWeekStart(dayjs().isoWeekday(1).startOf('day'))}>This week</Button>
           )}
-        </Space>
+          <Button icon={<LeftOutlined />} aria-label="Previous week" onClick={() => setWeekStart(d => d.subtract(7, 'day'))} />
+          <span className="calendar-week-label">{weekLabel}</span>
+          <Button icon={<RightOutlined />} aria-label="Next week" onClick={() => setWeekStart(d => d.add(7, 'day'))} />
+        </div>
       </div>
 
       {loadFailed && <LoadFailed what="tasks" onRetry={fetchTasks} loading={loading} />}
 
       {/* ── Past visits, usually waiting for their report ── */}
       {overdueTasks.length > 0 && (
-        <div style={{ marginBottom: 12, padding: '8px 12px', background: '#F7F7F5', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '13px', color: '#37352F', fontWeight: 500 }}>
-            {overdueTasks.length} to wrap up
-          </span>
-          <span style={{ fontSize: '13px', color: '#787774' }}>
-            — {overdueTasks.map(t => t.propertyAddress ?? `#${t.propertyId}`).join(' · ')}
-          </span>
-        </div>
+        <Link to="/inspect" className="calendar-wrap-up">
+          <strong>{overdueTasks.length} to wrap up</strong> {overdueTasks.map(t => splitAddress(t.propertyAddress).street).join(' · ')}
+        </Link>
       )}
 
       {/* ── Week stats ── */}
@@ -209,9 +197,6 @@ const CalendarPage: React.FC = () => {
         <span>
           Week: <span style={{ color: weekTaskCount > 0 ? '#37352F' : '#ACABA9', fontWeight: 500 }}>{weekTaskCount}</span> task{weekTaskCount !== 1 ? 's' : ''}
         </span>
-        {unscheduledTasks.length > 0 && (
-          <span>Unscheduled: <span style={{ color: '#CB912F', fontWeight: 500 }}>{unscheduledTasks.length}</span></span>
-        )}
       </div>
 
       {/* ── Time grid ── */}
@@ -340,41 +325,45 @@ const CalendarPage: React.FC = () => {
         </div>
       </div>
 
-      {/* ── Unscheduled tasks ── */}
-      {unscheduledTasks.length > 0 && (
-        <div style={{ marginTop: 16 }}>
-          <div style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.5px', textTransform: 'uppercase', color: '#787774', marginBottom: 8 }}>
-            Unscheduled
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {unscheduledTasks.map(t => (
-              <div key={t.id} style={{
-                background: '#F7F7F5',
-                border: '1px solid #E9E9E7',
-                borderLeft: `3px solid ${toHex(getTypeColor(t.type))}`,
-                borderRadius: 4,
-                padding: '5px 10px',
-                fontSize: '12px',
-                minWidth: 140,
-                maxWidth: 220,
-              }}>
-                <div style={{ fontWeight: 600, fontSize: '13px', color: '#37352F', marginBottom: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {t.propertyAddress ?? `Property #${t.propertyId}`}
-                </div>
-                <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                  <Tag color={getTypeColor(t.type)} style={{ fontSize: '10px', lineHeight: '14px', padding: '0 4px', margin: 0 }}>
-                    {getTypeName(t.type)}
-                  </Tag>
-                  {t.isBillable && (
-                    <span style={{ fontSize: '11px', color: '#CB912F' }}>
-                      <DollarOutlined style={{ fontSize: 9 }} /> Charged
+      {/* ── The same week as a list, on phones ── */}
+      <div className="calendar-list">
+        {weekDays.map(day => {
+          const tasks = tasksByDay.get(day.format('YYYY-MM-DD')) ?? [];
+          const isToday = day.isSame(today, 'day');
+          if (tasks.length === 0 && day.isBefore(today, 'day')) return null;
+          return (
+            <section className="history-day" key={day.format('YYYY-MM-DD')}>
+              <h2 className={isToday ? 'calendar-list-today' : undefined}>{isToday && 'Today, '}{day.format('ddd D MMM')}</h2>
+              {tasks.length === 0 && <div className="calendar-list-free">No visits</div>}
+              {tasks.map(task => (
+                <Link className="record-row history-row" key={task.id} to={`/tasks?edit=${task.id}`}>
+                  <span className="history-time">{formatTime(task.scheduledAt)}</span>
+                  <span className="due-main history-main">
+                    <span className="due-address">{shortAddress(task.propertyAddress)}</span>
+                    <span className="history-tags">
+                      <Tag color={getTypeColor(task.type)}>{getTypeName(task.type)}</Tag>
+                      <Tag color={task.isBillable ? 'gold' : undefined}>{task.isBillable ? 'Charged' : 'Free'}</Tag>
                     </span>
-                  )}
-                </div>
-              </div>
+                  </span>
+                </Link>
+              ))}
+            </section>
+          );
+        })}
+      </div>
+
+      {unscheduledTasks.length > 0 && (
+        <section className="calendar-unscheduled">
+          <h2>No time yet <span className="tasks-count">{unscheduledTasks.length}</span></h2>
+          <div className="calendar-unscheduled-list">
+            {unscheduledTasks.map(t => (
+              <Link key={t.id} to={`/tasks?edit=${t.id}`}>
+                <span className="due-address">{shortAddress(t.propertyAddress)}</span>
+                <span className="due-meta">{getTypeName(t.type)}{t.isBillable && ' · Charged'}</span>
+              </Link>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

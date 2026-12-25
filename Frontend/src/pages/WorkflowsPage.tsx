@@ -1,16 +1,17 @@
 import React, { useMemo, useCallback, useRef, useState } from 'react';
 import {
   Button, Checkbox, DatePicker, Empty, Form, Input, Modal,
-  Popconfirm, Progress, Select, Space, Spin, Tag, Tooltip,
+  Popconfirm, Progress, Select, Spin, Tag,
 } from 'antd';
 import {
-  PlusOutlined, ReloadOutlined, DeleteOutlined,
-  CalendarOutlined, CheckCircleOutlined,
+  PlusOutlined, InboxOutlined, CalendarOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { Workflow } from '../types/api';
 import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
+import { RefreshButton } from '../components/RefreshButton';
+import { splitAddress } from '../utils/address';
 import { modalStyles } from '../components/modalStyles';
 import { useMoveInWorkflows } from '../hooks/useWorkflows';
 import { useProperties } from '../hooks/useProperties';
@@ -31,7 +32,7 @@ const stageLabel: Record<WorkflowStage, string> = {
 };
 
 const formatAppointment = (value?: string | null) =>
-  value ? dayjs(value).format('MMM D, HH:mm') : 'No move in time';
+  value ? dayjs(value).format('ddd D MMM, HH:mm') : 'No move in time';
 
 const WorkflowsPage: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -39,6 +40,8 @@ const WorkflowsPage: React.FC = () => {
   // Blocks a second click before the button shows that it is busy.
   const creatingRef = useRef(false);
   const [savingWorkflowId, setSavingWorkflowId] = useState<number | null>(null);
+  // Cards that list every step; the others list only the current stage.
+  const [expandedIds, setExpandedIds] = useState<number[]>([]);
   const [createForm] = Form.useForm();
 
   const {
@@ -111,6 +114,10 @@ const WorkflowsPage: React.FC = () => {
   const renderWorkflow = (workflow: Workflow) => {
     const progress = getWorkflowProgress(workflow);
     const nextItem = workflow.items.find(item => !item.isCompleted);
+    const { street, area } = splitAddress(workflow.address);
+    const stageItems = workflow.items.filter(item => item.stage === nextItem?.stage);
+    const isExpanded = expandedIds.includes(workflow.id);
+    const shownItems = isExpanded ? workflow.items : stageItems;
     const toggleChecklistItem = (itemKey: string, isCompleted: boolean) => {
       updateChecklistItem(workflow.id, itemKey, isCompleted);
     };
@@ -119,32 +126,26 @@ const WorkflowsPage: React.FC = () => {
       <section key={workflow.id} className="workflow-list-card">
         <div className="workflow-list-card-header">
           <div className="workflow-list-title-block">
-            <div className="workflow-list-address">{workflow.address}</div>
+            <div className="workflow-list-address">{street}{area && <span className="task-area">{area}</span>}</div>
             <div className="workflow-list-meta">
               <span><CalendarOutlined /> {formatAppointment(workflow.moveInAppointmentAt)}</span>
               <Tag style={{ margin: 0 }}>{stageLabel[workflow.stage as WorkflowStage]}</Tag>
             </div>
           </div>
-          <Space size={6}>
-            <Tooltip title="Archive workflow">
-              <Popconfirm title="Archive this workflow?" onConfirm={() => archiveWorkflow(workflow.id)} okText="Archive" cancelText="Cancel">
-                <Button danger size="small" icon={<DeleteOutlined />} aria-label="Archive workflow" />
-              </Popconfirm>
-            </Tooltip>
-          </Space>
+          <Popconfirm title="Archive this workflow?" onConfirm={() => archiveWorkflow(workflow.id)} okText="Archive" cancelText="Cancel">
+            <Button type={nextItem ? 'text' : 'primary'} icon={<InboxOutlined />}>Archive</Button>
+          </Popconfirm>
         </div>
 
         <div className="workflow-list-progress">
           <Progress percent={progress} />
-          <div className="workflow-list-next">
-            {nextItem ? `Next: ${nextItem.label}` : 'All checklist items done'}
-          </div>
+          {!nextItem && <div className="workflow-list-next">All steps done</div>}
         </div>
 
         <div className="workflow-list-controls">
           <DatePicker
-            showTime
-            size="small"
+            showTime={{ format: 'HH:mm' }}
+            format="D MMM YYYY HH:mm"
             value={workflow.moveInAppointmentAt ? dayjs(workflow.moveInAppointmentAt) : null}
             placeholder="Move in time"
             onChange={value => updateWorkflowDetails(workflow, {
@@ -159,7 +160,7 @@ const WorkflowsPage: React.FC = () => {
         </div>
 
         <div className="workflow-long-checklist">
-          {workflow.items.map(item => (
+          {shownItems.map(item => (
             <div
               key={item.key}
               className="workflow-long-checklist-row"
@@ -180,10 +181,20 @@ const WorkflowsPage: React.FC = () => {
               <span className={item.isCompleted ? 'workflow-checklist-label done' : 'workflow-checklist-label'}>
                 {item.label}
               </span>
-              {item.isCompleted && <CheckCircleOutlined className="workflow-checklist-done-icon" />}
             </div>
           ))}
         </div>
+        {workflow.items.length > stageItems.length && (
+          <Button
+            type="link"
+            className="workflow-show-all"
+            onClick={() => setExpandedIds(ids => (isExpanded ? ids.filter(id => id !== workflow.id) : [...ids, workflow.id]))}
+          >
+            {isExpanded
+              ? (nextItem ? 'Show only the current stage' : 'Hide steps')
+              : `Show all ${workflow.items.length} steps (${workflow.items.filter(item => item.isCompleted).length} done)`}
+          </Button>
+        )}
       </section>
     );
   };
@@ -195,14 +206,10 @@ const WorkflowsPage: React.FC = () => {
           <IndTitle>Workflows</IndTitle>
           <div className="workflow-page-subtitle">Move in checklist · {workflows.length} active</div>
         </div>
-        <Space className="page-toolbar-actions" size={4} wrap>
-          <Button size="small" icon={<ReloadOutlined />} onClick={fetchWorkflows} loading={workflowsLoading}>
-            Refresh
-          </Button>
-          <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setIsCreateOpen(true)}>
-            New Move In
-          </Button>
-        </Space>
+        <div className="page-toolbar-actions">
+          <RefreshButton loading={workflowsLoading} onClick={fetchWorkflows} />
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsCreateOpen(true)}>New Move In</Button>
+        </div>
       </div>
 
       {loadFailed && <LoadFailed what="workflows" onRetry={fetchWorkflows} loading={workflowsLoading} />}
@@ -242,7 +249,7 @@ const WorkflowsPage: React.FC = () => {
             />
           </Form.Item>
           <Form.Item name="moveInAppointmentAt" label="Move in appointment">
-            <DatePicker showTime style={{ width: '100%' }} placeholder="Optional" />
+            <DatePicker showTime={{ format: 'HH:mm' }} format="D MMM YYYY HH:mm" style={{ width: '100%' }} placeholder="Optional" />
           </Form.Item>
           <Form.Item name="notes" label="Notes">
             <Input.TextArea rows={3} placeholder="Optional" />
