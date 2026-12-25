@@ -93,7 +93,7 @@ const AiExtraRequirementsSection: React.FC = () => {
       <Spin spinning={loading}>
         <div style={{ border: '1px solid #E9E9E7', borderRadius: 6, padding: '12px 12px 32px' }}>
           <div style={{ color: '#787774', fontSize: 13, marginBottom: 8 }}>
-            这里写的要求会加在内置规则后面，保存后对 Inspect 页的「AI 记录」和「AI 润色」生效。留空则只用内置规则。
+            这里写的要求会加在内置规则后面，保存后对 Inspect 页的两个 AI 按钮（「只写检查记录」和「记录 + 租客 + 房东」）生效。留空则只用内置规则。
           </div>
           <Input.TextArea
             value={text}

@@ -106,7 +106,7 @@ Notes:
 
 ### AI inspection wording
 
-On the Inspect page, enter rough inspection notes and choose `AI 润色`. The backend sends the notes, property address, inspection type, and billable flag to the configured AI provider, then returns English text for use and Chinese text for review:
+On the Inspect page, enter rough inspection notes and choose `记录 + 租客 + 房东`. The backend sends the notes, property address, inspection type, and billable flag to the configured AI provider, then returns English text for use and Chinese text for review:
 
 - `English General`: official record wording, structured as General Notes and Specific Advice with fixed labels:
   - Overall Presentation

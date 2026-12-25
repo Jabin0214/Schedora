@@ -93,7 +93,7 @@ test('write the report in Inspect and finish the visit @phone', async ({ page })
   await expect(card.getByLabel('给租客')).toHaveValue('烤箱要清洁');
   await expect(card.getByLabel('给房东')).toHaveValue('水龙头漏水');
 
-  await card.getByRole('button', { name: 'AI 记录' }).click();
+  await card.getByRole('button', { name: '只写检查记录' }).click();
   await page.getByRole('button', { name: '保存检查记录' }).click();
   await expect(card).toContainText('E2E record');
   const [saved] = await api.tasks(property.id);
