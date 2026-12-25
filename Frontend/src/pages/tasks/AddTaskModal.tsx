@@ -3,6 +3,7 @@ import type { FormInstance } from 'antd';
 import { Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Spin, Tag } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { InspectionType } from '../../types/api';
 import type {
   AiTaskDraftPropertyCandidate,
   CombinedTask,
@@ -14,6 +15,7 @@ import { modalStyles } from '../../components/modalStyles';
 import { isSixMonthFreePolicy } from '../../utils/billingPolicy';
 import { copyText } from '../../utils/copyText';
 import { toUpcomingYear } from '../../utils/typedDate';
+import { formatTime } from './agenda';
 import { DayPlan } from './DayPlan';
 import { disabledMinutes, tagStyle } from './taskUi';
 
@@ -86,6 +88,8 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
   onDraftCandidateSelect,
 }) => {
   const scheduledAt = Form.useWatch('scheduledAt', form);
+  const type = Form.useWatch('type', form);
+  const openTasks = selectedPropertyId ? tasks.filter(task => task.propertyId === selectedPropertyId) : [];
 
   const copyRoutineEmailSubject = () =>
     copyText(getRoutineInspectionEmailSubject(selectedProperty?.address), 'Subject copied');
@@ -159,6 +163,22 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
           />
         </Form.Item>
 
+        {openTasks.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title="This property already has an open task"
+            description={openTasks.map(task => (
+              <div key={task.id}>
+                {(task.type != null && getType(task.type)?.name) || 'Task'}, {task.scheduledAt
+                  ? `${dayjs(task.scheduledAt).format('ddd D MMM')}, ${formatTime(task.scheduledAt)}`
+                  : 'no time yet'}
+              </div>
+            ))}
+          />
+        )}
+
         {selectedPropertyId && (() => {
           const isSixMonth = isSixMonthFreePolicy(selectedProperty?.billingPolicy);
           return (
@@ -191,10 +211,12 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
                       {selectedProperty.tenantContactSummary}
                     </span>
                   </Space>
-                  <Space size={4}>
-                    <Button size="small" icon={<CopyOutlined />} onClick={copyRoutineEmailSubject}>Subject</Button>
-                    <Button size="small" icon={<CopyOutlined />} onClick={copyRoutineEmailBody}>Body</Button>
-                  </Space>
+                  {type === InspectionType.Routine && (
+                    <Space size={4}>
+                      <Button size="small" icon={<CopyOutlined />} onClick={copyRoutineEmailSubject}>Email subject</Button>
+                      <Button size="small" icon={<CopyOutlined />} onClick={copyRoutineEmailBody}>Email body</Button>
+                    </Space>
+                  )}
                 </div>
               ) : (
                 <span style={{ color: '#ACABA9', fontSize: '13px' }}>No tenant contact</span>

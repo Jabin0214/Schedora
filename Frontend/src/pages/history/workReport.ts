@@ -137,7 +137,6 @@ export function openWorkReport(
 
 
   <div class="footer">Work Report &nbsp;|&nbsp; ${periodLabel} &nbsp;|&nbsp; Inspections: ${records.length} &nbsp;|&nbsp; Work units: ${workUnits} &nbsp;|&nbsp; Work days: ${workdays}${totalParking > 0 ? ` &nbsp;|&nbsp; Parking: $${totalParking.toFixed(2)}` : ''}</div>
-  <script>window.onload = () => { window.print(); }</script>
 </body>
 </html>`;
 
@@ -147,5 +146,7 @@ export function openWorkReport(
   }
   win.document.write(html);
   win.document.close();
+  // Printed from here, because the site's security policy blocks scripts written into the report.
+  setTimeout(() => win.print(), 200);
   return true;
 }

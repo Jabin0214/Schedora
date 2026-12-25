@@ -78,6 +78,9 @@ const PropertyDetailsPage: React.FC = () => {
   }, [fetchPropertyInfo]);
 
   const { street, area } = splitAddress(property?.address);
+  // Only these start a new inspection cycle; a viewing or a repair visit does not.
+  const lastInspection = records.find(r => r.type === InspectionType.Routine || r.type === InspectionType.MoveIn);
+  const plannedTask = tasks.find(task => !task.scheduledAt || !dayjs(task.scheduledAt).isBefore(dayjs(), 'day'));
   const shownRecords = showAllRecords ? records : records.slice(0, RECORDS_SHOWN);
 
   return (
@@ -100,7 +103,7 @@ const PropertyDetailsPage: React.FC = () => {
               </h1>
               <div className="due-meta">
                 {normalizeBillingPolicy(property.billingPolicy) === 'SixMonthFree' ? '6-Month Free' : '3-Month Toggle'}
-                {records[0] ? ` · last inspected ${formatDay(records[0].executionDate)}` : ' · no inspections yet'}
+                {lastInspection ? ` · last inspected ${formatDay(lastInspection.executionDate)}` : ' · no inspections yet'}
               </div>
               <div className="property-actions">
                 {property.isActive !== false && (
@@ -202,7 +205,7 @@ const PropertyDetailsPage: React.FC = () => {
             )}
             {emailing && (
               <TenantEmailModal
-                task={{ propertyId: property.id, propertyAddress: property.address, type: InspectionType.Routine }}
+                task={plannedTask ?? { propertyId: property.id, propertyAddress: property.address, type: InspectionType.Routine }}
                 onClose={() => setEmailing(false)}
               />
             )}

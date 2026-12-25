@@ -15,9 +15,10 @@ import { useTemplates } from '../hooks/useTemplates';
 import { API_ENDPOINTS } from '../config/api';
 import { formatInspectionTemplateForCopy } from '../utils/inspectionTextFormat';
 import { USERNAME_KEY } from '../auth/session';
-import { clearInspectDraft, readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
+import { clearInspectDraft, hasUnsavedDraft, readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
 import type { InspectDraft } from '../utils/inspectDraft';
 import { getInspectionRecord, hasInspectionRecord, withInspectionRecord } from '../utils/inspectionRecordNotes';
+import { defaultExecutionDate } from '../utils/executionDate';
 import { matchTemplate } from '../utils/matchTemplate';
 import { buildDirectionsLink } from '../utils/tenantPhone';
 import { TenantContactModal } from './inspect/TenantContactModal';
@@ -146,7 +147,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
 
   const openComplete = () => {
     completeForm.setFieldsValue({
-      executionDate: task.scheduledAt ? dayjs(task.scheduledAt) : dayjs(),
+      executionDate: defaultExecutionDate(task.scheduledAt),
       parkingFee: undefined,
     });
     setCompleteOpen(true);
@@ -205,7 +206,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
   const { street, area } = splitAddress(task.propertyAddress);
   const hasDraft = Boolean(tenantNotes.trim() || landlordNotes.trim() || aiResult);
   // Done clears the draft, so an unsaved one is pointed out first.
-  const isDraftSaved = hasRecord && getInspectionRecord(savedNotes) === aiResult?.englishGeneralText.trim();
+  const isUnsaved = hasUnsavedDraft(draft, savedNotes);
   const ownTemplate = matchTemplate(templateOptions, task.type, typeName);
   const templates = ownTemplate
     ? [ownTemplate, ...templateOptions.filter(template => template !== ownTemplate)]
@@ -364,7 +365,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
         cancelText="Cancel"
         destroyOnHidden
       >
-        {hasDraft && !isDraftSaved && (
+        {isUnsaved && (
           <Alert
             type="warning"
             showIcon
