@@ -2,6 +2,8 @@ namespace InspectionApi.Services
 {
     public class DailySyncBackgroundService : BackgroundService
     {
+        private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
+
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly IConfiguration _config;
         private readonly ILogger<DailySyncBackgroundService> _logger;
@@ -22,27 +24,25 @@ namespace InspectionApi.Services
 
             while (!stoppingToken.IsCancellationRequested)
             {
-                var delay = CalculateDelayUntilNextSync();
-                _logger.LogInformation("下次 Google 同步将在 {Delay:hh\\:mm\\:ss} 后执行", delay);
+                var nextSync = GetNextSync(DateTime.Now, _config.GetValue<int>("Google:DailySyncHour", 8));
+                _logger.LogInformation("下次 Google 同步时间：{NextSync:yyyy-MM-dd HH:mm}", nextSync);
 
-                await Task.Delay(delay, stoppingToken);
-
-                if (stoppingToken.IsCancellationRequested) break;
+                // A timer stands still while the computer sleeps, so one long wait would end hours late.
+                while (DateTime.Now < nextSync)
+                {
+                    var remaining = nextSync - DateTime.Now;
+                    if (remaining > TimeSpan.Zero)
+                        await Task.Delay(remaining < CheckInterval ? remaining : CheckInterval, stoppingToken);
+                }
 
                 await RunSyncAsync();
             }
         }
 
-        private TimeSpan CalculateDelayUntilNextSync()
+        public static DateTime GetNextSync(DateTime now, int syncHour)
         {
-            var syncHour = _config.GetValue<int>("Google:DailySyncHour", 8);
-            var now = DateTime.Now;
-            var nextSync = DateTime.Today.AddHours(syncHour);
-
-            if (now >= nextSync)
-                nextSync = nextSync.AddDays(1);
-
-            return nextSync - now;
+            var nextSync = now.Date.AddHours(syncHour);
+            return now < nextSync ? nextSync : nextSync.AddDays(1);
         }
 
         private async Task RunSyncAsync()

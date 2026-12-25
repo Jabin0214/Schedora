@@ -17,7 +17,7 @@ import { toRecentYear } from '../utils/typedDate';
 import type {
   AiInspectionPolishResponse,
   CombinedTask,
-  InspectionType,
+  InspectionTaskDto,
   InspectionTaskUpdateRequest,
   TaskCompletionRequest,
 } from '../types/api';
@@ -156,15 +156,23 @@ const InspectCard: React.FC<InspectCardProps> = ({
 
   const insertGeneralIntoNotes = async () => {
     if (!aiResult?.englishGeneralText) return;
-    const nextNotes = withInspectionRecord(savedNotes, aiResult.englishGeneralText);
     setInsertLoading(true);
     try {
+      // This page can stay open for hours. Saving replaces the whole task, so start from its
+      // latest version, or a time or note changed elsewhere would go back to the old one.
+      const tasks = await api.get<InspectionTaskDto[]>(API_ENDPOINTS.inspectionTasks, { params: { includeInactive: true } });
+      const latest = tasks.data.find(t => t.id === task.id);
+      if (!latest) {
+        message.error('这个任务已完成或已删除，检查记录没有保存。可以先复制下面的内容');
+        return;
+      }
+      const nextNotes = withInspectionRecord(latest.notes ?? '', aiResult.englishGeneralText);
       const payload: InspectionTaskUpdateRequest = {
-        propertyId: task.propertyId!,
-        scheduledAt: task.scheduledAt,
+        propertyId: latest.propertyId,
+        scheduledAt: latest.scheduledAt,
         notes: nextNotes,
-        type: (task.type ?? 0) as InspectionType,
-        isBillable: task.isBillable ?? false,
+        type: latest.type,
+        isBillable: latest.isBillable,
       };
       await api.put(`${API_ENDPOINTS.inspectionTasks}/${task.id}`, payload);
       setSavedNotes(nextNotes);
