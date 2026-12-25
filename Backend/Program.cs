@@ -213,6 +213,9 @@ using (var scope = app.Services.CreateScope())
             // the IF guard prevents setval(NULL,...) from crashing).
             await db.Database.ExecuteSqlRawAsync(DatabaseStartupSql.IdentitySequenceSyncSql);
             logger.LogInformation("✅ Sequences synced");
+
+            await db.Database.ExecuteSqlRawAsync(DatabaseStartupSql.RowLevelSecuritySql);
+            logger.LogInformation("✅ Row level security ready");
         }
         else
         {
@@ -225,6 +228,8 @@ using (var scope = app.Services.CreateScope())
         logger.LogWarning("Application will continue but database features may be unavailable");
     }
 }
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
 
 // 5. 全局异常处理中间件
 app.UseExceptionHandler(errorApp =>
@@ -243,14 +248,17 @@ app.UseExceptionHandler(errorApp =>
 });
 
 // 开启 Swagger (方便测试接口)
+// The Mac deployment also runs as Development, so visitors from the internet are left out.
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseWhen(LocalRequest.IsFromThisMachine, local =>
+    {
+        local.UseSwagger();
+        local.UseSwaggerUI();
+    });
 }
 
 app.UseCors("AllowReactApp"); // 启用跨域
-app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseDefaultFiles();       // 托管前端静态文件（/ → index.html）
 app.UseStaticFiles(StaticFileCaching.CreateOptions());
 app.UseRateLimiter();

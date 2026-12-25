@@ -81,7 +81,7 @@ namespace InspectionApi.Services
 
             _context.Workflows.Add(workflow);
             await _context.SaveChangesAsync(cancellationToken);
-            _logger.LogInformation("Move in workflow created: {Address} (Id={Id})", workflow.Address, workflow.Id);
+            _logger.LogInformation("Move in workflow created: Id={Id}", workflow.Id);
             return ToDto(workflow);
         }
 

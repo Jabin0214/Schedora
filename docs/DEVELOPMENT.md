@@ -64,7 +64,9 @@ Notes:
 - `Jwt:ExpiryHours` defaults to 24 and must be greater than 0 and no more than 720.
 - The login endpoint permits five attempts per source address per minute and returns HTTP 429 with `Retry-After: 60` when the limit is exceeded.
 - Protected API requests use bearer tokens. A 401 response clears the browser session and returns the user to login.
-- The backend applies `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy` headers to application responses.
+- The backend applies `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and `Content-Security-Policy` headers to application responses, including errors. API replies are sent with `no-store`.
+- The content security policy allows scripts, fonts and requests from this site only. When the frontend needs something from another host, add that host in `Backend/Security/SecurityHeadersMiddleware.cs`. The Vite dev server does not send these headers, so check the built site too.
+- Do not log tenant contact details, addresses, notes, typed usernames, or whole AI provider replies.
 
 ## Database Startup Conventions
 
@@ -76,6 +78,8 @@ Use startup SQL for small additive compatibility changes that must be safe again
 - `CREATE INDEX IF NOT EXISTS`
 - `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
 - sequence synchronization for identity columns
+
+Add every new table to `RowLevelSecuritySql` too; a test checks this.
 
 Keep startup SQL idempotent. It must be safe to run on every boot.
 
