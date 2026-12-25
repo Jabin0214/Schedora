@@ -22,6 +22,12 @@ public class DatabaseStartupSqlTests
     }
 
     [Fact]
+    public void InspectionTasksTableAddsWaitUntilColumn()
+    {
+        Assert.Contains("ADD COLUMN IF NOT EXISTS \"WaitUntil\" date NULL", DatabaseStartupSql.InspectionTasksTableSql);
+    }
+
+    [Fact]
     public void IdentitySequenceSyncIncludesProperties()
     {
         Assert.Contains("\"Properties\"", DatabaseStartupSql.IdentitySequenceSyncSql);

@@ -22,6 +22,7 @@ import { TenantEmailModal } from './tasks/TenantEmailModal';
 import { TaskDraftBar } from './tasks/TaskDraftBar';
 import { TaskDrawer } from './tasks/TaskDrawer';
 import { TaskRow } from './tasks/TaskRow';
+import { WaitingTasks } from './tasks/WaitingTasks';
 import { buildAgenda, findNextVisit } from './tasks/agenda';
 import type { AgendaSection } from './tasks/agenda';
 import { copyText } from '../utils/copyText';
@@ -68,7 +69,7 @@ const TasksPage: React.FC = () => {
     tasks,
     loading: tasksLoading,
     loadFailed,
-    overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks,
+    overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks, waitingTasks,
     fetchTasks, createInspectionTask, updateInspectionTask,
     deleteInspectionTask, completeInspectionTask,
   } = useTasks();
@@ -252,6 +253,7 @@ const TasksPage: React.FC = () => {
         type:        values.type,
         isBillable:  values.isBillable ?? false,
         scheduledAt: values.scheduledAt ? values.scheduledAt.toISOString() : undefined,
+        waitUntil:   values.waitUntil?.format('YYYY-MM-DD'),
         notes:       values.notes,
       });
       if (result !== null) closeModal();
@@ -429,8 +431,9 @@ const TasksPage: React.FC = () => {
                 <span className="tasks-block-hint">no time yet</span>
               </div>
               {unscheduledTasks.length === 0
-                ? <div className="tasks-empty">Every task has a time</div>
+                ? <div className="tasks-empty">{waitingTasks.length > 0 ? 'Nothing to arrange now' : 'Every task has a time'}</div>
                 : unscheduledTasks.map(task => renderRow(task, 'unscheduled'))}
+              <WaitingTasks tasks={waitingTasks} renderRow={task => renderRow(task, 'unscheduled')} />
             </section>
             <div className="tasks-due">
               <DueInspections

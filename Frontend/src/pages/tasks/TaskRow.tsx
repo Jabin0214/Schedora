@@ -2,7 +2,7 @@ import React from 'react';
 import { Button, Dropdown, Tag } from 'antd';
 import type { MenuProps } from 'antd';
 import {
-  CalendarOutlined, CheckOutlined, CopyOutlined, DeleteOutlined, EditOutlined, EnvironmentOutlined, MailOutlined, MoreOutlined,
+  CalendarOutlined, CheckOutlined, ClockCircleOutlined, CopyOutlined, DeleteOutlined, EditOutlined, EnvironmentOutlined, MailOutlined, MoreOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -33,6 +33,8 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, isNext, ...a
   const { street, area } = splitAddress(task.propertyAddress);
   const time = task.scheduledAt ? dayjs(task.scheduledAt) : null;
   const needsTime = kind === 'unscheduled';
+  const waitUntil = needsTime && task.waitUntil ? dayjs(task.waitUntil) : null;
+  const isWaiting = !!waitUntil?.isAfter(dayjs(), 'day');
   const showDone = kind === 'wrapUp' || kind === 'today';
   // Midnight is "no time yet", so such a visit has not started.
   const hasStarted = kind === 'wrapUp'
@@ -44,6 +46,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, isNext, ...a
     items: [
       ...(showDone ? [] : [{ key: 'done', icon: <CheckOutlined />, label: 'Done' }]),
       ...(kind === 'wrapUp' ? [{ key: 'reschedule', icon: <CalendarOutlined />, label: 'Reschedule' }] : []),
+      ...(needsTime ? [{ key: 'wait', icon: <ClockCircleOutlined />, label: waitUntil ? 'Change wait date' : 'Wait until…' }] : []),
       ...(task.propertyId != null ? [{ key: 'email', icon: <MailOutlined />, label: 'Email tenant' }] : []),
       ...(mapLink ? [{
         key: 'map',
@@ -58,7 +61,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, isNext, ...a
     ],
     onClick: ({ key }) => {
       if (key === 'done') actions.onComplete(task);
-      else if (key === 'reschedule') actions.onOpen(task);
+      else if (key === 'reschedule' || key === 'wait') actions.onOpen(task);
       else if (key === 'email') actions.onEmail(task);
       else if (key === 'copy') actions.onCopy(task);
       else if (key === 'delete') actions.onDelete(task);
@@ -85,6 +88,11 @@ export const TaskRow: React.FC<TaskRowProps> = ({ task, kind, type, isNext, ...a
             <Tag color={task.isBillable ? 'gold' : undefined} style={tagStyle}>{task.isBillable ? 'Charged' : 'Free'}</Tag>
           </span>
         </div>
+        {waitUntil && (
+          <div className={isWaiting ? 'task-wait' : 'task-wait task-wait-ready'}>
+            {isWaiting ? 'Arrange from' : 'Ready to arrange since'} {waitUntil.format('ddd D MMM')}
+          </div>
+        )}
         {task.notes && <div className="task-notes">{task.notes}</div>}
       </div>
       {/* Menus and dialogs opened from here must not also open the task. */}

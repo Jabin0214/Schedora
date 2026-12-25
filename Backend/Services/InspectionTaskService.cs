@@ -53,6 +53,7 @@ namespace InspectionApi.Services
             PropertyId = t.PropertyId,
             PropertyAddress = t.Property?.Address,
             ScheduledAt = t.ScheduledAt?.ToString("O"),
+            WaitUntil = ApiDate.FormatDay(t.WaitUntil),
             Type = (int)t.Type,
             IsBillable = t.IsBillable,
             Notes = t.Notes,
@@ -78,11 +79,13 @@ namespace InspectionApi.Services
             await EnsureTaskTypeExistsAsync(dto.Type);
 
             var scheduledAt = ApiDate.ParseOptional(dto.ScheduledAt);
+            var waitUntil = ApiDate.ParseOptionalDay(dto.WaitUntil);
 
             var task = new InspectionTask
             {
                 PropertyId = dto.PropertyId,
                 ScheduledAt = scheduledAt,
+                WaitUntil = scheduledAt == null ? waitUntil : null,
                 Type = (InspectionType)dto.Type,
                 Notes = dto.Notes,
                 IsBillable = dto.IsBillable
@@ -112,9 +115,13 @@ namespace InspectionApi.Services
             await EnsureTaskTypeExistsAsync(dto.Type);
 
             var scheduledAt = ApiDate.ParseOptional(dto.ScheduledAt);
+            var waitUntil = ApiDate.ParseOptionalDay(dto.WaitUntil);
 
             existingTask.PropertyId = dto.PropertyId;
             existingTask.ScheduledAt = scheduledAt;
+            // Setting a time ends the wait.
+            if (scheduledAt != null) existingTask.WaitUntil = null;
+            else if (dto.WaitUntil != null) existingTask.WaitUntil = waitUntil;
             existingTask.Notes = dto.Notes;
             existingTask.Type = (InspectionType)dto.Type;
             existingTask.IsBillable = dto.IsBillable;

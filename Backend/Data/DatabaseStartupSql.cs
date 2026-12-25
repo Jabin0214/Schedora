@@ -25,6 +25,8 @@ namespace InspectionApi.Data
         public const string InspectionTasksTableSql = @"
                 ALTER TABLE ""InspectionTasks""
                 ALTER COLUMN ""Notes"" TYPE text;
+                ALTER TABLE ""InspectionTasks""
+                ADD COLUMN IF NOT EXISTS ""WaitUntil"" date NULL;
             ";
 
         public const string InspectionRecordsTableSql = @"

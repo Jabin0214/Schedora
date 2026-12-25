@@ -4,6 +4,7 @@ import { CheckOutlined, DeleteOutlined, MailOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { CombinedTask, InspectionTaskUpdateRequest, Property } from '../../types/api';
 import { DayPlan } from './DayPlan';
+import { WaitUntilField } from './WaitUntilField';
 import { toUpcomingYear } from '../../utils/typedDate';
 
 interface SelectOption {
@@ -62,6 +63,7 @@ export const TaskDrawer: React.FC<TaskDrawerProps> = ({
         type: values.type,
         isBillable: values.isBillable,
         scheduledAt: values.scheduledAt ? values.scheduledAt.toISOString() : undefined,
+        waitUntil: values.waitUntil?.format('YYYY-MM-DD') ?? '',
         notes: values.notes || '',
       });
       if (saved) onClose();
@@ -105,6 +107,7 @@ export const TaskDrawer: React.FC<TaskDrawerProps> = ({
           type: task.type,
           isBillable: task.isBillable ?? false,
           scheduledAt: task.scheduledAt ? dayjs(task.scheduledAt) : null,
+          waitUntil: task.waitUntil ? dayjs(task.waitUntil) : null,
           notes: task.notes ?? '',
         }}
       >
@@ -128,6 +131,7 @@ export const TaskDrawer: React.FC<TaskDrawerProps> = ({
           value={scheduledAt}
           onPick={time => { form.setFieldValue('scheduledAt', time); setChanged(true); }}
         />
+        {!scheduledAt && <WaitUntilField onPick={day => { form.setFieldValue('waitUntil', day); setChanged(true); }} />}
         <Form.Item name="notes" label="Notes">
           <Input.TextArea autoSize={{ minRows: 3, maxRows: 14 }} placeholder="Keys, parking, what to check" />
         </Form.Item>

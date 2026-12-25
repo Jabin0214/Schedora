@@ -15,6 +15,7 @@ import { isSixMonthFreePolicy } from '../../utils/billingPolicy';
 import { copyText } from '../../utils/copyText';
 import { toUpcomingYear } from '../../utils/typedDate';
 import { DayPlan } from './DayPlan';
+import { WaitUntilField } from './WaitUntilField';
 import { disabledMinutes, tagStyle } from './taskUi';
 
 const { TextArea } = Input;
@@ -264,6 +265,8 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
           value={scheduledAt}
           onPick={time => form.setFieldValue('scheduledAt', time)}
         />
+
+        {!scheduledAt && <WaitUntilField onPick={day => form.setFieldValue('waitUntil', day)} />}
 
         <Form.Item name="notes" label="Notes">
           <TextArea rows={3} placeholder="Enter notes..." showCount maxLength={500} />

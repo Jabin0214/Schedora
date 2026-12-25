@@ -23,7 +23,7 @@ const formatDay = (day: dayjs.Dayjs) => day.format('ddd D MMM');
 
 /** One section per day, so the schedule reads like a diary. Today is always listed, even when free. */
 export function buildAgenda(
-  { overdueTasks, todayTasks, tomorrowTasks, upcomingTasks }: Omit<TaskBuckets, 'unscheduledTasks'>,
+  { overdueTasks, todayTasks, tomorrowTasks, upcomingTasks }: Omit<TaskBuckets, 'unscheduledTasks' | 'waitingTasks'>,
   now = dayjs(),
 ): AgendaSection[] {
   const sections: AgendaSection[] = [];

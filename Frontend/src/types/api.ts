@@ -67,6 +67,8 @@ export interface CombinedTask {
   propertyAddress?: string;
   propertyBillingPolicy?: BillingPolicyValue;
   scheduledAt?: string;
+  /** yyyy-MM-dd: the first day to arrange the visit. Only set while there is no scheduledAt. */
+  waitUntil?: string | null;
   type?: InspectionType;
   isBillable?: boolean;
   notes?: string;
@@ -77,6 +79,7 @@ export interface InspectionTaskDto {
   propertyId: number;
   propertyAddress?: string;
   scheduledAt?: string;
+  waitUntil?: string | null;
   type: InspectionType;
   isBillable: boolean;
   notes?: string;
@@ -86,6 +89,7 @@ export interface InspectionTaskDto {
 export interface InspectionTaskCreateRequest {
   propertyId: number;
   scheduledAt?: string;
+  waitUntil?: string;
   type: InspectionType;
   isBillable?: boolean;
   notes?: string;
@@ -94,6 +98,8 @@ export interface InspectionTaskCreateRequest {
 export interface InspectionTaskUpdateRequest {
   propertyId: number;
   scheduledAt?: string;
+  /** Left out: unchanged. Empty: removed. */
+  waitUntil?: string;
   notes?: string;
   type: InspectionType;
   isBillable: boolean;
