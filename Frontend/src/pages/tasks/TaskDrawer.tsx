@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Button, DatePicker, Drawer, Form, Input, Modal, Segmented, Select } from 'antd';
+import { Button, Drawer, Form, Input, Modal, Segmented, Select } from 'antd';
 import { CheckOutlined, DeleteOutlined, MailOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { CombinedTask, InspectionTaskUpdateRequest, Property } from '../../types/api';
+import { DateTimePicker } from '../../components/DateTimePicker';
 import { DayPlan } from './DayPlan';
 import { toUpcomingYear } from '../../utils/typedDate';
 
@@ -19,7 +20,7 @@ interface TaskDrawerProps {
   propertyOptions: SelectOption[];
   typeOptions: SelectOption[];
   /** Resolves to false when saving failed; the typed values then stay on screen. */
-  onSave: (id: number, data: InspectionTaskUpdateRequest) => Promise<boolean>;
+  onSave: (task: CombinedTask, data: InspectionTaskUpdateRequest) => Promise<boolean>;
   onClose: () => void;
   onComplete: (task: CombinedTask) => void;
   onEmail: (task: CombinedTask) => void;
@@ -57,7 +58,7 @@ export const TaskDrawer: React.FC<TaskDrawerProps> = ({
     if (!values) return;
     setSaving(true);
     try {
-      const saved = await onSave(task.id, {
+      const saved = await onSave(task, {
         propertyId: values.propertyId,
         type: values.type,
         isBillable: values.isBillable,
@@ -113,9 +114,11 @@ export const TaskDrawer: React.FC<TaskDrawerProps> = ({
         }}
       >
         <Form.Item label="Time" style={{ marginBottom: 8 }} name="scheduledAt" normalize={value => toUpcomingYear(value)}>
-          <DatePicker
+          <DateTimePicker
             showTime={{ format: 'HH:mm', minuteStep: 5 }}
-            format={['ddd D MMM YYYY, HH:mm', 'MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']}
+            // The first format is the one shown. It must be one that can be read back, or editing
+            // the shown text does nothing; weekday names cannot.
+            format={['D MMM YYYY, HH:mm', 'MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']}
             placeholder="No time yet"
             style={{ width: '100%' }}
           />

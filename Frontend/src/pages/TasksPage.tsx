@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
-  Alert, Button, DatePicker, Dropdown, Form, InputNumber, Modal, Segmented, Spin, message,
+  Alert, Button, Dropdown, Form, InputNumber, Modal, Segmented, Spin, message,
 } from 'antd';
 import { MoreOutlined, PlusOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -13,6 +13,7 @@ import { InspectionType } from '../types/api';
 import type { AiTaskDraftPropertyCandidate, AiTaskDraftResponse, CombinedTask, InspectionRecordDto } from '../types/api';
 import { API_ENDPOINTS } from '../config/api';
 import { IndTitle } from '../components/shared';
+import { DateTimePicker } from '../components/DateTimePicker';
 import { modalStyles } from '../components/modalStyles';
 import { getSuggestedBillable } from '../utils/billingPolicy';
 import { AddTaskModal } from './tasks/AddTaskModal';
@@ -512,7 +513,7 @@ const TasksPage: React.FC = () => {
         )}
         <Form form={completeForm} layout="vertical">
           <Form.Item name="executionDate" label="Execution Date" normalize={value => toRecentYear(value)} rules={[{ required: true, message: 'Please select a date' }]}>
-            <DatePicker showTime format={['YYYY-MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']} style={{ width: '100%' }} placeholder="03/02 10am" />
+            <DateTimePicker format={['YYYY-MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']} style={{ width: '100%' }} placeholder="03/02 10am" />
           </Form.Item>
           {parkingOpen ? (
             <Form.Item name="parkingFee" label="Parking Fee">

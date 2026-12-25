@@ -146,7 +146,8 @@ export function openWorkReport(
   }
   win.document.write(html);
   win.document.close();
-  // Printed from here, because the site's security policy blocks scripts written into the report.
-  setTimeout(() => win.print(), 200);
+  // Printed from here: the window inherits the site's content security policy, which blocks inline scripts.
+  win.focus();
+  win.print();
   return true;
 }
