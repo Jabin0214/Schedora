@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import dayjs from 'dayjs';
+import { message } from 'antd';
 import api from '../api';
 import { API_ENDPOINTS } from '../config/api';
 import { handleApiError } from '../utils/errorHandler';
 import { useApi } from './useApi';
 import { bucketTasks } from './taskBuckets';
+import { mergeTaskEdit } from './mergeTaskEdit';
 import type {
   InspectionTaskDto,
   CombinedTask,
@@ -64,9 +66,29 @@ export function useTasks() {
     return result;
   }, [executeApi, fetchTasks]);
 
-  const updateInspectionTask = useCallback(async (id: number, data: InspectionTaskUpdateRequest) => {
+  /** `opened` is the task as it was when the user started editing it. */
+  const updateInspectionTask = useCallback(async (opened: CombinedTask, edited: InspectionTaskUpdateRequest) => {
+    let latest: InspectionTaskDto | undefined;
+    try {
+      const res = await api.get<InspectionTaskDto[]>(API_ENDPOINTS.inspectionTasks, { params: { includeInactive: true } });
+      latest = res.data.find(t => t.id === opened.id);
+    } catch (error) {
+      handleApiError(error, 'Failed to save the task');
+      return false;
+    }
+    if (!latest) {
+      message.error('This task was already finished or deleted, so nothing was saved');
+      await fetchTasks();
+      return false;
+    }
+    const merged = mergeTaskEdit(opened, edited, latest);
+    if (!merged) {
+      message.error('The notes were changed on another device. Copy your text, then close this task and open it again', 8);
+      await fetchTasks();
+      return false;
+    }
     const success = await executeApi(
-      () => api.put(`${API_ENDPOINTS.inspectionTasks}/${id}`, data),
+      () => api.put(`${API_ENDPOINTS.inspectionTasks}/${opened.id}`, merged),
       'Task updated'
     );
     if (success !== null) await fetchTasks();
@@ -80,9 +102,12 @@ export function useTasks() {
     );
     if (success !== null) {
       setCombinedTasks(prev => prev.filter(t => t.id !== id));
+    } else {
+      // It may have been finished or deleted on another device.
+      await fetchTasks();
     }
     return success !== null;
-  }, [executeApi]);
+  }, [executeApi, fetchTasks]);
 
   const completeInspectionTask = useCallback(async (id: number, data: TaskCompletionRequest) => {
     const result = await executeApi(

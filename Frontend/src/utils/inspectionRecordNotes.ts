@@ -26,3 +26,5 @@ export const getInspectionRecord = (notes: string): string => {
   const { original, record } = splitNotes(notes);
   return record ?? original;
 };
+
+export const hasInspectionRecord = (notes: string): boolean => splitNotes(notes).record !== null;

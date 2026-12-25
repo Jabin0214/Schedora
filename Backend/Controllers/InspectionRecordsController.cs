@@ -130,6 +130,11 @@ namespace InspectionApi.Controllers
                 _logger.LogInformation("更新记录成功, ID: {Id}", id);
                 return NoContent();
             }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Another request deleted it after it was read here.
+                return NotFound(new { message = $"未找到ID为{id}的记录" });
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "更新记录失败, ID: {Id}", id);
@@ -150,6 +155,11 @@ namespace InspectionApi.Controllers
                 await _context.SaveChangesAsync();
                 _logger.LogInformation("删除记录成功, ID: {Id}", id);
                 return NoContent();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Another request deleted it after it was read here.
+                return NotFound(new { message = $"未找到ID为{id}的记录" });
             }
             catch (Exception ex)
             {
