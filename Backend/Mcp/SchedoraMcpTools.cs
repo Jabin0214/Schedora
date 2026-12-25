@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using InspectionApi.Data;
 using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
@@ -54,8 +55,8 @@ public sealed class SchedoraMcpTools
         var q = _db.Properties.AsNoTracking().Where(p => includeInactive || p.IsActive);
         if (!string.IsNullOrWhiteSpace(query))
         {
-            var term = query.Trim().ToLower();
-            q = q.Where(p => p.Address.ToLower().Contains(term));
+            var matchingIds = await FindPropertyIdsAsync(query, cancellationToken);
+            q = q.Where(p => matchingIds.Contains(p.Id));
         }
 
         var properties = await q
@@ -346,8 +347,8 @@ public sealed class SchedoraMcpTools
             q = q.Where(r => r.PropertyId == propertyId.Value);
         if (!string.IsNullOrWhiteSpace(addressQuery))
         {
-            var term = addressQuery.Trim().ToLower();
-            q = q.Where(r => r.Property != null && r.Property.Address.ToLower().Contains(term));
+            var matchingIds = await FindPropertyIdsAsync(addressQuery, cancellationToken);
+            q = q.Where(r => matchingIds.Contains(r.PropertyId));
         }
         if (from.HasValue)
             q = q.Where(r => r.ExecutionDate >= from.Value);
@@ -420,27 +421,29 @@ public sealed class SchedoraMcpTools
         if (string.IsNullOrWhiteSpace(query))
             throw new McpException("query is required.");
 
-        var term = query.Trim().ToLower();
-        var contacts = await _db.TenantContacts
+        var allContacts = await _db.TenantContacts
             .AsNoTracking()
-            .Where(c =>
-                c.SourceAddress.ToLower().Contains(term) ||
-                c.Phone.ToLower().Contains(term) ||
-                c.Email.ToLower().Contains(term) ||
-                (c.Property != null && c.Property.Address.ToLower().Contains(term)))
             .OrderBy(c => c.PropertyId)
             .ThenBy(c => c.Id)
-            .Take(ClampLimit(limit))
             .Select(c => new
             {
                 c.Id,
                 c.PropertyId,
                 PropertyAddress = c.Property != null ? c.Property.Address : string.Empty,
+                c.SourceAddress,
                 c.Phone,
                 c.Email,
                 c.LeaseDateEnded,
             })
             .ToListAsync(cancellationToken);
+        var contacts = allContacts
+            .Where(c => ContactSearch.AddressMatches(c.PropertyAddress, query)
+                || ContactSearch.AddressMatches(c.SourceAddress, query)
+                || ContactSearch.PhoneMatches(c.Phone, query)
+                || ContactSearch.Contains(c.Email, query))
+            .Take(ClampLimit(limit))
+            .Select(c => new { c.Id, c.PropertyId, c.PropertyAddress, c.Phone, c.Email, c.LeaseDateEnded })
+            .ToList();
 
         return new { Count = contacts.Count, Contacts = contacts };
     }
@@ -508,6 +511,11 @@ public sealed class SchedoraMcpTools
         catch (InvalidOperationException ex)
         {
             throw new McpException($"AI wording is unavailable: {ex.Message}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException
+            || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            throw new McpException("AI wording is unavailable: the AI provider could not be reached or gave an unusable answer. Try again later.");
         }
     }
 
@@ -583,6 +591,15 @@ public sealed class SchedoraMcpTools
 
     private static string? NormalizeNotes(string? notes) =>
         string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+
+    private async Task<List<int>> FindPropertyIdsAsync(string query, CancellationToken cancellationToken)
+    {
+        var addresses = await _db.Properties
+            .AsNoTracking()
+            .Select(p => new { p.Id, p.Address })
+            .ToListAsync(cancellationToken);
+        return addresses.Where(p => ContactSearch.AddressMatches(p.Address, query)).Select(p => p.Id).ToList();
+    }
 
     private async Task<Dictionary<int, string>> LoadTaskTypeNamesAsync(CancellationToken cancellationToken) =>
         await _db.TaskTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, cancellationToken);

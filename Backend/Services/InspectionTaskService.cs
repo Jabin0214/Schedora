@@ -119,7 +119,7 @@ namespace InspectionApi.Services
             existingTask.Type = (InspectionType)dto.Type;
             existingTask.IsBillable = dto.IsBillable;
 
-            await _context.SaveChangesAsync();
+            if (!await TrySaveTaskChangeAsync()) return false;
             _logger.LogInformation("更新任务成功, ID: {Id}", id);
             FireAndForgetSync(existingTask, "update");
             return true;
@@ -131,10 +131,24 @@ namespace InspectionApi.Services
             if (task == null) return false;
 
             _context.InspectionTasks.Remove(task);
-            await _context.SaveChangesAsync();
+            if (!await TrySaveTaskChangeAsync()) return false;
             _logger.LogInformation("删除任务成功, ID: {Id}", id);
             FireAndForgetSync(task, "delete");
             return true;
+        }
+
+        /// <summary>False when the task was completed or deleted between reading and saving it.</summary>
+        private async Task<bool> TrySaveTaskChangeAsync()
+        {
+            try
+            {
+                await _context.SaveChangesAsync();
+                return true;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return false;
+            }
         }
 
         public async Task CompleteTaskAsync(int id, TaskCompletionDto dto)
