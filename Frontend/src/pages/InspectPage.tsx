@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, DatePicker, InputNumber } from 'antd';
+import { Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, InputNumber } from 'antd';
 import { CheckCircleOutlined, ClockCircleOutlined, CopyOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api';
 import dayjs from 'dayjs';
+import { DateTimePicker } from '../components/DateTimePicker';
 import { LoadFailed } from '../components/LoadFailed';
 import { useTasks } from '../hooks/useTasks';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
@@ -333,8 +334,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
       >
         <Form form={completeForm} layout="vertical">
           <Form.Item name="executionDate" label="Execution Date" normalize={value => toRecentYear(value)} rules={[{ required: true, message: 'Please select a date' }]}>
-            <DatePicker
-              showTime
+            <DateTimePicker
               format={['YYYY-MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']}
               style={{ width: '100%' }}
               placeholder="03/02 10am"

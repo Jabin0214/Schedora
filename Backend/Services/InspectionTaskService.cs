@@ -47,6 +47,20 @@ namespace InspectionApi.Services
                 throw new ArgumentException($"指定的任务类型不存在: {typeId}");
         }
 
+        /// <summary>False when another request completed or deleted the task after it was read here.</summary>
+        private async Task<bool> TrySaveAsync()
+        {
+            try
+            {
+                await _context.SaveChangesAsync();
+                return true;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return false;
+            }
+        }
+
         private static InspectionTaskDto ToDto(InspectionTask t, string billingPolicy) => new()
         {
             Id = t.Id,
@@ -119,7 +133,7 @@ namespace InspectionApi.Services
             existingTask.Type = (InspectionType)dto.Type;
             existingTask.IsBillable = dto.IsBillable;
 
-            await _context.SaveChangesAsync();
+            if (!await TrySaveAsync()) return false;
             _logger.LogInformation("更新任务成功, ID: {Id}", id);
             FireAndForgetSync(existingTask, "update");
             return true;
@@ -131,7 +145,7 @@ namespace InspectionApi.Services
             if (task == null) return false;
 
             _context.InspectionTasks.Remove(task);
-            await _context.SaveChangesAsync();
+            if (!await TrySaveAsync()) return false;
             _logger.LogInformation("删除任务成功, ID: {Id}", id);
             FireAndForgetSync(task, "delete");
             return true;
@@ -158,15 +172,8 @@ namespace InspectionApi.Services
 
             _context.InspectionTasks.Remove(task);
 
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                // Done was pressed twice; the other request already recorded the inspection.
-                throw new ArgumentException($"任务{id}已完成或已删除");
-            }
+            // Done was pressed twice; the other request already recorded the inspection.
+            if (!await TrySaveAsync()) throw new ArgumentException($"任务{id}已完成或已删除");
             _logger.LogInformation("完成任务成功, ID: {Id}", id);
         }
     }

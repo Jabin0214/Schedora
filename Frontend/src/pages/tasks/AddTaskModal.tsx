@@ -1,6 +1,6 @@
 import React from 'react';
 import type { FormInstance } from 'antd';
-import { Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Spin, Tag } from 'antd';
+import { Alert, Button, Form, Input, Modal, Select, Space, Spin, Tag } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type {
@@ -10,6 +10,7 @@ import type {
   Property,
   TaskTypeConfig,
 } from '../../types/api';
+import { DateTimePicker } from '../../components/DateTimePicker';
 import { modalStyles } from '../../components/modalStyles';
 import { isSixMonthFreePolicy } from '../../utils/billingPolicy';
 import { copyText } from '../../utils/copyText';
@@ -250,7 +251,7 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
         </Form.Item>
 
         <Form.Item name="scheduledAt" label="Scheduled Time" normalize={value => toUpcomingYear(value)}>
-          <DatePicker
+          <DateTimePicker
             showTime={{ format: 'HH:mm', hideDisabledOptions: true, disabledMinutes: () => disabledMinutes }}
             format={['YYYY-MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']}
             style={{ width: '100%' }}

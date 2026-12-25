@@ -10,6 +10,7 @@ import { copyText } from '../utils/copyText';
 import { getInspectionRecord } from '../utils/inspectionRecordNotes';
 import { handleApiError } from '../utils/errorHandler';
 import type { InspectionRecordDto, Property } from '../types/api';
+import { DateTimePicker } from '../components/DateTimePicker';
 import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
@@ -252,10 +253,9 @@ const HistoryPage: React.FC = () => {
       render: (_: unknown, record: InspectionRecordDto) => {
         const isEditing = editingId === record.id;
         return isEditing ? (
-          <DatePicker
+          <DateTimePicker
             value={editState!.executionDate}
             onChange={(v) => v && changeEdit({ executionDate: v })}
-            showTime
             format="YYYY-MM-DD HH:mm"
             size="small"
             style={{ width: 155 }}
