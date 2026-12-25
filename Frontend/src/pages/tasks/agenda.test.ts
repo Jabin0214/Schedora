@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { bucketTasks } from '../../hooks/taskBuckets';
 import type { CombinedTask } from '../../types/api';
 import {
-  buildAgenda, findNextVisit, followUpTimes, formatTime, sameBuildingVisits, splitAddress, splitUnit, visitsOnDay,
+  buildAgenda, findNextVisit, followUpTimes, formatTime, sameBuildingVisits, visitsOnDay,
 } from './agenda';
 
 // Tuesday
@@ -36,28 +36,6 @@ describe('buildAgenda', () => {
     expect(sections.map(s => s.weekLabel)).toEqual([
       undefined, undefined, 'Next week', undefined, '18 Jan – 24 Jan',
     ]);
-  });
-});
-
-describe('splitAddress', () => {
-  it.each([
-    ['3/18 Test Road (Auckland City)', '3/18 Test Road', ''],
-    ['18 Test Road (Manukau)', '18 Test Road', 'Manukau'],
-    ['18 Test Road, Suburb, Auckland', '18 Test Road', 'Suburb, Auckland'],
-    ['18 Test Road', '18 Test Road', ''],
-    [undefined, 'No address', ''],
-  ])('separates the street from the area in %s', (address, street, area) => {
-    expect(splitAddress(address)).toEqual({ street, area });
-  });
-});
-
-describe('splitUnit', () => {
-  it.each([
-    ['1207/8 Test Lane (Auckland City)', '1207', '8 Test Lane'],
-    ['2B/18-20 Test Lane', '2B', '18-20 Test Lane'],
-    ['18 Test Road', '', '18 Test Road'],
-  ])('finds the building of %s', (address, unit, building) => {
-    expect(splitUnit(address)).toEqual({ unit, building });
   });
 });
 

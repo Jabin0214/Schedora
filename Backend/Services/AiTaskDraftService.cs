@@ -36,13 +36,17 @@ namespace InspectionApi.Services
             AiTaskDraftRequestDto request,
             CancellationToken cancellationToken = default)
         {
+            var taskTypes = await _context.TaskTypes
+                .AsNoTracking()
+                .OrderBy(t => t.DisplayOrder)
+                .ToListAsync(cancellationToken);
             var extracted = TryExtractLocally(request.Text, NzToday())
-                ?? await _extractor.ExtractAsync(request, cancellationToken);
+                ?? await _extractor.ExtractAsync(request, taskTypes.Select(t => t.Name).ToList(), cancellationToken);
             var addressQuery = extracted.AddressQuery?.Trim() ?? string.Empty;
             var (candidates, isFullMatch) = await FindPropertyCandidatesAsync(addressQuery, cancellationToken);
             // A partly matching address (right street, wrong number) is a suggestion, never the answer.
             var isReady = candidates.Count == 1 && isFullMatch;
-            var typeId = await ResolveTaskTypeAsync(extracted.TypeName, cancellationToken);
+            var typeId = ResolveTaskType(extracted.TypeName, taskTypes);
 
             var response = new AiTaskDraftResponseDto
             {
@@ -321,12 +325,8 @@ namespace InspectionApi.Services
             return false;
         }
 
-        private async Task<int> ResolveTaskTypeAsync(string? typeName, CancellationToken cancellationToken)
+        private static int ResolveTaskType(string? typeName, IReadOnlyList<TaskType> taskTypes)
         {
-            var taskTypes = await _context.TaskTypes
-                .OrderBy(t => t.DisplayOrder)
-                .ToListAsync(cancellationToken);
-
             if (taskTypes.Count == 0)
                 return (int)InspectionType.Other;
 
@@ -341,6 +341,14 @@ namespace InspectionApi.Services
 
             var matched = taskTypes.FirstOrDefault(t => Normalize(t.Name) == alias)
                 ?? taskTypes.FirstOrDefault(t => Normalize(t.Name).Replace(" ", "") == alias.Replace(" ", ""));
+            // A built-in type keeps its id when it is renamed on the Config page.
+            matched ??= alias switch
+            {
+                "movein" => taskTypes.FirstOrDefault(t => t.Id == (int)InspectionType.MoveIn),
+                "moveout" => taskTypes.FirstOrDefault(t => t.Id == (int)InspectionType.MoveOut),
+                "routine" => taskTypes.FirstOrDefault(t => t.Id == (int)InspectionType.Routine),
+                _ => null
+            };
             if (matched != null)
                 return matched.Id;
 
@@ -469,6 +477,7 @@ namespace InspectionApi.Services
 
         public async Task<AiTaskDraftExtractedFields> ExtractAsync(
             AiTaskDraftRequestDto request,
+            IReadOnlyList<string> typeNames,
             CancellationToken cancellationToken = default)
         {
             const int maxAttempts = 2;
@@ -477,7 +486,7 @@ namespace InspectionApi.Services
             {
                 try
                 {
-                    return await ExtractOnceAsync(request, cancellationToken);
+                    return await ExtractOnceAsync(request, typeNames, cancellationToken);
                 }
                 catch (InvalidOperationException ex) when (attempt < maxAttempts && IsRetryableContentFailure(ex))
                 {
@@ -492,6 +501,7 @@ namespace InspectionApi.Services
 
         private async Task<AiTaskDraftExtractedFields> ExtractOnceAsync(
             AiTaskDraftRequestDto request,
+            IReadOnlyList<string> typeNames,
             CancellationToken cancellationToken)
         {
             var apiKey = _config["Ai:ApiKey"];
@@ -514,7 +524,7 @@ namespace InspectionApi.Services
                 response_format = new { type = "json_object" },
                 messages = new[]
                 {
-                    new { role = "system", content = BuildSystemPrompt() },
+                    new { role = "system", content = BuildSystemPrompt(typeNames) },
                     new
                     {
                         role = "user",
@@ -533,9 +543,9 @@ namespace InspectionApi.Services
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning(
-                    "AI task draft request failed with {StatusCode}: {Body}",
+                    "AI task draft request failed with {StatusCode}: {Error}",
                     (int)response.StatusCode,
-                    responseBody);
+                    AiProviderError.Describe(responseBody));
                 throw new InvalidOperationException("AI provider request failed.");
             }
 
@@ -561,10 +571,10 @@ namespace InspectionApi.Services
                 or "AI provider returned invalid JSON content."
                 or "AI provider returned empty content.";
 
-        private static string BuildSystemPrompt() =>
-            """
+        private static string BuildSystemPrompt(IReadOnlyList<string> typeNames) =>
+            $$"""
             Extract inspection task fields from English or Chinese. Return json only.
-            Fields: addressQuery shortest address clue, never full invented address; scheduledAtIso ISO 8601 with offset or null; typeName Move In, Move Out, Routine, or Other; isBillable true, false, or null; notes extra details or null.
+            Fields: addressQuery shortest address clue, never full invented address; scheduledAtIso ISO 8601 with offset or null; typeName the best match for the meaning of the instruction, copied exactly from this list: {{string.Join(", ", typeNames.Select(name => $"\"{name}\""))}}; isBillable true, false, or null; notes extra details or null.
             Use supplied current local time for relative dates. Do not choose property IDs.
             Example json:
             {

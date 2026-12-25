@@ -36,6 +36,12 @@ Backend/google-credentials.json
 # 本地敏感配置（含数据库密码、Google ID，禁止提交）
 Backend/appsettings.local.json
 
+# 本地敏感配置的副本、数据库备份、Palace 导出（含租客资料，禁止提交）
+appsettings.local*.json*
+*credentials*.json
+*.dump
+*.csv
+
 # 日志文件
 *.log
 

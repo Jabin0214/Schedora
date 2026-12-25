@@ -10,6 +10,9 @@ env:
   DOTNET_VERSION: '9.0.x'
   NODE_VERSION: '20.x'
 
+permissions:
+  contents: read
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -30,6 +33,7 @@ jobs:
         working-directory: Frontend
         run: |
           npm ci
+          npm run test
           npm run build
 
       # ── 后端 publish ──
@@ -37,6 +41,9 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Test backend
+        run: dotnet test Backend.Tests/Backend.Tests.csproj
 
       - name: Publish backend
         working-directory: Backend

@@ -99,6 +99,28 @@ public class McpServerTests
     }
 
     [Fact]
+    public async Task SearchesFindOtherSpellingsOfAddressAndPhone()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var property = new Property { Address = "12A/95 Queen St, Auckland Central" };
+        db.Properties.AddRange(property, new Property { Address = "120 Queen Street, Auckland" });
+        await db.SaveChangesAsync();
+        db.TenantContacts.Add(new TenantContact { PropertyId = property.Id, SourceAddress = property.Address, Phone = "0211234567", Email = "a@example.com" });
+        db.InspectionRecords.Add(new InspectionRecord { PropertyId = property.Id, ExecutionDate = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        var tools = provider.GetRequiredService<SchedoraMcpTools>();
+
+        var found = Serialize(await tools.SearchProperties("12A/95 Queen Street Auckland"));
+        Assert.Equal(1, found.GetProperty("Count").GetInt32());
+        Assert.Equal(property.Id, found.GetProperty("Properties")[0].GetProperty("Id").GetInt32());
+        Assert.Equal(1, Serialize(await tools.ListInspectionHistory(addressQuery: "95 queen street")).GetProperty("Count").GetInt32());
+        Assert.Equal(1, Serialize(await tools.SearchTenantContacts("+64 21 123 4567")).GetProperty("Count").GetInt32());
+        Assert.Equal(1, Serialize(await tools.SearchTenantContacts("95 queen street")).GetProperty("Count").GetInt32());
+        Assert.Equal(0, Serialize(await tools.SearchTenantContacts("021 999")).GetProperty("Count").GetInt32());
+    }
+
+    [Fact]
     public async Task ListTasksFiltersByNewZealandDate()
     {
         using var provider = CreateProvider();

@@ -7,7 +7,8 @@ import {
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import type { CombinedTask, TaskTypeConfig } from '../../types/api';
-import { formatTime, splitAddress } from './agenda';
+import { splitAddress } from '../../utils/address';
+import { formatTime } from './agenda';
 import { tagStyle } from './taskUi';
 
 export interface TaskActions {

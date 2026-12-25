@@ -27,6 +27,27 @@ public class InspectionTaskServiceDataSafetyTests
     }
 
     [Fact]
+    public async Task DeletingATaskThatAnotherRequestJustRemovedReportsNotFound()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var context = new AppDbContext(options);
+        var property = new Property { Address = "20 Current Road" };
+        context.Properties.Add(property);
+        await context.SaveChangesAsync();
+        var task = new InspectionTask { PropertyId = property.Id };
+        context.InspectionTasks.Add(task);
+        await context.SaveChangesAsync();
+
+        await using (var other = new AppDbContext(options))
+        {
+            other.InspectionTasks.Remove(await other.InspectionTasks.SingleAsync());
+            await other.SaveChangesAsync();
+        }
+
+        Assert.False(await CreateService(context).DeleteTaskAsync(task.Id));
+    }
+
+    [Fact]
     public async Task CreatingTaskForInactivePropertyIsRejected()
     {
         await using var context = CreateContext();

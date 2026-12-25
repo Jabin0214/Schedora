@@ -2,7 +2,8 @@ import React from 'react';
 import { Button } from 'antd';
 import type { Dayjs } from 'dayjs';
 import type { CombinedTask } from '../../types/api';
-import { followUpTimes, formatTime, splitAddress, visitsOnDay } from './agenda';
+import { splitAddress } from '../../utils/address';
+import { followUpTimes, formatTime, visitsOnDay } from './agenda';
 
 interface DayPlanProps {
   /** All open tasks. */

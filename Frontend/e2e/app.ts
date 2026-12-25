@@ -78,25 +78,26 @@ export async function openPage(page: Page, path: string) {
 export const taskRow = (page: Page, address: string): Locator =>
   page.locator('.task-row').filter({ hasText: address });
 
-export async function chooseTaskAction(page: Page, address: string, action: string) {
-  await taskRow(page, address).getByRole('button', { name: /^More actions/ }).click();
-  await page.getByRole('menuitem', { name: action }).click();
+async function chooseAction(page: Page, row: Locator, action: string) {
+  await row.getByRole('button', { name: /^More actions/ }).click();
+  await page.getByRole('menuitem', { name: new RegExp(`${action}$`) }).click();
 }
+
+export const chooseTaskAction = (page: Page, address: string, action: string) =>
+  chooseAction(page, taskRow(page, address), action);
 
 export const inspectCard = (page: Page, taskId: number): Locator => page.locator(`#inspect-task-${taskId}`);
 
 export const historyRow = (page: Page, address: string): Locator =>
-  page.locator('tr, .record-row').filter({ hasText: address });
+  page.locator('.history-row').filter({ hasText: address });
 
-export async function deleteHistoryRecord(page: Page, address: string) {
-  await historyRow(page, address).getByRole('button', { name: 'Delete record' }).click();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
-}
+export const chooseRecordAction = (page: Page, address: string, action: string) =>
+  chooseAction(page, historyRow(page, address), action);
 
 /** Chooses a CSV file on the Contacts page and waits for the summary of what would change. */
 export async function checkContactsCsv(page: Page, csv: string): Promise<Locator> {
+  await page.getByRole('button', { name: /Import CSV$/ }).click();
   await page.locator('input[type=file]').setInputFiles({ name: 'tenants.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-  await page.getByRole('button', { name: 'Check CSV' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('contact rows ready');
   return dialog;

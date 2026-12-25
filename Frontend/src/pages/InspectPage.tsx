@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, InputNumber } from 'antd';
-import { CheckCircleOutlined, ClockCircleOutlined, CopyOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, CopyOutlined, DownOutlined, EnvironmentOutlined, PhoneOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api';
 import dayjs from 'dayjs';
 import { DateTimePicker } from '../components/DateTimePicker';
 import { LoadFailed } from '../components/LoadFailed';
+import { RefreshButton } from '../components/RefreshButton';
+import { IndTitle } from '../components/shared';
+import { splitAddress } from '../utils/address';
+import { findNextVisit, formatTime } from './tasks/agenda';
 import { useTasks } from '../hooks/useTasks';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import { useTemplates } from '../hooks/useTemplates';
@@ -15,6 +19,8 @@ import { USERNAME_KEY } from '../auth/session';
 import { clearInspectDraft, readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
 import type { InspectDraft } from '../utils/inspectDraft';
 import { getInspectionRecord, withInspectionRecord } from '../utils/inspectionRecordNotes';
+import { buildDirectionsLink } from '../utils/tenantPhone';
+import { TenantContactModal } from './inspect/TenantContactModal';
 import { toRecentYear } from '../utils/typedDate';
 import type {
   AiInspectionPolishResponse,
@@ -24,12 +30,16 @@ import type {
   TaskCompletionRequest,
 } from '../types/api';
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 interface InspectCardProps {
   task: CombinedTask;
   isPast: boolean;
+  /** Only one card is open, so that the page stays short on a phone. */
+  isOpen: boolean;
+  onToggle: () => void;
   typeName: string;
+  typeColor?: string;
   templateOptions: Array<{ id: number; name: string; text: string }>;
   templateLoading: boolean;
   templateError: unknown;
@@ -39,7 +49,10 @@ interface InspectCardProps {
 const InspectCard: React.FC<InspectCardProps> = ({
   task,
   isPast,
+  isOpen,
+  onToggle,
   typeName,
+  typeColor,
   templateOptions,
   templateLoading,
   templateError,
@@ -73,6 +86,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
   const [aiLoading, setAiLoading] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [insertLoading, setInsertLoading] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [completeLoading, setCompleteLoading] = useState(false);
   const copy = async (label: string, text: string) => {
@@ -187,7 +201,8 @@ const InspectCard: React.FC<InspectCardProps> = ({
     }
   };
 
-  const dateLabel = task.scheduledAt ? dayjs(task.scheduledAt).format('MM-DD') : '';
+  const { street, area } = splitAddress(task.propertyAddress);
+  const hasDraft = Boolean(tenantNotes.trim() || landlordNotes.trim() || aiResult);
 
   const aiTextBlock = (label: string, text: string) => (
     <div className="inspect-ai-block">
@@ -205,37 +220,50 @@ const InspectCard: React.FC<InspectCardProps> = ({
 
   return (
     <Card size="small" className="inspect-card" id={`inspect-task-${task.id}`}>
-      <div className="inspect-card-topline">
-        <div className="inspect-card-meta">
-          <Tag className="inspect-date-tag" icon={<ClockCircleOutlined />}>
-            {dateLabel || 'No date'}
-          </Tag>
-          <Tag className="inspect-type-tag">{typeName}</Tag>
-          <Tag color={task.isBillable ? 'gold' : 'green'} className="inspect-type-tag">
-            {task.isBillable ? 'Charged' : 'Free'}
-          </Tag>
-        </div>
-        {isPast && <Text type="secondary" className="inspect-wrap-up-text">To wrap up</Text>}
+      <button type="button" className="inspect-card-head" aria-expanded={isOpen} onClick={onToggle}>
+        <span className="inspect-card-time">
+          {isPast && <span className="task-time-day">{dayjs(task.scheduledAt).format('D MMM')}</span>}
+          {formatTime(task.scheduledAt)}
+        </span>
+        <span className="inspect-card-title">
+          <span className="inspect-address">{street}</span>
+          {area && <span className="task-area">{area}</span>}
+          <span className="inspect-card-meta">
+            <Tag color={typeColor}>{typeName}</Tag>
+            <Tag color={task.isBillable ? 'gold' : undefined}>{task.isBillable ? 'Charged' : 'Free'}</Tag>
+            {!isOpen && hasDraft && <span>有草稿</span>}
+            {!isOpen && savedNotes.trim() && <span>有备注</span>}
+          </span>
+        </span>
+        <DownOutlined className="inspect-card-arrow" />
+      </button>
+      <div className="inspect-card-body" hidden={!isOpen}>
+      <div className="inspect-quick-actions">
+        {task.propertyAddress && (
+          <Button icon={<EnvironmentOutlined />} href={buildDirectionsLink(task.propertyAddress)} target="_blank" rel="noreferrer">
+            导航
+          </Button>
+        )}
+        {task.propertyId != null && (
+          <Button icon={<PhoneOutlined />} onClick={() => setContactOpen(true)}>联系租客</Button>
+        )}
+        {task.propertyAddress && (
+          <Button icon={<CopyOutlined />} onClick={() => copy('地址', task.propertyAddress ?? '')}>复制地址</Button>
+        )}
       </div>
-      <Text
-        strong
-        className="inspect-address"
-        onClick={async () => {
-          const addr = task.propertyAddress;
-          if (!addr) return;
-          try {
-            await navigator.clipboard.writeText(addr);
-            message.success('地址已复制');
-          } catch {
-            message.error('复制失败');
-          }
-        }}
-      >
-        {task.propertyAddress ?? '(no address)'}
-      </Text>
+      {contactOpen && task.propertyId != null && (
+        <TenantContactModal
+          propertyId={task.propertyId}
+          address={task.propertyAddress ?? ''}
+          onClose={() => setContactOpen(false)}
+        />
+      )}
       {savedNotes.trim() && (
         <div className="inspect-saved-notes">
-          <Text type="secondary" style={{ fontSize: 12 }}>已保存的备注 / 检查记录</Text>
+          <div className="inspect-saved-notes-head">
+            <Text type="secondary">已保存的备注 / 检查记录</Text>
+            <Button size="small" icon={<CopyOutlined />} onClick={copyNotes}>复制检查记录</Button>
+          </div>
           <div className="inspect-saved-notes-text">{savedNotes}</div>
         </div>
       )}
@@ -265,16 +293,11 @@ const InspectCard: React.FC<InspectCardProps> = ({
         {draftSaveFailed ? '自动保存失败，当前浏览器无法保存草稿，请先复制备份' : '草稿自动保存在此浏览器，刷新后可恢复'}
       </Text>
       <div className="inspect-actions">
-        <div className="inspect-template-strip" aria-label="Inspection templates">
+        <div className="inspect-quick-actions">
+          {/* Template ids are a separate numbering from task type ids, so never pick one by task.type. */}
           {templateOptions.map(template => (
-            <Button
-              key={template.id}
-              className="inspect-template-button"
-              size="small"
-              icon={<CopyOutlined />}
-              onClick={() => copyTemplate(template.name, template.text)}
-            >
-              {template.name}
+            <Button key={template.id} icon={<CopyOutlined />} onClick={() => copyTemplate(template.name, template.text)}>
+              {template.name} 模板
             </Button>
           ))}
         </div>
@@ -284,14 +307,6 @@ const InspectCard: React.FC<InspectCardProps> = ({
             查看上次 AI 结果
           </Button>
         )}
-        <Button
-          className="inspect-action-button inspect-copy-notes-button"
-          size="middle"
-          icon={<CopyOutlined />}
-          onClick={copyNotes}
-        >
-          复制检查记录
-        </Button>
         <Button
           className="inspect-action-button"
           size="middle"
@@ -322,6 +337,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
         </Space>
       </div>
       {aiResult?.summary && <Text type="secondary" className="inspect-ai-summary">{aiResult.summary}</Text>}
+      </div>
       <Modal
         open={completeOpen}
         title="Complete Task"
@@ -402,63 +418,71 @@ const InspectPage: React.FC = () => {
     }));
   }, [templates]);
 
-  const items = useMemo(() => {
-    const overdue = overdueTasks.map(t => ({ task: t, isPast: true }));
-    const today = todayTasks.map(t => ({ task: t, isPast: false }));
-    return [...overdue, ...today].sort((a, b) => {
-      const da = a.task.scheduledAt ? dayjs(a.task.scheduledAt).valueOf() : 0;
-      const db = b.task.scheduledAt ? dayjs(b.task.scheduledAt).valueOf() : 0;
-      return da - db;
-    });
-  }, [overdueTasks, todayTasks]);
+  // Today first: that is the work at hand. Visits to wrap up wait below it.
+  const sections = [
+    { title: 'Today', isPast: false, tasks: todayTasks },
+    { title: 'To wrap up', isPast: true, tasks: overdueTasks },
+  ].filter(section => section.tasks.length > 0);
+  const items = [...todayTasks, ...overdueTasks];
 
   // "Report" on the Tasks page opens this page at that task.
   const [searchParams] = useSearchParams();
-  const linkedTaskId = searchParams.get('task');
-  const isLinkedTaskShown = items.some(({ task }) => String(task.id) === linkedTaskId);
+  const linkedTaskId = Number(searchParams.get('task'));
+  const isLinkedTaskShown = items.some(task => task.id === linkedTaskId);
+
+  // undefined until the user opens or closes a card; null when they closed the open one.
+  const [chosenId, setChosenId] = useState<number | null>();
+  const defaultId = isLinkedTaskShown ? linkedTaskId : (findNextVisit(todayTasks) ?? items[0])?.id;
+  // After a task is done its card is gone, and the next one opens.
+  const openId = chosenId === null || items.some(task => task.id === chosenId) ? chosenId : defaultId;
+
   useEffect(() => {
     if (isLinkedTaskShown) document.getElementById(`inspect-task-${linkedTaskId}`)?.scrollIntoView();
   }, [isLinkedTaskShown, linkedTaskId]);
 
   return (
     <div className="inspect-page">
-      <div className="inspect-page-header">
-        <div>
-          <Title level={4} className="inspect-page-title">Inspect</Title>
-          <Text type="secondary" className="inspect-page-subtitle">
-            {items.length > 0 ? `${items.length} for today or to wrap up` : 'Field notes workspace'}
-          </Text>
+      <div className="page-toolbar">
+        <IndTitle>Inspect</IndTitle>
+        <div className="page-toolbar-actions">
+          <RefreshButton loading={loading} onClick={fetchTasks} />
         </div>
       </div>
 
       {loadFailed && <LoadFailed what="inspections" onRetry={fetchTasks} loading={loading} />}
 
-      {loading && items.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: 48 }}>
-          <Spin />
-        </div>
-      ) : items.length === 0 ? (
-        !loadFailed && <Empty description="今天没有需要检查的任务" style={{ marginTop: 48 }} />
-      ) : (
-        <div className="inspect-list">
-          {items.map(({ task, isPast }) => {
-            const typeName = getType(task.type)?.name ?? `Type ${task.type ?? '?'}`;
-
-            return (
-              <InspectCard
-                key={task.id}
-                task={task}
-                isPast={isPast}
-                typeName={typeName}
-                templateOptions={templateOptions}
-                templateLoading={templatesLoading}
-                templateError={templatesError}
-                onComplete={completeInspectionTask}
-              />
-            );
-          })}
-        </div>
-      )}
+      {items.length === 0 ? (
+        loading
+          ? <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>
+          : !loadFailed && <Empty description="今天没有需要检查的任务" style={{ marginTop: 48 }} />
+      ) : sections.map(section => (
+        <section className="tasks-block" key={section.title}>
+          <div className="inspect-section-head">
+            <h2>{section.title}</h2>
+            <span className="tasks-count">{section.tasks.length}</span>
+          </div>
+          <div className="inspect-list">
+            {section.tasks.map(task => {
+              const type = getType(task.type);
+              return (
+                <InspectCard
+                  key={task.id}
+                  task={task}
+                  isPast={section.isPast}
+                  isOpen={task.id === openId}
+                  onToggle={() => setChosenId(task.id === openId ? null : task.id)}
+                  typeName={type?.name ?? `Type ${task.type ?? '?'}`}
+                  typeColor={type?.color}
+                  templateOptions={templateOptions}
+                  templateLoading={templatesLoading}
+                  templateError={templatesError}
+                  onComplete={completeInspectionTask}
+                />
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   );
 };

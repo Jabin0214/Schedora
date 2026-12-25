@@ -31,7 +31,7 @@ test('import tenants, then replace a changed one and remove one who left', async
   expect(await api.contacts(stays.id)).toMatchObject([{ phone: '021 000 111', email: 'first@example.com' }]);
 
   await page.reload();
-  await page.getByPlaceholder(/^Search address, phone/).fill(leaves.address);
+  await page.getByLabel('Search tenant contacts').fill(leaves.address);
   await expect(page.getByText('021 000 222')).toBeVisible();
   await expect(page.getByText('021 000 111')).toBeHidden();
 

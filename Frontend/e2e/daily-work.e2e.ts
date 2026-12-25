@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { InspectionType } from '../src/types/api';
 import {
-  Api, choose, chooseTaskAction, deleteHistoryRecord, historyRow, inspectCard, nzTime, openPage, taskRow, typeTime,
+  Api, choose, chooseRecordAction, chooseTaskAction, historyRow, inspectCard, nzTime, openPage, taskRow, typeTime,
 } from './app';
 
 let api: Api;
@@ -127,13 +127,18 @@ test('finish a visit on the Tasks page, then correct and delete it in History', 
   await expect(row).toContainText('Move Out');
   await expect(row).toContainText('2x');
 
-  await row.getByText('Move Out').dblclick();
-  await page.getByPlaceholder('0.00').fill('12');
-  await page.getByRole('button', { name: /^Save/ }).click();
+  await chooseRecordAction(page, property.address, 'Edit');
+  const edit = page.getByRole('dialog', { name: 'Edit Record' });
+  await edit.getByLabel('Parking fee').fill('12');
+  await typeTime(edit.getByLabel('Date and time'), nzTime(-2, '11:00').format('YYYY-MM-DD HH:mm'));
+  await edit.getByRole('button', { name: 'Save' }).click();
   await expect(row).toContainText('$12.00');
-  expect(await api.records(property.id)).toMatchObject([{ type: 1, parkingFee: 12, workUnits: 2, notes: 'Oven was dirty' }]);
+  const records = await api.records(property.id);
+  expect(records).toMatchObject([{ type: 1, parkingFee: 12, workUnits: 2, notes: 'Oven was dirty' }]);
+  expect(new Date(records[0].executionDate)).toEqual(nzTime(-2, '11:00').toDate());
 
-  await deleteHistoryRecord(page, property.address);
+  await chooseRecordAction(page, property.address, 'Delete');
+  await page.getByRole('dialog', { name: 'Delete this record?' }).getByRole('button', { name: 'Delete' }).click();
   await expect(row).toBeHidden();
   expect(await api.records(property.id)).toEqual([]);
 });
