@@ -114,7 +114,8 @@ export const TaskDrawer: React.FC<TaskDrawerProps> = ({
         <Form.Item label="Time" style={{ marginBottom: 8 }} name="scheduledAt" normalize={value => toUpcomingYear(value)}>
           <DatePicker
             showTime={{ format: 'HH:mm', minuteStep: 5 }}
-            format={['ddd D MMM YYYY, HH:mm', 'MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']}
+            // No weekday: dayjs cannot parse one, and Enter would then not accept a typed time.
+            format={['D MMM YYYY, HH:mm', 'MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']}
             placeholder="No time yet"
             style={{ width: '100%' }}
           />

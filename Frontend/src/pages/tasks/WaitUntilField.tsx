@@ -18,8 +18,8 @@ export const WaitUntilField: React.FC<WaitUntilFieldProps> = ({ onPick }) => (
       normalize={value => toUpcomingYear(value)}
     >
       <DatePicker
-        format={['ddd D MMM YYYY', 'YYYY-MM-DD', 'MM-DD', 'MM/DD', 'M/D']}
-        disabledDate={day => day.isBefore(dayjs(), 'day')}
+        // No weekday: dayjs cannot parse one, and Enter would then not accept a typed date.
+        format={['D MMM YYYY', 'YYYY-MM-DD', 'MM-DD', 'MM/DD', 'M/D']}
         placeholder="For example, when the tenant is back"
         style={{ width: '100%' }}
       />
