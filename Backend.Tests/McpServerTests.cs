@@ -99,6 +99,52 @@ public class McpServerTests
     }
 
     [Fact]
+    public async Task NewTaskFollowsTheBillingCycleUnlessTold()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var charged = new Property { Address = "1 Charged Street", BillingPolicy = BillingPolicy.ThreeMonthToggle };
+        var isNew = new Property { Address = "2 New Street", BillingPolicy = BillingPolicy.ThreeMonthToggle };
+        var free = new Property { Address = "3 Free Street", BillingPolicy = BillingPolicy.SixMonthFree };
+        db.Properties.AddRange(charged, isNew, free);
+        db.TaskTypes.Add(new TaskType { Id = 2, Name = "Routine" });
+        await db.SaveChangesAsync();
+        db.InspectionRecords.AddRange(
+            new InspectionRecord { PropertyId = charged.Id, Type = InspectionType.Routine, IsCharged = true, ExecutionDate = DateTimeOffset.UtcNow.AddDays(-90) },
+            // A free viewing in between does not take a turn.
+            new InspectionRecord { PropertyId = charged.Id, Type = (InspectionType)5, IsCharged = false, ExecutionDate = DateTimeOffset.UtcNow.AddDays(-5) });
+        await db.SaveChangesAsync();
+        var tools = provider.GetRequiredService<SchedoraMcpTools>();
+        async Task<bool> Billable(int propertyId, bool? isBillable = null) =>
+            Serialize(await tools.CreateTask(propertyId, 2, isBillable: isBillable)).GetProperty("Task").GetProperty("IsBillable").GetBoolean();
+
+        Assert.False(await Billable(charged.Id));
+        Assert.True(await Billable(isNew.Id));
+        Assert.False(await Billable(free.Id));
+        Assert.True(await Billable(charged.Id, isBillable: true));
+    }
+
+    [Fact]
+    public async Task ScheduledTaskCannotBeGivenAWaitDateSilently()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var property = new Property { Address = "12 Queen Street" };
+        db.Properties.Add(property);
+        db.TaskTypes.Add(new TaskType { Id = 2, Name = "Routine" });
+        await db.SaveChangesAsync();
+        var task = new InspectionTask { PropertyId = property.Id, Type = InspectionType.Routine, ScheduledAt = DateTimeOffset.UtcNow };
+        db.InspectionTasks.Add(task);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var tools = provider.GetRequiredService<SchedoraMcpTools>();
+
+        await Assert.ThrowsAsync<McpException>(() => tools.UpdateTask(task.Id, waitUntil: "2027-01-20"));
+        var updated = Serialize(await tools.UpdateTask(task.Id, clearSchedule: true, waitUntil: "2027-01-20"));
+        Assert.Equal("2027-01-20", updated.GetProperty("Task").GetProperty("WaitUntil").GetString());
+    }
+
+    [Fact]
     public async Task SearchesFindOtherSpellingsOfAddressAndPhone()
     {
         using var provider = CreateProvider();

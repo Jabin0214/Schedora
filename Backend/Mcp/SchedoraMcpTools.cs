@@ -196,7 +196,7 @@ public sealed class SchedoraMcpTools
         [Description("Property id.")] int propertyId,
         [Description("Task type id from list_task_types (default task types: 0 Move In, 1 Move Out, 2 Routine, 3 Other).")] int typeId,
         [Description("When the inspection is scheduled, ISO 8601. Without an offset it is treated as New Zealand local time, e.g. '2026-12-22T10:30'. Omit to leave unscheduled.")] string? scheduledAt = null,
-        [Description("Whether this inspection is billable to the owner.")] bool isBillable = false,
+        [Description("Whether this inspection is billable to the owner. Leave out unless the user said so: Schedora then follows the property's billing cycle, as its Add task form does.")] bool? isBillable = null,
         [Description("Free-text notes for the inspector.")] string? notes = null,
         [Description("For an unscheduled task: the first day to arrange the visit, yyyy-MM-dd (NZ date), for example when the tenant is back. Not an appointment. Ignored when scheduledAt is set.")] string? waitUntil = null,
         CancellationToken cancellationToken = default)
@@ -209,7 +209,7 @@ public sealed class SchedoraMcpTools
                 PropertyId = propertyId,
                 Type = typeId,
                 ScheduledAt = scheduled?.ToUniversalTime().ToString("O"),
-                IsBillable = isBillable,
+                IsBillable = isBillable ?? await SuggestBillableAsync(propertyId, cancellationToken),
                 Notes = NormalizeNotes(notes),
                 WaitUntil = waitUntil,
             });
@@ -246,6 +246,8 @@ public sealed class SchedoraMcpTools
             newSchedule = null;
         else if (!string.IsNullOrWhiteSpace(scheduledAt))
             newSchedule = ParseNzDateTime(scheduledAt, nameof(scheduledAt));
+        else if (newSchedule != null && !string.IsNullOrWhiteSpace(waitUntil))
+            throw new McpException($"Task {taskId} already has a scheduled time, so it cannot wait. Pass clearSchedule=true as well to remove the time.");
 
         try
         {
@@ -559,6 +561,22 @@ public sealed class SchedoraMcpTools
 
     private static string? NormalizeNotes(string? notes) =>
         string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
+
+    /// <summary>Same rule as getSuggestedBillable in the web app: charged and free routine inspections take turns.</summary>
+    private async Task<bool> SuggestBillableAsync(int propertyId, CancellationToken cancellationToken)
+    {
+        var sixMonthFree = await _db.Properties
+            .AnyAsync(p => p.Id == propertyId && p.BillingPolicy == BillingPolicy.SixMonthFree, cancellationToken);
+        if (sixMonthFree) return false;
+
+        var since = DateTimeOffset.UtcNow.AddDays(-364);
+        var lastRoutineWasCharged = await _db.InspectionRecords
+            .Where(r => r.PropertyId == propertyId && r.Type == InspectionType.Routine && r.ExecutionDate >= since)
+            .OrderByDescending(r => r.ExecutionDate)
+            .Select(r => (bool?)r.IsCharged)
+            .FirstOrDefaultAsync(cancellationToken);
+        return lastRoutineWasCharged != true;
+    }
 
     private async Task<List<int>> FindPropertyIdsAsync(string query, CancellationToken cancellationToken)
     {
