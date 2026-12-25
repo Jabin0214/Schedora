@@ -36,6 +36,7 @@ export function useTasks() {
     propertyAddress: task.propertyAddress,
     propertyBillingPolicy: task.billingPolicy as BillingPolicy,
     scheduledAt: task.scheduledAt,
+    waitUntil: task.waitUntil,
     type: task.type,
     isBillable: task.isBillable,
     notes: task.notes,
@@ -118,7 +119,7 @@ export function useTasks() {
     return result;
   }, [executeApi, fetchTasks]);
 
-  const { overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks } = useMemo(
+  const { overdueTasks, todayTasks, tomorrowTasks, upcomingTasks, unscheduledTasks, waitingTasks } = useMemo(
     () => bucketTasks(combinedTasks, dayjs(day)),
     [combinedTasks, day]
   );
@@ -147,6 +148,7 @@ export function useTasks() {
     tomorrowTasks,
     upcomingTasks,
     unscheduledTasks,
+    waitingTasks,
     fetchTasks,
     createInspectionTask,
     updateInspectionTask,

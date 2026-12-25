@@ -194,7 +194,7 @@ using (var scope = app.Services.CreateScope())
             logger.LogInformation("✅ Property condition column ready");
 
             await db.Database.ExecuteSqlRawAsync(DatabaseStartupSql.InspectionTasksTableSql);
-            logger.LogInformation("✅ Inspection task notes column ready");
+            logger.LogInformation("✅ Inspection task notes and wait-until columns ready");
 
             await db.Database.ExecuteSqlRawAsync(DatabaseStartupSql.InspectionRecordsTableSql);
             logger.LogInformation("✅ Inspection record notes and work units columns ready");
