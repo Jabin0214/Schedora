@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using InspectionApi.Data;
 using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
+using InspectionApi.Services;
 using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 
@@ -63,7 +64,12 @@ namespace InspectionApi.Controllers
                 else if (!string.IsNullOrWhiteSpace(address))
                 {
                     // 按地址搜索（忽略日期范围）
-                    query = query.Where(r => r.Property != null && r.Property.Address.ToLower().Contains(address.ToLower()));
+                    var properties = await _context.Properties.Select(p => new { p.Id, p.Address }).ToListAsync();
+                    var matchingIds = properties
+                        .Where(p => ContactSearch.AddressMatches(p.Address, address))
+                        .Select(p => p.Id)
+                        .ToList();
+                    query = query.Where(r => matchingIds.Contains(r.PropertyId));
                 }
                 else
                 {

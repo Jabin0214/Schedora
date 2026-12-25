@@ -36,6 +36,26 @@ public class InspectionRecordsControllerDataSafetyTests
         Assert.Equal(second.Id, (await context.InspectionRecords.SingleAsync()).Id);
         Assert.IsType<NotFoundObjectResult>(await controller.DeleteInspectionRecord(first.Id));
     }
+
+    [Fact]
+    public async Task AddressSearchFindsOtherSpellingsOfTheStreet()
+    {
+        await using var context = CreateContext();
+        var wanted = new Property { Address = "12A/95 Queen St, Auckland" };
+        var other = new Property { Address = "7 King Street" };
+        context.Properties.AddRange(wanted, other);
+        await context.SaveChangesAsync();
+        context.InspectionRecords.AddRange(
+            new InspectionRecord { PropertyId = wanted.Id, ExecutionDate = DateTimeOffset.UtcNow },
+            new InspectionRecord { PropertyId = other.Id, ExecutionDate = DateTimeOffset.UtcNow });
+        await context.SaveChangesAsync();
+        var controller = new InspectionRecordsController(context, NullLogger<InspectionRecordsController>.Instance);
+
+        var result = Assert.IsType<OkObjectResult>((await controller.GetInspectionRecords(null, null, "95 queen street", null)).Result);
+
+        Assert.Single(Assert.IsAssignableFrom<System.Collections.IEnumerable>(result.Value).Cast<object>());
+    }
+
     [Fact]
     public async Task UpdateInspectionRecordRejectsMissingTaskType()
     {

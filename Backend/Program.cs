@@ -168,12 +168,15 @@ using (var scope = app.Services.CreateScope())
                     ""DisplayOrder"" integer               NOT NULL DEFAULT 0,
                     CONSTRAINT ""PK_TaskTypes"" PRIMARY KEY (""Id"")
                 );
-                INSERT INTO ""TaskTypes"" (""Id"", ""Name"", ""Color"", ""DisplayOrder"") VALUES
+                -- Only into an empty table: a type deleted on the Config page must not come back.
+                INSERT INTO ""TaskTypes"" (""Id"", ""Name"", ""Color"", ""DisplayOrder"")
+                SELECT * FROM (VALUES
                     (0, 'Move In',  'cyan',    0),
                     (1, 'Move Out', 'gold',    1),
                     (2, 'Routine',  'green',   2),
                     (3, 'Other',    'default', 3)
-                ON CONFLICT (""Id"") DO NOTHING;
+                ) AS defaults
+                WHERE NOT EXISTS (SELECT 1 FROM ""TaskTypes"");
             ");
             logger.LogInformation("✅ TaskTypes table ready");
 

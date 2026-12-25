@@ -90,7 +90,7 @@ namespace InspectionApi.Controllers
             }
             var property = new Property
             {
-                Address = dto.Address,
+                Address = dto.Address.Trim(),
                 OwnerName = ownerName,
                 IsActive = dto.IsActive,
                 PropertyCondition = dto.PropertyCondition,
@@ -135,7 +135,7 @@ namespace InspectionApi.Controllers
             }
             else if (ownerChanged)
                 billingPolicy = BillingPolicy.ThreeMonthToggle;
-            existing.Address = dto.Address;
+            existing.Address = dto.Address.Trim();
             existing.OwnerName = ownerName;
             existing.IsActive = isActive;
             existing.PropertyCondition = dto.PropertyCondition;

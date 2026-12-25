@@ -42,6 +42,22 @@ public class TaskTypeValidationTests
     }
 
     [Fact]
+    public async Task NewTypeGoesLastAfterAnEarlierTypeWasDeleted()
+    {
+        await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        context.TaskTypes.AddRange(
+            new TaskType { Id = 0, Name = "Move In", DisplayOrder = 0 },
+            new TaskType { Id = 4, Name = "Appliance", DisplayOrder = 4 });
+        await context.SaveChangesAsync();
+
+        await new TaskTypesController(context, NullLogger<TaskTypesController>.Instance)
+            .PostTaskType(new TaskTypeCreateDto { Name = "Viewing", Color = "blue" });
+
+        Assert.Equal(5, (await context.TaskTypes.SingleAsync(t => t.Name == "Viewing")).DisplayOrder);
+    }
+
+    [Fact]
     public void TaskTypeUpdateRejectsNegativeDisplayOrder()
     {
         var dto = new TaskTypeUpdateDto
