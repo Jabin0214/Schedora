@@ -1,4 +1,5 @@
 using InspectionApi.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Tests;
 
@@ -75,5 +76,15 @@ public class DatabaseStartupSqlTests
         Assert.Contains("information_schema.columns", sql);
         Assert.Contains("WHEN \"Type\" IN (0, 1) THEN 2", sql);
         Assert.Contains("ALTER COLUMN \"WorkUnits\" SET NOT NULL", sql);
+    }
+
+    [Fact]
+    public void RowLevelSecurityCoversEveryTable()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=unused").Options;
+        using var db = new AppDbContext(options);
+
+        foreach (var entity in db.Model.GetEntityTypes())
+            Assert.Contains($"'{entity.GetTableName()}'", DatabaseStartupSql.RowLevelSecuritySql);
     }
 }

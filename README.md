@@ -57,6 +57,7 @@ Important frontend files:
 Additional developer notes:
 
 - `docs/DEVELOPMENT.md`: feature workflow notes, database startup conventions, CSV import rules, and release checklist
+- `docs/BACKUP.md`: how to back up the database, schedule it, and restore it
 
 ## Requirements
 
@@ -98,7 +99,7 @@ Notes:
 - `appsettings.local.json` and `google-credentials.json` are excluded from publish output; production secrets must be configured through hosting environment settings.
 - `Jwt:Secret` must be at least 32 characters. Generate a unique random value for each deployment and never commit it.
 - JWT sessions default to 24 hours. `Jwt:ExpiryHours` must be greater than 0 and no more than 720 hours; explicit overrides within that range remain supported.
-- Login is limited to five attempts per source address per minute. The local Cloudflare Tunnel client address is read from `CF-Connecting-IP` only when the immediate connection is loopback, preventing public callers from spoofing the rate-limit key. Rejected requests return HTTP 429 with a retry hint.
+- Login is limited to five attempts per source address (per /64 network for IPv6) per minute. The local Cloudflare Tunnel client address is read from `CF-Connecting-IP` only when the immediate connection is loopback, preventing public callers from spoofing the rate-limit key. Rejected requests return HTTP 429 with a retry hint.
 - If Google sync is enabled, place the credential file in `Backend/` unless you configure a different path.
 - The AI inspection feature uses an OpenAI-compatible chat completions endpoint. The defaults are set for DeepSeek, and only `Ai:ApiKey` is required for local use.
 - The frontend uses `VITE_API_BASE_URL` and defaults to same-origin `/api`. Local Vite development proxies `/api` to the ASP.NET backend.
@@ -196,7 +197,7 @@ npm run dev
 Default local URLs:
 
 - Backend: `http://localhost:5097`
-- Swagger: `http://localhost:5097/swagger`
+- Swagger: `http://localhost:5097/swagger` (only from the same machine, not through the tunnel)
 - Frontend dev server: `http://localhost:3000`
 
 If needed:

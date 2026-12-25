@@ -543,9 +543,9 @@ namespace InspectionApi.Services
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning(
-                    "AI task draft request failed with {StatusCode}: {Body}",
+                    "AI task draft request failed with {StatusCode}: {Error}",
                     (int)response.StatusCode,
-                    responseBody);
+                    AiProviderError.Describe(responseBody));
                 throw new InvalidOperationException("AI provider request failed.");
             }
 

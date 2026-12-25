@@ -48,14 +48,18 @@ public class AuthController : ControllerBase
             return StatusCode(500, new { message = "认证未配置，请联系管理员" });
         }
 
-        if (request.Username != expectedUsername || request.Password != expectedPassword)
+        // Both are always checked, so the reply takes as long for a wrong name as for a wrong password.
+        var usernameMatches = CredentialCheck.Matches(request.Username, expectedUsername);
+        var passwordMatches = CredentialCheck.Matches(request.Password, expectedPassword);
+        if (!usernameMatches || !passwordMatches)
         {
-            _logger.LogWarning("Failed login attempt for user '{Username}'", request.Username);
+            // The typed name is not logged: a password is easily typed into the wrong box.
+            _logger.LogWarning("Failed login attempt from {ClientIp}", LoginRateLimitPolicy.GetPartitionKey(HttpContext));
             return Unauthorized(new { message = "用户名或密码错误" });
         }
 
-        var token = GenerateJwtToken(request.Username);
-        _logger.LogInformation("User '{Username}' logged in successfully", request.Username);
+        var token = GenerateJwtToken(expectedUsername);
+        _logger.LogInformation("User '{Username}' logged in successfully", expectedUsername);
         return Ok(token);
     }
 
