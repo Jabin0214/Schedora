@@ -1,4 +1,4 @@
-import { splitUnit } from '../pages/tasks/agenda';
+import { buildingKey, splitUnit } from '../pages/tasks/agenda';
 import type { DueInspection } from '../types/api';
 
 export function summarizeDue(items: DueInspection[]) {
@@ -28,7 +28,7 @@ export function groupByBuilding(items: DueInspection[]): DueBuilding[] {
   const groups = new Map<string, DueBuilding>();
   for (const item of items) {
     const { building } = splitUnit(item.address);
-    const key = building.toLowerCase().replace(/\s+/g, ' ');
+    const key = buildingKey(item.address);
     const group = groups.get(key);
     if (group) group.items.push(item);
     else groups.set(key, { building, items: [item] });

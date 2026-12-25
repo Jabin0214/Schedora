@@ -22,7 +22,7 @@ import { TenantEmailModal } from './tasks/TenantEmailModal';
 import { TaskDraftBar } from './tasks/TaskDraftBar';
 import { TaskDrawer } from './tasks/TaskDrawer';
 import { TaskRow } from './tasks/TaskRow';
-import { buildAgenda } from './tasks/agenda';
+import { buildAgenda, findNextVisit } from './tasks/agenda';
 import type { AgendaSection } from './tasks/agenda';
 import { copyText } from '../utils/copyText';
 import { toRecentYear } from '../utils/typedDate';
@@ -308,6 +308,7 @@ const TasksPage: React.FC = () => {
     () => buildAgenda({ overdueTasks, todayTasks, tomorrowTasks, upcomingTasks }),
     [overdueTasks, todayTasks, tomorrowTasks, upcomingTasks],
   );
+  const nextVisitId = findNextVisit(todayTasks)?.id;
   const scheduledCount = agenda.reduce((sum, section) => sum + section.tasks.length, 0);
 
   const renderRow = (task: CombinedTask, kind: AgendaSection['kind'] | 'unscheduled') => (
@@ -316,6 +317,7 @@ const TasksPage: React.FC = () => {
       task={task}
       kind={kind}
       type={getType(task.type)}
+      isNext={task.id === nextVisitId}
       onOpen={setEditingTask}
       onComplete={openCompleteModal}
       onCopy={copyTask}
@@ -438,6 +440,7 @@ const TasksPage: React.FC = () => {
         <TaskDrawer
           key={editingTask.id}
           task={editingTask}
+          tasks={tasks}
           properties={properties}
           propertyOptions={propertyOptions}
           typeOptions={typeOptions}
@@ -455,6 +458,7 @@ const TasksPage: React.FC = () => {
         open={isModalOpen}
         submitting={submitting}
         form={form}
+        tasks={tasks}
         propertyOptions={propertyOptions}
         typeOptions={typeOptions}
         selectedProperty={selectedProperty}

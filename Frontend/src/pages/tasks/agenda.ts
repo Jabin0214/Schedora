@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
+import { sortTasks } from '../../hooks/taskBuckets';
 import type { TaskBuckets } from '../../hooks/taskBuckets';
 import type { CombinedTask } from '../../types/api';
 
@@ -87,3 +88,39 @@ export const formatTime = (scheduledAt?: string): string => {
   const time = dayjs(scheduledAt);
   return time.hour() === 0 && time.minute() === 0 ? 'Time TBC' : time.format('h:mm a');
 };
+
+const hasTime = (task: CombinedTask) => formatTime(task.scheduledAt) !== 'Time TBC';
+
+/** The visit to go to next: the first one today that has not started. */
+export const findNextVisit = (todayTasks: CombinedTask[], now = dayjs()): CombinedTask | undefined =>
+  todayTasks.find(task => hasTime(task) && dayjs(task.scheduledAt).isAfter(now));
+
+export const visitsOnDay = (tasks: CombinedTask[], day: dayjs.Dayjs): CombinedTask[] =>
+  sortTasks(tasks.filter(task => task.scheduledAt && dayjs(task.scheduledAt).isSame(day, 'day')));
+
+/** Two addresses in the same building get the same key. */
+export const buildingKey = (address?: string): string =>
+  splitUnit(address).building.toLowerCase().replace(/\s+/g, ' ');
+
+/** Visits from today on in the building of this address, earliest first. */
+export function sameBuildingVisits(tasks: CombinedTask[], address?: string, now = dayjs()): CombinedTask[] {
+  if (!address) return [];
+  const key = buildingKey(address);
+  return sortTasks(tasks.filter(task =>
+    task.scheduledAt
+    && !dayjs(task.scheduledAt).isBefore(now, 'day')
+    && buildingKey(task.propertyAddress) === key));
+}
+
+/**
+ * Times for the next flat in a building that is already being visited: half an hour after the last
+ * visit of each day. When that visit has no time yet, only the day is suggested.
+ */
+export function followUpTimes(tasks: CombinedTask[], address?: string, now = dayjs()): dayjs.Dayjs[] {
+  const lastOfDay = new Map<string, dayjs.Dayjs>();
+  for (const visit of sameBuildingVisits(tasks, address, now)) {
+    const time = dayjs(visit.scheduledAt);
+    lastOfDay.set(time.format('YYYY-MM-DD'), hasTime(visit) ? time.add(30, 'minute') : time);
+  }
+  return Array.from(lastOfDay.values()).filter(time => time.isAfter(now));
+}

@@ -323,11 +323,30 @@
   font-size: 13px;
 }
 
-.task-tags {
+.task-line {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
+  align-items: baseline;
+  gap: 4px 6px;
+}
+
+.task-tags {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.task-line .task-address {
+  margin-right: 4px;
+}
+
+.task-row-next {
+  background: rgba(35, 131, 226, 0.07);
+}
+
+.task-next {
+  display: block;
+  color: var(--n-accent);
+  font-size: 13px;
 }
 
 .task-notes {
@@ -349,6 +368,50 @@
   align-items: center;
   gap: 4px;
   cursor: default;
+}
+
+.day-plan {
+  margin: -8px 0 20px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--n-bg-sidebar);
+  font-size: 13px;
+}
+
+.day-plan-nearby {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-plan-nearby + div {
+  margin-top: 8px;
+}
+
+.day-plan-title {
+  font-weight: 600;
+}
+
+.day-plan-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.day-plan-row span {
+  flex: 0 0 64px;
+  color: var(--n-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.due-search {
+  margin-top: 10px;
+}
+
+.due-visit {
+  color: var(--n-success);
+  font-size: 13px;
 }
 
 .due-filter {

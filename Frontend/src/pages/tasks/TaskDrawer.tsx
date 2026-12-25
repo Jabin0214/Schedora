@@ -3,6 +3,7 @@ import { Button, DatePicker, Drawer, Form, Input, Modal, Segmented, Select } fro
 import { CheckOutlined, DeleteOutlined, MailOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { CombinedTask, InspectionTaskUpdateRequest, Property } from '../../types/api';
+import { DayPlan } from './DayPlan';
 import { toUpcomingYear } from '../../utils/typedDate';
 
 interface SelectOption {
@@ -12,6 +13,8 @@ interface SelectOption {
 
 interface TaskDrawerProps {
   task: CombinedTask;
+  /** All open tasks, to show what else is planned that day. */
+  tasks: CombinedTask[];
   properties: Property[];
   propertyOptions: SelectOption[];
   typeOptions: SelectOption[];
@@ -25,13 +28,14 @@ interface TaskDrawerProps {
 
 /** Everything about one task in one place. Mount it with the task id as key. */
 export const TaskDrawer: React.FC<TaskDrawerProps> = ({
-  task, properties, propertyOptions, typeOptions, onSave, onClose, onComplete, onEmail, onDelete,
+  task, tasks, properties, propertyOptions, typeOptions, onSave, onClose, onComplete, onEmail, onDelete,
 }) => {
   const [form] = Form.useForm();
   const [modal, modalHolder] = Modal.useModal();
   const [saving, setSaving] = useState(false);
   const [changed, setChanged] = useState(false);
   const propertyId = Form.useWatch('propertyId', form) ?? task.propertyId;
+  const scheduledAt = Form.useWatch('scheduledAt', form);
   const property = properties.find(p => p.id === propertyId);
 
   const close = () => {
@@ -117,6 +121,13 @@ export const TaskDrawer: React.FC<TaskDrawerProps> = ({
           <Button size="small" onClick={() => moveTo(dayjs().add(1, 'day'))}>Tomorrow</Button>
           <Button size="small" onClick={() => moveTo(dayjs().add(7, 'day'))}>In a week</Button>
         </div>
+        <DayPlan
+          tasks={tasks}
+          taskId={task.id}
+          address={property?.address ?? task.propertyAddress}
+          value={scheduledAt}
+          onPick={time => { form.setFieldValue('scheduledAt', time); setChanged(true); }}
+        />
         <Form.Item name="notes" label="Notes">
           <Input.TextArea autoSize={{ minRows: 3, maxRows: 14 }} placeholder="Keys, parking, what to check" />
         </Form.Item>

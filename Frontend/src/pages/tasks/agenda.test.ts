@@ -2,7 +2,9 @@ import dayjs from 'dayjs';
 import { describe, expect, it } from 'vitest';
 import { bucketTasks } from '../../hooks/taskBuckets';
 import type { CombinedTask } from '../../types/api';
-import { buildAgenda, formatTime, splitAddress, splitUnit } from './agenda';
+import {
+  buildAgenda, findNextVisit, followUpTimes, formatTime, sameBuildingVisits, splitAddress, splitUnit, visitsOnDay,
+} from './agenda';
 
 // Tuesday
 const now = dayjs(new Date(2027, 0, 5, 12, 0));
@@ -63,5 +65,35 @@ describe('formatTime', () => {
   it('does not show midnight as a real time', () => {
     expect(formatTime(new Date(2027, 0, 5).toISOString())).toBe('Time TBC');
     expect(formatTime(new Date(2027, 0, 5, 13, 30).toISOString())).toBe('1:30 pm');
+  });
+});
+
+describe('planning helpers', () => {
+  const visit = (id: number, address: string, day: number, hour = 10) => ({ ...task(id, day, hour), propertyAddress: address });
+
+  it('finds the next visit today and skips visits without a time', () => {
+    expect(findNextVisit([task(1, 5, 0), task(2, 5, 9), task(3, 5, 14), task(4, 5, 16)], now)?.id).toBe(3);
+    expect(findNextVisit([task(2, 5, 9)], now)).toBeUndefined();
+  });
+
+  it('lists the visits of one day in order', () => {
+    expect(visitsOnDay([task(1, 6, 15), task(2, 7), task(3, 6, 9), task(4)], now.add(1, 'day')).map(t => t.id)).toEqual([3, 1]);
+  });
+
+  it('finds coming visits in the same building only', () => {
+    const tasks = [
+      visit(1, '5/8 Test Lane (Auckland City)', 8), visit(2, '9/8 test lane', 5, 9),
+      visit(3, '5/8 Test Lane', 4), visit(4, '5/18 Test Lane', 8),
+    ];
+    expect(sameBuildingVisits(tasks, '12/8 Test Lane', now).map(t => t.id)).toEqual([2, 1]);
+    expect(sameBuildingVisits(tasks, undefined, now)).toEqual([]);
+  });
+
+  it('suggests one time a day after the last visit in the building, and nothing in the past', () => {
+    const tasks = [
+      visit(1, '1/8 Test Lane', 5, 9), visit(2, '2/8 Test Lane', 8, 10),
+      visit(3, '3/8 Test Lane', 8, 11), visit(4, '4/8 Test Lane', 9, 0),
+    ];
+    expect(followUpTimes(tasks, '12/8 Test Lane', now).map(t => t.format('D HH:mm'))).toEqual(['8 11:30', '9 00:00']);
   });
 });

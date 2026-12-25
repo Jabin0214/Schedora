@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Button, Tag, Tooltip, Space } from 'antd';
 import {
   LeftOutlined, RightOutlined, CalendarOutlined,
-  DollarOutlined, WarningOutlined,
+  DollarOutlined,
 } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
@@ -192,12 +192,11 @@ const CalendarPage: React.FC = () => {
 
       {loadFailed && <LoadFailed what="tasks" onRetry={fetchTasks} loading={loading} />}
 
-      {/* ── Overdue banner ── */}
+      {/* ── Past visits, usually waiting for their report ── */}
       {overdueTasks.length > 0 && (
-        <div style={{ marginBottom: 12, padding: '8px 12px', background: 'rgba(224,62,62,0.05)', border: '1px solid #E03E3E', borderLeft: '3px solid #E03E3E', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <WarningOutlined style={{ color: '#E03E3E', fontSize: 13 }} />
-          <span style={{ fontSize: '13px', color: '#E03E3E', fontWeight: 500 }}>
-            {overdueTasks.length} overdue task{overdueTasks.length > 1 ? 's' : ''}
+        <div style={{ marginBottom: 12, padding: '8px 12px', background: '#F7F7F5', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '13px', color: '#37352F', fontWeight: 500 }}>
+            {overdueTasks.length} to wrap up
           </span>
           <span style={{ fontSize: '13px', color: '#787774' }}>
             — {overdueTasks.map(t => t.propertyAddress ?? `#${t.propertyId}`).join(' · ')}

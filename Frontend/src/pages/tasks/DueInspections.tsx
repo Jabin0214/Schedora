@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Segmented, Tag } from 'antd';
-import { MailOutlined, PlusOutlined } from '@ant-design/icons';
+import { Button, Input, Segmented, Tag } from 'antd';
+import { MailOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
 import api from '../../api';
@@ -8,7 +8,7 @@ import { API_ENDPOINTS } from '../../config/api';
 import { LoadFailed } from '../../components/LoadFailed';
 import type { CombinedTask, DueInspection } from '../../types/api';
 import { dueStatus, groupByBuilding, summarizeDue } from '../../utils/dueInspections';
-import { splitAddress, splitUnit } from './agenda';
+import { formatTime, sameBuildingVisits, splitAddress, splitUnit } from './agenda';
 import { tagStyle } from './taskUi';
 
 const WITHIN_DAYS = 30;
@@ -38,6 +38,7 @@ export const DueInspections: React.FC<DueInspectionsProps> = ({ tasks, onAddTask
   const [loading, setLoading] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
+  const [search, setSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [openBuildings, setOpenBuildings] = useState<string[]>([]);
   const requestRef = useRef(0);
@@ -67,8 +68,19 @@ export const DueInspections: React.FC<DueInspectionsProps> = ({ tasks, onAddTask
 
   const summary = summarizeDue(items);
 
-  const groups = groupByBuilding(items.filter(item => matches(item, filter)));
-  const shown = showAll ? groups : groups.slice(0, BUILDINGS_SHOWN);
+  const query = search.trim().toLowerCase();
+  const groups = groupByBuilding(items.filter(item =>
+    matches(item, filter) && item.address.toLowerCase().includes(query)));
+  const shown = showAll || query ? groups : groups.slice(0, BUILDINGS_SHOWN);
+
+  const renderVisit = (address: string) => {
+    const visit = sameBuildingVisits(tasks, address)[0];
+    return visit && (
+      <div className="due-visit">
+        Already visiting this building {dayjs(visit.scheduledAt).format('ddd D MMM')}, {formatTime(visit.scheduledAt)}
+      </div>
+    );
+  };
 
   const renderItem = (item: DueInspection, inBuilding: boolean) => {
     const status = dueStatus(item);
@@ -86,6 +98,7 @@ export const DueInspections: React.FC<DueInspectionsProps> = ({ tasks, onAddTask
             {item.lastInspectionDate && ` · last ${formatDate(item.lastInspectionDate)}`}
             {` · ${item.cycleMonths}-month cycle`}
           </div>
+          {!inBuilding && renderVisit(item.address)}
           {item.movedOutDate && <Tag style={tagStyle}>Moved out {formatDate(item.movedOutDate)}</Tag>}
         </div>
         <div className="task-actions">
@@ -107,6 +120,15 @@ export const DueInspections: React.FC<DueInspectionsProps> = ({ tasks, onAddTask
         <div className="tasks-empty">No property is due in the next {WITHIN_DAYS} days without a task.</div>
       ) : (
         <>
+          <Input
+            allowClear
+            className="due-search"
+            prefix={<SearchOutlined />}
+            placeholder="Find an address"
+            aria-label="Find an address that is due"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+          />
           <Segmented<Filter>
             className="due-filter"
             value={filter}
@@ -118,13 +140,14 @@ export const DueInspections: React.FC<DueInspectionsProps> = ({ tasks, onAddTask
               { value: 'none', label: `No history ${summary.noHistory}` },
             ]}
           />
-          {groups.length === 0 && <div className="tasks-empty">None</div>}
+          {groups.length === 0 && <div className="tasks-empty">{query ? 'No due property matches' : 'None'}</div>}
           {shown.map(group => group.items.length === 1 ? renderItem(group.items[0], false) : (
             <div className="due-building" key={group.building}>
               <div className="due-building-name">{group.building}<span>{group.items.length} units</span></div>
-              {(openBuildings.includes(group.building) ? group.items : group.items.slice(0, UNITS_SHOWN))
+              {renderVisit(group.items[0].address)}
+              {(query || openBuildings.includes(group.building) ? group.items : group.items.slice(0, UNITS_SHOWN))
                 .map(item => renderItem(item, true))}
-              {group.items.length > UNITS_SHOWN && !openBuildings.includes(group.building) && (
+              {group.items.length > UNITS_SHOWN && !query && !openBuildings.includes(group.building) && (
                 <Button type="link" onClick={() => setOpenBuildings(open => [...open, group.building])}>
                   {group.items.length - UNITS_SHOWN} more in this building
                 </Button>
