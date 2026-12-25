@@ -26,6 +26,12 @@ test('a task waits until the tenant is back, then can be arranged', async ({ pag
   await page.getByRole('button', { name: /^(right |down )?Waiting/ }).click();
   await expect(row).toContainText('Arrange from');
 
+  await page.goto('/calendar');
+  await expect(page.getByRole('link', { name: property.address.split(',')[0] })).toContainText('Waiting until');
+  await page.goto(`/properties/${property.id}`);
+  await expect(page.getByRole('link', { name: /^Waiting until/ })).toBeVisible();
+  await page.goto('/tasks');
+
   // Saving from a page that does not know the date keeps it.
   await api.updateTask(task, { waitUntil: undefined, notes: 'Called again' });
   expect(await api.tasks(property.id)).toMatchObject([{ waitUntil: day, notes: 'Called again' }]);

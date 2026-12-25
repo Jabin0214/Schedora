@@ -12,13 +12,14 @@ import { RefreshButton } from '../components/RefreshButton';
 import { handleApiError } from '../utils/errorHandler';
 import { splitAddress } from '../utils/address';
 import { normalizeBillingPolicy } from '../utils/billingPolicy';
+import { describeLeaseEnd } from '../utils/leaseDate';
 import { bySchedule } from '../utils/taskOrder';
 import { buildDirectionsLink, getTenantPhones } from '../utils/tenantPhone';
 import { InspectionType } from '../types/api';
 import type { CombinedTask, InspectionRecordDto, Property, TenantContact } from '../types/api';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import { PropertyFormModal } from './properties/PropertyFormModal';
-import { formatTime } from './tasks/agenda';
+import { formatPlannedTime } from './tasks/agenda';
 import { TenantEmailModal } from './tasks/TenantEmailModal';
 
 const RECORDS_SHOWN = 5;
@@ -125,7 +126,7 @@ const PropertyDetailsPage: React.FC = () => {
                       <div className="record-row" key={task.id}>
                         <div className="due-main">
                           <Link className="due-address" to={`/tasks?edit=${task.id}`}>
-                            {task.scheduledAt ? `${dayjs(task.scheduledAt).format('ddd D MMM')}, ${formatTime(task.scheduledAt)}` : 'No time yet'}
+                            {formatPlannedTime(task)}
                           </Link>
                           {type && <Tag color={type.color} className="record-tag">{type.name}</Tag>}
                           <Tag color={task.isBillable ? 'gold' : undefined} className="record-tag">{task.isBillable ? 'Charged' : 'Free'}</Tag>
@@ -176,7 +177,7 @@ const PropertyDetailsPage: React.FC = () => {
                       ))}
                       {getTenantPhones([contact]).length === 0 && contact.phone && <div>{contact.phone}</div>}
                       {contact.email && <div>{contact.email}</div>}
-                      {contact.leaseDateEnded && <div className="due-meta">Lease ends {contact.leaseDateEnded}</div>}
+                      {contact.leaseDateEnded && <div className="due-meta">{describeLeaseEnd(contact.leaseDateEnded)}</div>}
                     </div>
                   ))}
                 </DetailSection>
