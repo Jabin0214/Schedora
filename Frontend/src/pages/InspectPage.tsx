@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, DatePicker, InputNumber } from 'antd';
+import { Alert, Button, Card, Modal, Space, Tag, Typography, Spin, Empty, Input, message, Form, DatePicker, InputNumber } from 'antd';
 import { CheckCircleOutlined, CopyOutlined, DownOutlined, EnvironmentOutlined, PhoneOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api';
@@ -17,7 +17,8 @@ import { formatInspectionTemplateForCopy } from '../utils/inspectionTextFormat';
 import { USERNAME_KEY } from '../auth/session';
 import { clearInspectDraft, readInspectDraft, writeInspectDraft } from '../utils/inspectDraft';
 import type { InspectDraft } from '../utils/inspectDraft';
-import { getInspectionRecord, withInspectionRecord } from '../utils/inspectionRecordNotes';
+import { getInspectionRecord, hasInspectionRecord, withInspectionRecord } from '../utils/inspectionRecordNotes';
+import { matchTemplate } from '../utils/matchTemplate';
 import { buildDirectionsLink } from '../utils/tenantPhone';
 import { TenantContactModal } from './inspect/TenantContactModal';
 import { toRecentYear } from '../utils/typedDate';
@@ -82,7 +83,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
     setDraft(next);
     setDraftSaveFailed(!writeInspectDraft(username, task.id, next));
   };
-  const [aiLoading, setAiLoading] = useState(false);
+  const [aiLoading, setAiLoading] = useState<'full' | 'generalOnly' | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
   const [insertLoading, setInsertLoading] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
@@ -106,7 +107,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
       message.warning('先输入一些检查备注');
       return;
     }
-    setAiLoading(true);
+    setAiLoading(outputMode);
     try {
       const res = await api.post<AiInspectionPolishResponse>(API_ENDPOINTS.aiInspectionPolish, {
         address: task.propertyAddress,
@@ -122,7 +123,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
     } catch {
       message.error('AI 润色失败，请检查后端 AI 配置');
     } finally {
-      setAiLoading(false);
+      setAiLoading(null);
     }
   };
 
@@ -138,8 +139,9 @@ const InspectCard: React.FC<InspectCardProps> = ({
     copy(`${name} Template`, formatInspectionTemplateForCopy(text));
   };
 
+  const hasRecord = hasInspectionRecord(savedNotes);
   const copyNotes = () => {
-    copy('检查记录', getInspectionRecord(savedNotes));
+    copy(hasRecord ? '检查记录' : '备注', getInspectionRecord(savedNotes));
   };
 
   const openComplete = () => {
@@ -202,6 +204,12 @@ const InspectCard: React.FC<InspectCardProps> = ({
 
   const { street, area } = splitAddress(task.propertyAddress);
   const hasDraft = Boolean(tenantNotes.trim() || landlordNotes.trim() || aiResult);
+  // Done clears the draft, so an unsaved one is pointed out first.
+  const isDraftSaved = hasRecord && getInspectionRecord(savedNotes) === aiResult?.englishGeneralText.trim();
+  const ownTemplate = matchTemplate(templateOptions, task.type, typeName);
+  const templates = ownTemplate
+    ? [ownTemplate, ...templateOptions.filter(template => template !== ownTemplate)]
+    : templateOptions;
 
   const aiTextBlock = (label: string, text: string) => (
     <div className="inspect-ai-block">
@@ -260,12 +268,32 @@ const InspectCard: React.FC<InspectCardProps> = ({
       {savedNotes.trim() && (
         <div className="inspect-saved-notes">
           <div className="inspect-saved-notes-head">
-            <Text type="secondary">已保存的备注 / 检查记录</Text>
-            <Button size="small" icon={<CopyOutlined />} onClick={copyNotes}>复制检查记录</Button>
+            <Text type="secondary">{hasRecord ? '备注和检查记录' : '备注'}</Text>
+            <Button size="small" icon={<CopyOutlined />} onClick={copyNotes}>{hasRecord ? '复制检查记录' : '复制备注'}</Button>
           </div>
           <div className="inspect-saved-notes-text">{savedNotes}</div>
         </div>
       )}
+      {templates.length > 0 && (
+        <div className="inspect-step">
+          <div className="inspect-step-title">没有问题，直接用模板</div>
+          <div className="inspect-quick-actions">
+            {templates.map(template => (
+              <Button
+                key={template.id}
+                type={template === ownTemplate ? 'primary' : 'default'}
+                ghost={template === ownTemplate}
+                icon={<CopyOutlined />}
+                onClick={() => copyTemplate(template.name, template.text)}
+              >
+                复制{template.name}模板
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="inspect-step">
+      <div className="inspect-step-title">有问题，写下来让 AI 整理</div>
       <div className="inspect-audience-notes">
         <label>
           给租客
@@ -292,25 +320,18 @@ const InspectCard: React.FC<InspectCardProps> = ({
         {draftSaveFailed ? '自动保存失败，当前浏览器无法保存草稿，请先复制备份' : '草稿自动保存在此浏览器，刷新后可恢复'}
       </Text>
       <div className="inspect-actions">
-        <div className="inspect-quick-actions">
-          {/* Template ids are a separate numbering from task type ids, so never pick one by task.type. */}
-          {templateOptions.map(template => (
-            <Button key={template.id} icon={<CopyOutlined />} onClick={() => copyTemplate(template.name, template.text)}>
-              {template.name} 模板
-            </Button>
-          ))}
-        </div>
         <Space className="inspect-primary-actions" size={8}>
         {aiResult && (
           <Button className="inspect-action-button" onClick={() => setAiOpen(true)}>
-            查看上次 AI 结果
+            查看 AI 结果
           </Button>
         )}
         <Button
           className="inspect-action-button"
           size="middle"
           icon={<RobotOutlined />}
-          loading={aiLoading}
+          loading={aiLoading === 'generalOnly'}
+          disabled={aiLoading === 'full'}
           onClick={() => handleAiPolish('generalOnly')}
         >
           AI 记录
@@ -319,23 +340,19 @@ const InspectCard: React.FC<InspectCardProps> = ({
           className="inspect-action-button"
           size="middle"
           icon={<RobotOutlined />}
-          loading={aiLoading}
+          loading={aiLoading === 'full'}
+          disabled={aiLoading === 'generalOnly'}
           onClick={() => handleAiPolish('full')}
         >
           AI 润色
         </Button>
-        <Button
-          className="inspect-action-button"
-          size="middle"
-          type="primary"
-          icon={<CheckCircleOutlined />}
-          onClick={openComplete}
-        >
-          Done
-        </Button>
         </Space>
       </div>
       {aiResult?.summary && <Text type="secondary" className="inspect-ai-summary">{aiResult.summary}</Text>}
+      </div>
+      <div className="inspect-done">
+        <Button className="inspect-action-button" type="primary" icon={<CheckCircleOutlined />} onClick={openComplete}>Done</Button>
+      </div>
       </div>
       <Modal
         open={completeOpen}
@@ -347,6 +364,18 @@ const InspectCard: React.FC<InspectCardProps> = ({
         cancelText="Cancel"
         destroyOnHidden
       >
+        {hasDraft && !isDraftSaved && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            title={aiResult ? 'AI 整理的检查记录还没有保存' : '写好的内容还没有整理成检查记录'}
+            description="完成后草稿会被清掉，不会出现在 History 里。"
+            action={aiResult?.englishGeneralText && (
+              <Button size="small" loading={insertLoading} onClick={insertGeneralIntoNotes}>保存检查记录</Button>
+            )}
+          />
+        )}
         <Form form={completeForm} layout="vertical">
           <Form.Item name="executionDate" label="Execution Date" normalize={value => toRecentYear(value)} rules={[{ required: true, message: 'Please select a date' }]}>
             <DatePicker
@@ -436,6 +465,23 @@ const InspectPage: React.FC = () => {
   // After a task is done its card is gone, and the next one opens.
   const openId = chosenId === null || items.some(task => task.id === chosenId) ? chosenId : defaultId;
 
+  const openCard = (id: number | null) => {
+    setChosenId(id);
+    // Closing the card above moves this one up, sometimes off the screen.
+    requestAnimationFrame(() => {
+      const card = document.getElementById(`inspect-task-${id}`);
+      if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView();
+    });
+  };
+
+  const completeTask = async (id: number, data: TaskCompletionRequest) => {
+    const index = items.findIndex(task => task.id === id);
+    const result = await completeInspectionTask(id, data);
+    // Go on with the next card in the list, not back to the top.
+    if (result !== null) openCard((items[index + 1] ?? items[index - 1])?.id ?? null);
+    return result;
+  };
+
   useEffect(() => {
     if (isLinkedTaskShown) document.getElementById(`inspect-task-${linkedTaskId}`)?.scrollIntoView();
   }, [isLinkedTaskShown, linkedTaskId]);
@@ -470,13 +516,13 @@ const InspectPage: React.FC = () => {
                   task={task}
                   isPast={section.isPast}
                   isOpen={task.id === openId}
-                  onToggle={() => setChosenId(task.id === openId ? null : task.id)}
+                  onToggle={() => openCard(task.id === openId ? null : task.id)}
                   typeName={type?.name ?? `Type ${task.type ?? '?'}`}
                   typeColor={type?.color}
                   templateOptions={templateOptions}
                   templateLoading={templatesLoading}
                   templateError={templatesError}
-                  onComplete={completeInspectionTask}
+                  onComplete={completeTask}
                 />
               );
             })}
