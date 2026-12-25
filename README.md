@@ -432,8 +432,6 @@ bearer_token_env_var = "SCHEDORA_MCP_KEY"
 | `list_inspection_history` | Completed inspections by date range, property or address |
 | `get_payroll_report` | Charged inspections, work units and parking fees for a period |
 | `search_tenant_contacts` | Tenant phone, email and lease end by address, phone or email |
-| `list_move_in_workflows` | Active move-in workflows with stage and checklist |
-| `update_move_in_checklist_item` | Tick or untick a move-in checklist item |
 | `polish_inspection_notes` | Turn rough notes into the standard NZ inspection wording |
 
 Dates and times without an offset are treated as New Zealand local time (`Pacific/Auckland`), and all returned times are in NZ time. Writes go through the same services as the web app, so validation and Google sync behave the same.

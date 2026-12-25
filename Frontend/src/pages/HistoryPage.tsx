@@ -232,7 +232,7 @@ const HistoryPage: React.FC = () => {
         <IndTitle>History</IndTitle>
         <div className="page-toolbar-actions">
           <RefreshButton loading={loading} onClick={fetchHistoryTasks} />
-          <Button icon={<FilePdfOutlined />} type="primary" onClick={exportReport} disabled={loading || records.length === 0}>Work report</Button>
+          <Button icon={<FilePdfOutlined />} type="primary" onClick={exportReport} disabled={loading || isSearching || records.length === 0}>Work report</Button>
         </div>
       </div>
 

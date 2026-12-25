@@ -1,4 +1,5 @@
 import type { AiInspectionPolishResponse } from '../types/api';
+import { getInspectionRecord, hasInspectionRecord } from './inspectionRecordNotes';
 
 export interface InspectDraft {
   tenantNotes: string;
@@ -59,4 +60,11 @@ export function writeInspectDraft(
   } catch {
     return false;
   }
+}
+
+/** Whether completing the task would lose something that is not in its saved notes. */
+export function hasUnsavedDraft({ tenantNotes, landlordNotes, aiResult }: InspectDraft, savedNotes: string): boolean {
+  if (!tenantNotes.trim() && !landlordNotes.trim() && !aiResult) return false;
+  return !hasInspectionRecord(savedNotes)
+    || getInspectionRecord(savedNotes) !== aiResult?.englishGeneralText.trim();
 }

@@ -11,7 +11,6 @@ import {
   CopyOutlined,
   LogoutOutlined,
   ContactsOutlined,
-  PartitionOutlined,
   MoreOutlined,
 } from '@ant-design/icons';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigate, Navigate } from 'react-router-dom';
@@ -35,7 +34,6 @@ const { Content, Sider } = Layout;
 const PropertiesPage = lazyPage(() => import('./pages/PropertiesPage'));
 const PropertyDetailsPage = lazyPage(() => import('./pages/PropertyDetailsPage'));
 const TasksPage = lazyPage(() => import('./pages/TasksPage'));
-const WorkflowsPage = lazyPage(() => import('./pages/WorkflowsPage'));
 const InspectPage = lazyPage(() => import('./pages/InspectPage'));
 const TemplatesPage = lazyPage(() => import('./pages/TemplatesPage'));
 const TenantContactsPage = lazyPage(() => import('./pages/TenantContactsPage'));
@@ -76,7 +74,6 @@ const AppShell: React.FC = () => {
   const icons: Record<NavigationKey, React.ReactNode> = {
     properties: <HomeOutlined />,
     tasks: <UnorderedListOutlined />,
-    workflows: <PartitionOutlined />,
     inspect: <EditOutlined />,
     templates: <CopyOutlined />,
     contacts: <ContactsOutlined />,
@@ -169,13 +166,13 @@ const AppShell: React.FC = () => {
                   <Route path="/properties" element={<PropertiesPage />} />
                   <Route path="/properties/:id" element={<PropertyDetailsPage />} />
                   <Route path="/tasks" element={<TasksPage />} />
-                  <Route path="/workflows" element={<WorkflowsPage />} />
                   <Route path="/inspect" element={<InspectPage />} />
                   <Route path="/templates" element={<TemplatesPage />} />
                   <Route path="/tenant-contacts" element={<TenantContactsPage />} />
                   <Route path="/calendar" element={<CalendarPage />} />
                   <Route path="/history" element={<HistoryPage />} />
                   <Route path="/config" element={<ConfigPage />} />
+                  <Route path="*" element={<Navigate to={homePath} replace />} />
                 </Routes>
               </Suspense>
             </ErrorBoundary>

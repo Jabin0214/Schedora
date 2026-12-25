@@ -25,7 +25,6 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // 2. 注册服务层
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IInspectionTaskService, InspectionTaskService>();
-builder.Services.AddScoped<IWorkflowService, WorkflowService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IDueInspectionService, DueInspectionService>();
 builder.Services.AddScoped<IGoogleSyncService, GoogleSyncService>();

@@ -7,7 +7,7 @@ import { API_ENDPOINTS } from '../config/api';
 import { LoadFailed } from '../components/LoadFailed';
 import { RefreshButton } from '../components/RefreshButton';
 import { IndTitle } from '../components/shared';
-import type { Property } from '../types/api';
+import type { Property, TenantContact } from '../types/api';
 import { compareAddresses, groupByBuilding, splitAddress, splitUnit } from '../utils/address';
 import { normalizeBillingPolicy } from '../utils/billingPolicy';
 import { handleApiError } from '../utils/errorHandler';
@@ -18,6 +18,8 @@ type StatusFilter = 'active' | 'inactive' | 'all';
 const PropertiesPage: React.FC = () => {
   const navigate = useNavigate();
   const [properties, setProperties] = useState<Property[]>([]);
+  /** Phones and emails of every tenant by property, for the search. */
+  const [contactText, setContactText] = useState<Map<number, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   /** null while a new property is being added. */
@@ -31,11 +33,11 @@ const PropertiesPage: React.FC = () => {
     const words = searchText.toLowerCase().split(/\s+/).filter(Boolean);
     const matching = properties.filter(p => {
       if (statusFilter !== 'all' && (p.isActive !== false) !== (statusFilter === 'active')) return false;
-      const text = `${p.address} ${p.ownerName ?? ''} ${p.tenantContactSummary ?? ''}`.toLowerCase();
+      const text = `${p.address} ${p.ownerName ?? ''} ${contactText.get(p.id) ?? p.tenantContactSummary ?? ''}`.toLowerCase();
       return words.every(word => text.includes(word));
     });
     return groupByBuilding(matching.sort((a, b) => compareAddresses(a.address, b.address)));
-  }, [properties, searchText, statusFilter]);
+  }, [properties, contactText, searchText, statusFilter]);
   const isSearching = searchText.trim() !== '';
   const shownCount = groups.reduce((sum, group) => sum + group.items.length, 0);
 
@@ -56,6 +58,17 @@ const PropertiesPage: React.FC = () => {
   useEffect(() => {
     fetchProperties();
   }, [fetchProperties]);
+
+  useEffect(() => {
+    api.get<TenantContact[]>(API_ENDPOINTS.tenantContacts).then(res => {
+      const texts = new Map<number, string>();
+      for (const { propertyId, phone, email } of res.data) {
+        // The number is also added without spaces, so that it is found however it is typed.
+        texts.set(propertyId, `${texts.get(propertyId) ?? ''} ${phone} ${phone.replace(/[^\d+/]/g, '')} ${email}`);
+      }
+      setContactText(texts);
+    }).catch(() => { /* The search then covers the first contact, which comes with the property. */ });
+  }, []);
 
   const closeForm = () => setEditing(undefined);
 

@@ -74,7 +74,11 @@ export const TaskDrawer: React.FC<TaskDrawerProps> = ({
   // Moves the day and keeps the time of day.
   const moveTo = (day: dayjs.Dayjs) => {
     const current: dayjs.Dayjs | null = form.getFieldValue('scheduledAt');
-    form.setFieldValue('scheduledAt', day.hour(current?.hour() ?? 10).minute(current?.minute() ?? 0).startOf('minute'));
+    const time = day.hour(current?.hour() ?? 10).minute(current?.minute() ?? 0).startOf('minute');
+    const now = dayjs();
+    // A time that has passed would put the task under "To wrap up": take the next half hour instead.
+    const nextHalfHour = now.startOf('hour').add(now.minute() < 30 ? 30 : 60, 'minute');
+    form.setFieldValue('scheduledAt', time.isAfter(now) ? time : nextHalfHour);
     setChanged(true);
   };
 

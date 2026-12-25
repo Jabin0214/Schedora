@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
-  Button, Dropdown, Form, InputNumber, Modal, Segmented, Spin, message,
+  Alert, Button, Dropdown, Form, InputNumber, Modal, Segmented, Spin, message,
 } from 'antd';
 import { MoreOutlined, PlusOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -26,6 +26,9 @@ import { TaskRow } from './tasks/TaskRow';
 import { buildAgenda, findNextVisit } from './tasks/agenda';
 import type { AgendaSection } from './tasks/agenda';
 import { copyText } from '../utils/copyText';
+import { USERNAME_KEY } from '../auth/session';
+import { defaultExecutionDate } from '../utils/executionDate';
+import { clearInspectDraft, hasUnsavedDraft, readInspectDraft } from '../utils/inspectDraft';
 import { toRecentYear } from '../utils/typedDate';
 
 const ModalTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -33,6 +36,11 @@ const ModalTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     {children}
   </span>
 );
+
+const readUsername = () => {
+  try { return window.localStorage.getItem(USERNAME_KEY) ?? ''; }
+  catch { return ''; }
+};
 
 type View = 'schedule' | 'arrange' | 'due';
 
@@ -273,7 +281,7 @@ const TasksPage: React.FC = () => {
   const openCompleteModal = useCallback((record: CombinedTask) => {
     setCompletingTask(record);
     completeForm.setFieldsValue({
-      executionDate: record.scheduledAt ? dayjs(record.scheduledAt) : dayjs(),
+      executionDate: defaultExecutionDate(record.scheduledAt),
     });
     setIsCompleteModalOpen(true);
   }, [completeForm]);
@@ -287,6 +295,7 @@ const TasksPage: React.FC = () => {
         parkingFee: values.parkingFee ?? undefined,
       });
       if (result !== null) {
+        clearInspectDraft(readUsername(), completingTask.id);
         closeCompleteModal();
         setEditingTask(null);
       }
@@ -493,6 +502,15 @@ const TasksPage: React.FC = () => {
       {/* ── Complete task modal ── */}
       <Modal title={<ModalTitle>Complete Task</ModalTitle>} open={isCompleteModalOpen} onOk={handleComplete}
         onCancel={closeCompleteModal} okText="Confirm" cancelText="Cancel" destroyOnHidden width={400} styles={modalStyles}>
+        {completingTask && hasUnsavedDraft(readInspectDraft(readUsername(), completingTask.id), completingTask.notes ?? '') && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            title="Inspect 里还有没保存的草稿"
+            description={<>完成后草稿会被清掉。<Link to={`/inspect?task=${completingTask.id}`}>先去 Inspect 看看</Link></>}
+          />
+        )}
         <Form form={completeForm} layout="vertical">
           <Form.Item name="executionDate" label="Execution Date" normalize={value => toRecentYear(value)} rules={[{ required: true, message: 'Please select a date' }]}>
             <DateTimePicker format={['YYYY-MM-DD HH:mm', 'MM/DD HH:mm', 'MM/DD ha', 'MM/DD h:mma', 'M/D ha', 'M/D HH:mm']} style={{ width: '100%' }} placeholder="03/02 10am" />
