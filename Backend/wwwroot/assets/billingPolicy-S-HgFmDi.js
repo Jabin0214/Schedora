@@ -1,0 +1,1 @@
+import{I as r}from"./api-XIFmjEjV.js";function o(e){return e===0||e==="SixMonthFree"?"SixMonthFree":"ThreeMonthToggle"}function s(e){return o(e)==="SixMonthFree"}function l(e,t){if(s(e))return!1;const n=t.find(i=>i.type===r.Routine);return n?!n.isCharged:!0}export{l as g,s as i,o as n};
