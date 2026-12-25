@@ -72,7 +72,7 @@ const PropertyDetailsPage: React.FC = () => {
     <div>
       <div className="page-toolbar">
         <Space size={8} align="center">
-          <Link to="/">
+          <Link to="/properties">
             <Button icon={<ArrowLeftOutlined />} size="small" aria-label="Back to properties" />
           </Link>
           <IndTitle>Property Info</IndTitle>

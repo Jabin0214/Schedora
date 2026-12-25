@@ -3,6 +3,7 @@ import { Card, Form, Input, Button, Typography, message } from 'antd';
 import { UserOutlined, LockOutlined } from '@ant-design/icons';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { homePath } from '../navigation';
 
 const { Title, Text } = Typography;
 
@@ -20,7 +21,7 @@ const LoginPage: React.FC = () => {
     setSubmitting(true);
     try {
       await login(values.username, values.password);
-      const from = (location.state as LocationState | null)?.from?.pathname ?? '/';
+      const from = (location.state as LocationState | null)?.from?.pathname ?? homePath;
       navigate(from, { replace: true });
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };

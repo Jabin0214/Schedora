@@ -8,7 +8,8 @@ import { API_ENDPOINTS } from '../../config/api';
 import { LoadFailed } from '../../components/LoadFailed';
 import type { CombinedTask, DueInspection } from '../../types/api';
 import { dueStatus, groupByBuilding, summarizeDue } from '../../utils/dueInspections';
-import { formatTime, sameBuildingVisits, splitAddress, splitUnit } from './agenda';
+import { splitAddress, splitUnit } from '../../utils/address';
+import { formatTime, sameBuildingVisits } from './agenda';
 import { tagStyle } from './taskUi';
 
 const WITHIN_DAYS = 30;

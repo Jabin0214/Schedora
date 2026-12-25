@@ -1,4 +1,4 @@
-import { buildingKey, splitUnit } from '../pages/tasks/agenda';
+import { buildingKey, splitUnit } from './address';
 import type { DueInspection } from '../types/api';
 
 export function summarizeDue(items: DueInspection[]) {
