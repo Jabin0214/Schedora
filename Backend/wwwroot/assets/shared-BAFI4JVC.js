@@ -1,1 +1,0 @@
-import{j as t}from"./index-BiFlzU5Z.js";import"./antd-Dke23-f_.js";const n=({children:e})=>t.jsx("div",{style:{display:"flex",alignItems:"center"},children:t.jsx("span",{style:{fontSize:"20px",fontWeight:700,color:"#37352F",letterSpacing:0},children:e})});export{n as I};
