@@ -25,21 +25,8 @@ namespace InspectionApi.Controllers
         [HttpGet]
         public async Task<ActionResult<IEnumerable<TenantContactDto>>> GetTenantContacts([FromQuery] string? search)
         {
-            var query = _context.TenantContacts
-                .Include(c => c.Property)
-                .AsNoTracking();
-
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                var q = search.Trim().ToLower();
-                query = query.Where(c =>
-                    c.SourceAddress.ToLower().Contains(q) ||
-                    c.Phone.ToLower().Contains(q) ||
-                    c.Email.ToLower().Contains(q) ||
-                    (c.Property != null && c.Property.Address.ToLower().Contains(q)));
-            }
-
-            var contacts = await query
+            var contacts = await _context.TenantContacts
+                .AsNoTracking()
                 .OrderBy(c => c.Property!.Address)
                 .ThenBy(c => c.Id)
                 .Select(c => new TenantContactDto
@@ -54,6 +41,16 @@ namespace InspectionApi.Controllers
                     ImportedAt = c.ImportedAt.ToString("O")
                 })
                 .ToListAsync();
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                contacts = contacts
+                    .Where(c => ContactSearch.AddressMatches(c.PropertyAddress, search)
+                        || ContactSearch.AddressMatches(c.SourceAddress, search)
+                        || ContactSearch.PhoneMatches(c.Phone, search)
+                        || ContactSearch.Contains(c.Email, search))
+                    .ToList();
+            }
 
             return Ok(contacts);
         }
