@@ -418,7 +418,7 @@ const TasksPage: React.FC = () => {
                 <section className={`tasks-block tasks-block-${section.kind}`} aria-label={section.title}>
                   <div className="tasks-block-head">
                     <h2>{section.title}</h2>
-                    {section.date && <span className="tasks-block-hint">{section.date}</span>}
+                    {section.date && <span className="tasks-block-date">{section.date}</span>}
                     {section.tasks.length > 0 && <span className="tasks-count">{section.tasks.length}</span>}
                     {section.kind === 'wrapUp' && <span className="tasks-block-hint">send the report, then Done</span>}
                     {section.kind === 'today' && section.tasks.length > 0 && (
