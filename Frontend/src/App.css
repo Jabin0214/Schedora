@@ -190,6 +190,25 @@
   font-weight: 600;
 }
 
+/* Days are the first thing to find in the schedule. */
+.tasks-block-today .tasks-block-head h2,
+.tasks-block-later .tasks-block-head h2,
+.tasks-block-date {
+  color: var(--n-text-primary);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.tasks-block-today .tasks-block-head h2,
+.tasks-block-today .tasks-block-date {
+  color: var(--n-accent);
+}
+
+.tasks-block-today .tasks-block-head,
+.tasks-block-later .tasks-block-head {
+  border-bottom: 2px solid var(--n-border-strong);
+}
+
 .tasks-block-hint,
 .tasks-count {
   color: var(--n-text-secondary);
@@ -232,16 +251,15 @@
 }
 
 .task-time {
-  flex: 0 0 76px;
-  padding-top: 1px;
-  font-weight: 600;
+  flex: 0 0 84px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 
 .task-time-day {
   display: block;
-  color: var(--n-text-secondary);
-  font-size: 13px;
 }
 
 .task-main {
@@ -620,7 +638,7 @@
   .task-row .task-actions {
     order: 1;
     flex: 0 0 100%;
-    margin-left: 88px;
+    margin-left: 96px;
   }
 
   .task-row-unscheduled .task-actions {
@@ -927,6 +945,18 @@
   display: none;
 }
 
+.calendar-list h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.calendar-list .history-time {
+  flex-basis: 84px;
+  color: var(--n-text-primary);
+  font-size: 16px;
+  font-weight: 700;
+}
+
 .calendar-list-today {
   color: var(--n-accent);
 }
@@ -1019,8 +1049,9 @@
 }
 
 .inspect-card-time {
-  flex: 0 0 70px;
-  font-weight: 600;
+  flex: 0 0 84px;
+  font-size: 16px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
