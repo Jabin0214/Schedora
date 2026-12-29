@@ -185,20 +185,13 @@
   border-bottom: 1px solid var(--n-border);
 }
 
-.tasks-block-head h2 {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-/* Days are the first thing to find in the schedule. */
-.tasks-block-today .tasks-block-head h2,
-.tasks-block-later .tasks-block-head h2,
+.tasks-block-head h2,
 .tasks-block-date {
-  color: var(--n-text-primary);
   font-size: 18px;
   font-weight: 700;
 }
 
+/* Days are the first thing to find in the schedule. */
 .tasks-block-today .tasks-block-head h2,
 .tasks-block-today .tasks-block-date {
   color: var(--n-accent);
@@ -226,9 +219,9 @@
 
 .tasks-week {
   margin: 0 0 12px;
-  color: var(--n-text-secondary);
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--n-text-primary);
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .tasks-empty {
@@ -260,6 +253,13 @@
 
 .task-time-day {
   display: block;
+  width: fit-content;
+  margin-bottom: 2px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(35, 131, 226, 0.1);
+  color: #1A6BBF;
+  font-size: 13px;
 }
 
 .task-main {
@@ -871,8 +871,8 @@
   margin: 0;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--n-border);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .history-row {
@@ -881,7 +881,8 @@
 
 .history-time {
   flex: 0 0 70px;
-  color: var(--n-text-secondary);
+  color: var(--n-text-primary);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
