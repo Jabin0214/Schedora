@@ -64,6 +64,35 @@ public class TenantContactOldContactsTests
         Assert.Empty(result.OldContacts);
     }
 
+    [Fact]
+    public async Task ImportKeepsFormerTenantsAndNeverCallsThemOld()
+    {
+        await using var context = await CreateContextAsync();
+        await context.TenantContacts.Where(c => c.Id == 11 || c.Id == 21).ForEachAsync(c => c.IsFormer = true);
+        await context.SaveChangesAsync();
+
+        var preview = Value(await Controller(context).PreviewTenantContacts(File(Csv)));
+        Assert.Equal(new[] { 12 }, preview.OldContacts.Select(c => c.Id));
+        Assert.Equal(0, preview.ExistingRowsToReplace);
+
+        await Controller(context).ImportTenantContacts(File(Csv), [11, 12]);
+
+        Assert.Equal(new[] { 11 }, await IdsAsync(context, 1));
+        var kept = await context.TenantContacts.Where(c => c.PropertyId == 2).OrderBy(c => c.IsFormer).ToListAsync();
+        Assert.Equal(new[] { "022", "020" }, kept.Select(c => c.Phone));
+        Assert.True(kept[1].IsFormer);
+    }
+
+    [Fact]
+    public void PropertySummarySkipsFormerTenants()
+    {
+        Assert.Equal("022", InspectionApi.Services.TenantContactSummaryFormatter.FormatFirst(
+        [
+            new TenantContact { Id = 1, Phone = "021", IsFormer = true },
+            new TenantContact { Id = 2, Phone = "022" },
+        ]));
+    }
+
     private static TenantContactsController Controller(AppDbContext context) =>
         new(context, NullLogger<TenantContactsController>.Instance);
 

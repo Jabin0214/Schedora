@@ -135,6 +135,7 @@ Tenant contact data is stored under each property rather than as a standalone ad
 - Exact duplicate contact rows for the same property, phone, email, and lease-end value are skipped during import.
 - `Check CSV` previews matched rows, unmatched rows, existing rows that would be replaced, unchanged rows, and new/changed rows.
 - `Apply Update` replaces contacts only for properties matched by the uploaded CSV. Contacts for properties missing from that CSV are left untouched.
+- Contacts marked `IsFormer` belong to tenants who have moved out. They are shown with a `Former tenant` label, are not selected when emailing a tenant, and are never replaced or removed by an import.
 
 Frontend workflow:
 

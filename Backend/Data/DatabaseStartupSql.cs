@@ -188,6 +188,8 @@ namespace InspectionApi.Data
                 CREATE INDEX IF NOT EXISTS ""IX_TenantContacts_SourceAddress"" ON ""TenantContacts"" (""SourceAddress"");
                 ALTER TABLE ""TenantContacts""
                 ADD COLUMN IF NOT EXISTS ""LeaseDateEnded"" character varying(50) NOT NULL DEFAULT '';
+                ALTER TABLE ""TenantContacts""
+                ADD COLUMN IF NOT EXISTS ""IsFormer"" boolean NOT NULL DEFAULT false;
             ";
     }
 }

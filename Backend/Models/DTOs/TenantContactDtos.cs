@@ -10,6 +10,7 @@ namespace InspectionApi.Models.DTOs
         public string Email { get; set; } = string.Empty;
         public string LeaseDateEnded { get; set; } = string.Empty;
         public string ImportedAt { get; set; } = string.Empty;
+        public bool IsFormer { get; set; }
     }
 
     public class TenantContactImportResponseDto

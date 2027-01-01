@@ -160,7 +160,10 @@ const TenantContactsPage: React.FC = () => {
                         {getTenantEmails([contact]).map(email => <a key={email} href={buildMailtoLink([email], '', '')}>{email}</a>)}
                         {getTenantEmails([contact]).length === 0 && contact.email}
                       </span>
-                      <span className="due-meta">{contact.leaseDateEnded && describeLeaseEnd(contact.leaseDateEnded)}</span>
+                      <span className="due-meta">
+                        {contact.isFormer && <Tag>Former tenant</Tag>}
+                        {contact.leaseDateEnded && describeLeaseEnd(contact.leaseDateEnded)}
+                      </span>
                     </div>
                   ))}
                 </div>

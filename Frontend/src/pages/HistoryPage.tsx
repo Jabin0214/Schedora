@@ -59,6 +59,7 @@ const HistoryPage: React.FC = () => {
   const [searchFailed,  setSearchFailed]  = useState(false);
 
   const displayRecords = searchText.trim() ? searchResults : records;
+  const unmanagedIds = new Set(properties.filter(p => p.isActive === false).map(p => p.id));
 
   useEffect(() => {
     api.get<Property[]>(API_ENDPOINTS.properties, { params: { includeInactive: true } })
@@ -203,6 +204,7 @@ const HistoryPage: React.FC = () => {
             <Tag color={type?.color}>{type?.name ?? `Type ${record.type}`}</Tag>
             <Tag color={record.isCharged ? 'gold' : undefined}>{record.isCharged ? 'Charged' : 'Free'}</Tag>
             {units !== 1 && <Tag color="blue">{units}x</Tag>}
+            {unmanagedIds.has(record.propertyId) && <Tag>No longer managed</Tag>}
             {record.parkingFee ? <span className="due-meta">Parking ${record.parkingFee.toFixed(2)}</span> : null}
           </div>
           {record.notes && (

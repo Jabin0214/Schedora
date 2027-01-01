@@ -7,6 +7,7 @@ namespace InspectionApi.Services
         public static string? FormatFirst(IEnumerable<TenantContact> contacts)
         {
             var first = contacts
+                .Where(c => !c.IsFormer)
                 .OrderBy(c => c.Id)
                 .FirstOrDefault(c => !string.IsNullOrWhiteSpace(c.Phone) || !string.IsNullOrWhiteSpace(c.Email));
 

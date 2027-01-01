@@ -43,6 +43,9 @@ namespace InspectionApi.Models
         public string LeaseDateEnded { get; set; } = string.Empty;
 
         public DateTimeOffset ImportedAt { get; set; } = DateTimeOffset.UtcNow;
+
+        /// <summary>Has moved out. Kept for reference, so an import neither replaces nor removes it.</summary>
+        public bool IsFormer { get; set; }
     }
 
     public enum InspectionType { MoveIn, MoveOut, Routine, Other }
