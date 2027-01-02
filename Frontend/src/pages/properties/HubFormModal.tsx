@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Button, Form, Input, InputNumber, Modal, Select, message } from 'antd';
 import { isAxiosError } from '../../api';
 import { DateTimePicker } from '../../components/DateTimePicker';
@@ -31,14 +31,21 @@ const renderInput = ({ kind, max, options, clearable }: HubField) => {
   }
 };
 
+// When a request fails at once, as it does offline, a spinner shown without delay can stay on the button.
+const SHOW_BUSY_AFTER = { delay: 200 };
+
 /** Edits one record. It stays open with everything typed when saving fails. Mount it only while it is open. */
 export function HubFormModal<K extends string>({
   title, fields, saved, isNew = false, note, onSave, onClose, onSaved,
 }: HubFormModalProps<K>) {
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
+  // The button still takes clicks until it shows that it is busy, and a second one would add a second record.
+  const isSaving = useRef(false);
 
   const handleOk = async () => {
+    if (isSaving.current) return;
+    isSaving.current = true;
     try {
       const values = await form.validateFields();
       const changes = changedFields(fields, isNew ? {} : saved, values);
@@ -51,6 +58,7 @@ export function HubFormModal<K extends string>({
       // Otherwise it is the form, which marks the field itself.
       if (isAxiosError(error)) handleApiError(error, 'Not saved. Check the connection and try again.');
     } finally {
+      isSaving.current = false;
       setSubmitting(false);
     }
   };
@@ -66,7 +74,7 @@ export function HubFormModal<K extends string>({
       footer={
         <div className="modal-footer">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="primary" onClick={handleOk} loading={submitting}>{isNew ? 'Add' : 'Save'}</Button>
+          <Button type="primary" onClick={handleOk} loading={submitting && SHOW_BUSY_AFTER}>{isNew ? 'Add' : 'Save'}</Button>
         </div>
       }
     >

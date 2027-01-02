@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone.js';
 import utc from 'dayjs/plugin/utc.js';
 import type { InspectionRecordDto, InspectionTaskDto, TenantContact } from '../src/types/api';
+import type { Building, BuildingCreate, ExpiringTenancy, PropertyDetails, PropertyDetailsUpdate, Tenancy, TenancyInput } from '../src/types/propertyHub';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -65,6 +66,32 @@ export class Api {
 
   contacts = (propertyId: number) =>
     this.send<TenantContact[]>('GET', `tenantcontacts/property/${propertyId}`);
+
+  /** With an address of its own, because a street address can only be used once. */
+  addBuilding = (values: Partial<BuildingCreate> = {}) =>
+    this.send<Building>('POST', 'buildings', { streetAddress: `${Math.floor(Math.random() * 1e6)} Tower Road`, ...values });
+
+  details = (propertyId: number) => this.send<PropertyDetails>('GET', `properties/${propertyId}/details`);
+
+  updateDetails = (propertyId: number, changes: PropertyDetailsUpdate) =>
+    this.send<PropertyDetails>('PUT', `properties/${propertyId}/details`, changes);
+
+  tenancies = (propertyId: number) => this.send<Tenancy[]>('GET', `properties/${propertyId}/tenancies`);
+
+  addTenancy = (propertyId: number, values: TenancyInput) =>
+    this.send<Tenancy>('POST', `properties/${propertyId}/tenancies`, { status: 'Active', ...values });
+
+  expiring = async (propertyId: number) =>
+    (await this.send<ExpiringTenancy[]>('GET', 'tenancies/expiring')).filter(t => t.propertyId === propertyId);
+
+  /** Uploads a property hub file, the way the import is used. */
+  async importHub<T>(action: 'preview' | 'import', file: object): Promise<T> {
+    const response = await this.http.post(`/api/property-hub/${action}`, {
+      multipart: { file: { name: 'property-hub.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) } },
+    });
+    if (!response.ok()) throw new Error(`${action} answered ${response.status()}: ${await response.text()}`);
+    return await response.json() as T;
+  }
 }
 
 // ── Pages. Everything that knows how a page is laid out is here, so a redesign is fixed here ──
@@ -114,4 +141,16 @@ export async function choose(page: Page, field: Locator, option: string, search 
   await field.click();
   if (search) await field.fill(option);
   await page.locator('.ant-select-item-option').filter({ hasText: option }).click();
+}
+
+/** One block of the property or building page, by its heading. */
+export const section = (page: Page, title: string): Locator => page.getByRole('region', { name: title, exact: true });
+
+export const leaseRow = (page: Page, text: string): Locator => page.locator('.lease-row').filter({ hasText: text });
+
+/** Saves the open form and waits until it is gone. */
+export async function saveForm(page: Page, button = 'Save') {
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: button, exact: true }).click();
+  await expect(dialog).toBeHidden();
 }
