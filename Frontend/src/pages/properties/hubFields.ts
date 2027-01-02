@@ -121,3 +121,14 @@ export function changedFields<K extends string>(
   }
   return changes;
 }
+
+/** The labels of changed fields that someone else has changed to another value since the form was opened. */
+export function conflictingFields<K extends string>(
+  fields: HubField<K>[], saved: Partial<Record<K, HubValue>>, changes: Partial<Record<K, HubValue>>,
+  latest: Partial<Record<K, HubValue>>,
+): string[] {
+  return fields
+    .filter(({ name }) => name in changes)
+    .filter(({ name }) => ![toSaved(saved[name]), toSaved(changes[name])].includes(toSaved(latest[name])))
+    .map(({ label }) => label);
+}

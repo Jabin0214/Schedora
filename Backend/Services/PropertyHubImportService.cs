@@ -44,6 +44,14 @@ namespace InspectionApi.Services
             var detailRows = ReadRows<PropertyDetailsInputDto>(root, DetailsList, _result.PropertyDetails, "propertyAddress", "buildingStreetAddress");
             var tenancyRows = ReadRows<TenancyInputDto>(root, TenancyList, _result.Tenancies, "propertyAddress");
 
+            // Two imports at once would both find the same tenancies missing and add them twice, and a field that
+            // someone fills in meanwhile would be overwritten. Others can still read; their changes wait.
+            await using var transaction = save && context.Database.IsRelational()
+                ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
+            if (transaction != null)
+                await context.Database.ExecuteSqlRawAsync(
+                    @"LOCK TABLE ""Buildings"", ""PropertyDetails"", ""Tenancies"" IN SHARE ROW EXCLUSIVE MODE", cancellationToken);
+
             var properties = (await context.Properties.AsNoTracking()
                 .Select(p => new Property { Id = p.Id, Address = p.Address, IsActive = p.IsActive })
                 .ToListAsync(cancellationToken))
@@ -60,9 +68,10 @@ namespace InspectionApi.Services
                 counts.Skipped = counts.Total - counts.New - counts.Filled - counts.Unchanged;
             _result.Problems = _result.Problems.OrderBy(p => p.List switch { BuildingList => 0, DetailsList => 1, _ => 2 }).ThenBy(p => p.Row).ToList();
 
-            // One call is one transaction: either everything is stored or nothing.
+            // Either everything is stored or nothing.
             if (save) await context.SaveChangesAsync(cancellationToken);
             else context.ChangeTracker.Clear();
+            if (transaction != null) await transaction.CommitAsync(cancellationToken);
             _result.Saved = save;
             return _result;
         }

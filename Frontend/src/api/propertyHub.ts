@@ -21,6 +21,9 @@ export const propertyHub = {
     (await api.put<PropertyDetails>(`${property(propertyId)}/details`, changes)).data,
 
   tenancies: async (propertyId: number) => (await api.get<Tenancy[]>(`${property(propertyId)}/tenancies`)).data,
+  /** One tenancy as it is saved now. */
+  tenancy: async ({ id, propertyId }: Pick<Tenancy, 'id' | 'propertyId'>) =>
+    (await propertyHub.tenancies(propertyId)).find(t => t.id === id),
   addTenancy: async (propertyId: number, values: TenancyInput) =>
     (await api.post<Tenancy>(`${property(propertyId)}/tenancies`, values)).data,
   updateTenancy: async (id: number, changes: TenancyInput) => (await api.put<Tenancy>(`${TENANCIES}/${id}`, changes)).data,
