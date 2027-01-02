@@ -39,6 +39,15 @@ namespace InspectionApi.Models.DTOs
         public bool IsActive { get; set; }
         public string? UnitNumber { get; set; }
         public UnitType UnitType { get; set; }
+        public List<ActiveTenancyDto> ActiveTenancies { get; set; } = new();
+    }
+
+    /// <summary>What lists show of an active tenancy.</summary>
+    public class ActiveTenancyDto
+    {
+        public string? SubUnit { get; set; }
+        public string? TenantNames { get; set; }
+        public DateOnly? EndDate { get; set; }
     }
 
     /// <summary>For both creating and updating. StreetAddress is required when creating.</summary>

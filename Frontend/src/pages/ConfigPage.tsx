@@ -3,7 +3,7 @@ import {
   Button, Modal, Form, Input, Select, Space, Tag,
   Popconfirm, Spin, message,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, EditOutlined, UploadOutlined } from '@ant-design/icons';
 import api, { isAxiosError } from '../api';
 import { API_ENDPOINTS } from '../config/api';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
@@ -11,6 +11,7 @@ import type { AiInspectionExtraRequirements, TaskTypeConfig } from '../types/api
 import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
 import { modalStyles } from '../components/modalStyles';
+import { ImportPropertyHubModal } from './config/ImportPropertyHubModal';
 
 const COLOR_OPTIONS = [
   'cyan', 'blue', 'geekblue', 'purple', 'magenta',
@@ -254,6 +255,21 @@ const TaskTypesSection: React.FC = () => {
   );
 };
 
+// ── Import section ───────────────────────────────────────────
+const ImportSection: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className="config-section-header">
+        <SectionTitle>Property data</SectionTitle>
+        <Button icon={<UploadOutlined />} onClick={() => setOpen(true)}>Import file</Button>
+      </div>
+      <p className="hub-form-note">Adds buildings, room details and tenancies from a prepared JSON file. It fills in what is empty and never replaces what is saved.</p>
+      {open && <ImportPropertyHubModal onClose={() => setOpen(false)} />}
+    </>
+  );
+};
+
 // ── Config page ───────────────────────────────────────────────
 const ConfigPage: React.FC = () => (
   <div className="config-page">
@@ -267,6 +283,10 @@ const ConfigPage: React.FC = () => (
 
     <section style={{ marginBottom: 32 }}>
       <AiExtraRequirementsSection />
+    </section>
+
+    <section style={{ marginBottom: 32 }}>
+      <ImportSection />
     </section>
   </div>
 );

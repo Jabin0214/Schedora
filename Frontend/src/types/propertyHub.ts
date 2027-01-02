@@ -37,6 +37,14 @@ export interface BuildingUnit {
   isActive: boolean;
   unitNumber: string | null;
   unitType: UnitType;
+  activeTenancies: ActiveTenancy[];
+}
+
+/** What lists show of an active tenancy. The first to end comes first, those without an end date last. */
+export interface ActiveTenancy {
+  subUnit: string | null;
+  tenantNames: string | null;
+  endDate: string | null;
 }
 
 export interface BuildingWithUnits extends Building {
@@ -106,3 +114,35 @@ export type BuildingCreate = BuildingUpdate & Pick<BuildingFields, 'streetAddres
 export type PropertyDetailsUpdate = Partial<PropertyDetailsFields>;
 /** For both creating and updating. */
 export type TenancyInput = Partial<TenancyFields>;
+
+interface ImportCounts { total: number; new: number; filled: number; unchanged: number; skipped: number }
+
+export interface PropertyHubImportProblem {
+  list: string;
+  /** From 1. */
+  row: number;
+  address: string | null;
+  reason: string;
+  /** False when only a part of the row is left out. */
+  rowSkipped: boolean;
+}
+
+export interface PropertyHubImportConflict {
+  list: string;
+  row: number;
+  address: string | null;
+  field: string;
+  saved: unknown;
+  inFile: unknown;
+}
+
+export interface PropertyHubImportResult {
+  /** False for a preview. */
+  saved: boolean;
+  generatedOn: string | null;
+  buildings: ImportCounts;
+  propertyDetails: ImportCounts;
+  tenancies: ImportCounts;
+  problems: PropertyHubImportProblem[];
+  conflicts: PropertyHubImportConflict[];
+}

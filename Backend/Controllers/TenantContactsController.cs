@@ -2,6 +2,7 @@ using InspectionApi.Data;
 using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
 using InspectionApi.Services;
+using InspectionApi.Services.PropertyHub;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -44,13 +45,18 @@ namespace InspectionApi.Controllers
                 })
                 .ToListAsync();
 
+            var tenancies = await PropertyHubStore.ActiveTenanciesAsync(_context.Tenancies);
+            foreach (var contact in contacts.Where(c => !c.IsFormer))
+                contact.CurrentTenants = tenancies[contact.PropertyId].Where(t => t.TenantNames != null).Select(t => t.TenantNames!).ToList();
+
             if (!string.IsNullOrWhiteSpace(search))
             {
                 contacts = contacts
                     .Where(c => ContactSearch.AddressMatches(c.PropertyAddress, search)
                         || ContactSearch.AddressMatches(c.SourceAddress, search)
                         || ContactSearch.PhoneMatches(c.Phone, search)
-                        || ContactSearch.Contains(c.Email, search))
+                        || ContactSearch.Contains(c.Email, search)
+                        || c.CurrentTenants.Any(names => ContactSearch.NameMatches(names, search)))
                     .ToList();
             }
 

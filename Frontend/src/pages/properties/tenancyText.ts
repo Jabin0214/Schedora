@@ -1,5 +1,5 @@
 import dayjs, { type Dayjs } from 'dayjs';
-import type { PropertyDetails, Tenancy, TenancyInput } from '../../types/propertyHub';
+import type { ActiveTenancy, PropertyDetails, Tenancy, TenancyInput } from '../../types/propertyHub';
 
 export const formatDay = (date: string) => dayjs(date).format('D MMM YYYY');
 
@@ -21,6 +21,10 @@ export function tenancyPeriod({ startDate, endDate }: Pick<Tenancy, 'startDate' 
   if (startDate) return `From ${formatDay(startDate)}`;
   return endDate ? `Until ${formatDay(endDate)}` : 'No dates recorded';
 }
+
+/** "Unit 1 · Tenant A · until 4 Apr 2027". */
+export const activeTenancyText = ({ subUnit, tenantNames, endDate }: ActiveTenancy) =>
+  [subUnit, tenantNames ?? 'Tenant not recorded', endDate ? `until ${formatDay(endDate)}` : 'no end date'].filter(Boolean).join(' · ');
 
 /** What the form for a new tenancy starts with after a renewal. All of it can be changed before saving. */
 export const continuedTenancy = ({ tenantNames, subUnit, weeklyRent, endDate }: Tenancy): TenancyInput => ({

@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import api, { isAxiosError } from '../api';
 import { API_ENDPOINTS } from '../config/api';
+import { EmailLink } from '../components/EmailLink';
 import { LoadFailed } from '../components/LoadFailed';
 import { RefreshButton } from '../components/RefreshButton';
 import { TenantPhoneLinks } from '../components/TenantPhoneLinks';
@@ -174,7 +175,7 @@ const PropertyDetailsPage: React.FC = () => {
                         {contact.isFormer && <Tag>Former tenant</Tag>}
                         <TenantPhoneLinks contacts={[contact]} />
                         {getTenantPhones([contact]).length === 0 && contact.phone && <div>{contact.phone}</div>}
-                        {contact.email && <div>{contact.email}</div>}
+                        {contact.email && <div><EmailLink email={contact.email} /></div>}
                         {contact.leaseDateEnded && <div className="due-meta">{describeLeaseEnd(contact.leaseDateEnded)}</div>}
                       </div>
                     ))}

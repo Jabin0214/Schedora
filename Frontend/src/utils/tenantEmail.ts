@@ -57,6 +57,12 @@ export function buildTenantEmail(
   };
 }
 
+/** Link that starts an empty email; null when the text holds no address. */
+export function buildEmailLink(text: string): string | null {
+  const emails = getTenantEmails([{ email: text }]);
+  return emails.length > 0 ? `mailto:${emails.map(email => encodeURIComponent(email).replace('%40', '@')).join(',')}` : null;
+}
+
 /** Link that opens the email, ready to check and send, in the user's own email app. */
 export function buildMailtoLink(emails: string[], subject: string, body: string): string {
   const to = emails.map(email => encodeURIComponent(email).replace('%40', '@')).join(',');

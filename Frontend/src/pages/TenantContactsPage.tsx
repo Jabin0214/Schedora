@@ -113,7 +113,7 @@ const TenantContactsPage: React.FC = () => {
         <Input
           allowClear
           prefix={<SearchOutlined />}
-          placeholder="Search address, phone or email"
+          placeholder="Search address, tenant, phone or email"
           aria-label="Search tenant contacts"
           value={searchText}
           onChange={event => { setSearchText(event.target.value); setShowAll(false); }}
@@ -148,6 +148,9 @@ const TenantContactsPage: React.FC = () => {
                 <div className="due-main">
                   <Link to={`/properties/${property.id}`} className="due-address" title={property.address}>{street}</Link>
                   {area && <span className="task-area">{area}</span>}
+                  {property.contacts.find(contact => !contact.isFormer)?.currentTenants?.map((names, index) => (
+                    <div className="due-meta" key={index}>{names}</div>
+                  ))}
                 </div>
                 <div>
                   {property.contacts.map(contact => (

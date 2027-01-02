@@ -57,6 +57,9 @@ namespace InspectionApi.Services.PropertyHub
                     UnitType = d.UnitType,
                 })
                 .ToListAsync(cancellationToken);
+            var active = await PropertyHubStore.ActiveTenanciesAsync(
+                context.Tenancies.Where(t => context.PropertyDetails.Any(d => d.PropertyId == t.PropertyId && d.BuildingId == id)), cancellationToken);
+            foreach (var unit in units) unit.ActiveTenancies = active[unit.PropertyId].ToList();
 
             var dto = new BuildingWithUnitsDto
             {

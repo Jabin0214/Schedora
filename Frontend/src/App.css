@@ -840,6 +840,58 @@
   color: var(--n-text-secondary);
 }
 
+.import-counts {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.import-counts th,
+.import-counts td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--n-border);
+  text-align: right;
+}
+
+.import-counts thead th {
+  color: var(--n-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.import-counts th[scope='row'] {
+  font-weight: 600;
+  text-align: left;
+}
+
+.import-list {
+  margin-top: 12px;
+}
+
+.import-list summary {
+  padding: 4px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.import-list ul {
+  max-height: 260px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.import-list li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--n-border);
+}
+
+.property-row-date .property-row-whose {
+  display: block;
+  font-size: 12px;
+}
+
 .lease-row-end {
   flex: 0 0 170px;
 }

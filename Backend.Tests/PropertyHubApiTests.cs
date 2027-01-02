@@ -356,6 +356,42 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
         Assert.StartsWith("2027-01-10", list[1].GetProperty("nextInspectionAt").GetString());
     }
 
+    [Fact]
+    public async Task ListsNameTheActiveTenanciesAndTheBuilding()
+    {
+        var building = (await Post("/api/buildings", """{"streetAddress":"10 Example Street","name":"Example Tower"}""")).GetProperty("id").GetInt32();
+        await Put($"/api/properties/{_propertyId}/details", $$"""{"buildingId":{{building}}}""");
+        foreach (var tenancy in new[]
+                 {
+                     """{"status":"Active","tenantNames":"Tenant C"}""",
+                     """{"status":"Active","tenantNames":"Tenant B","endDate":"2027-08-01"}""",
+                     """{"status":"Active","tenantNames":"Robin Example","subUnit":"Unit 1","endDate":"2027-04-04"}""",
+                     """{"status":"Ended","tenantNames":"Gone","endDate":"2026-04-04"}""",
+                 })
+            await Post($"/api/properties/{_propertyId}/tenancies", tenancy);
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.TenantContacts.Add(new TenantContact { PropertyId = _propertyId, SourceAddress = "x", Phone = "021 000 001" });
+            db.TenantContacts.Add(new TenantContact { PropertyId = _propertyId, SourceAddress = "x", Phone = "021 000 002", IsFormer = true });
+            await db.SaveChangesAsync();
+        }
+
+        static string?[] Names(JsonElement owner) =>
+            owner.GetProperty("activeTenancies").EnumerateArray().Select(t => t.GetProperty("tenantNames").GetString()).ToArray();
+        var expected = new[] { "Robin Example", "Tenant B", "Tenant C" };
+        var property = (await Get("/api/properties"))[0];
+        Assert.Equal(expected, Names(property));
+        Assert.Equal("Unit 1", property.GetProperty("activeTenancies")[0].GetProperty("subUnit").GetString());
+        Assert.Equal("Example Tower", property.GetProperty("buildingName").GetString());
+        Assert.Equal(expected, Names((await Get($"/api/buildings/{building}")).GetProperty("units")[0]));
+
+        // The former tenant's number is not an answer to the name of a current one.
+        var found = Assert.Single((await Get("/api/tenantcontacts?search=example%20ROBIN")).EnumerateArray());
+        Assert.Equal("021 000 001", found.GetProperty("phone").GetString());
+        Assert.Equal(0, (await Get("/api/tenantcontacts?search=gone")).GetArrayLength());
+    }
+
     // ─── Expiring tenancies ───
 
     private async Task<Dictionary<int, int>> Expiring(string query = "") =>

@@ -36,7 +36,8 @@ const PropertiesPage: React.FC = () => {
     const words = searchText.toLowerCase().split(/\s+/).filter(Boolean);
     const matching = properties.filter(p => {
       if (statusFilter !== 'all' && (p.isActive !== false) !== (statusFilter === 'active')) return false;
-      const text = `${p.address} ${p.ownerName ?? ''} ${contactText.get(p.id) ?? p.tenantContactSummary ?? ''}`.toLowerCase();
+      const tenants = (p.activeTenancies ?? []).map(tenancy => tenancy.tenantNames ?? '').join(' ');
+      const text = `${p.address} ${p.buildingName ?? ''} ${p.ownerName ?? ''} ${tenants} ${contactText.get(p.id) ?? p.tenantContactSummary ?? ''}`.toLowerCase();
       return words.every(word => text.includes(word));
     });
     return groupByBuilding(matching.sort((a, b) => compareAddresses(a.address, b.address)));
@@ -85,6 +86,7 @@ const PropertiesPage: React.FC = () => {
     const { street, area } = splitAddress(property.address);
     const { unit } = splitUnit(property.address);
     const isActive = property.isActive !== false;
+    const ending = (property.activeTenancies ?? []).filter(tenancy => tenancy.endDate);
     return (
       <div className="record-row property-row" key={property.id}>
         <div className="due-main">
@@ -100,8 +102,11 @@ const PropertiesPage: React.FC = () => {
         </div>
         <div className="property-row-date">
           <span>Lease end</span>
-          {property.leaseEnds?.length ? property.leaseEnds.map((day, index) => (
-            <div key={index} className={leaseEndNotice(day)?.overdue ? 'property-row-overdue' : undefined}>{formatDay(day)}</div>
+          {ending.length > 0 ? ending.map(({ endDate, subUnit, tenantNames }, index) => (
+            <div key={index} className={leaseEndNotice(endDate)?.overdue ? 'property-row-overdue' : undefined}>
+              {formatDay(endDate!)}
+              {ending.length > 1 && <span className="property-row-whose">{subUnit ?? tenantNames ?? 'Tenant not recorded'}</span>}
+            </div>
           )) : <div>–</div>}
         </div>
         <div className="property-row-date">
@@ -138,7 +143,7 @@ const PropertiesPage: React.FC = () => {
         <Input
           allowClear
           prefix={<SearchOutlined />}
-          placeholder="Search address, owner or tenant"
+          placeholder="Search address, building, owner or tenant"
           aria-label="Search properties"
           value={searchText}
           onChange={event => setSearchParams(event.target.value ? { q: event.target.value } : {}, { replace: true })}

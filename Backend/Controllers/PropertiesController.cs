@@ -4,6 +4,7 @@ using InspectionApi.Data;
 using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
 using InspectionApi.Services;
+using InspectionApi.Services.PropertyHub;
 using Microsoft.AspNetCore.Authorization;
 
 namespace InspectionApi.Controllers
@@ -31,11 +32,11 @@ namespace InspectionApi.Controllers
                 .Include(p => p.TenantContacts)
                 .OrderByDescending(p => p.Id)
                 .ToListAsync();
-            var leaseEnds = (await _context.Tenancies
-                .Where(t => t.Status == TenancyStatus.Active && t.EndDate != null)
-                .Select(t => new { t.PropertyId, t.EndDate })
-                .ToListAsync())
-                .ToLookup(t => t.PropertyId, t => t.EndDate);
+            var tenancies = await PropertyHubStore.ActiveTenanciesAsync(_context.Tenancies);
+            var buildingNames = await _context.PropertyDetails
+                .Where(d => d.Building!.Name != null)
+                .Select(d => new { d.PropertyId, d.Building!.Name })
+                .ToDictionaryAsync(d => d.PropertyId, d => d.Name);
             var nextVisits = await _context.InspectionTasks
                 .Where(t => t.ScheduledAt != null)
                 .GroupBy(t => t.PropertyId)
@@ -52,7 +53,9 @@ namespace InspectionApi.Controllers
                     BillingPolicy = p.BillingPolicy.ToString(),
                     TenantContactCount = p.TenantContacts.Count(c => !c.IsFormer),
                     TenantContactSummary = TenantContactSummaryFormatter.FormatFirst(p.TenantContacts),
-                    LeaseEnds = leaseEnds[p.Id].Order().Select(day => ApiDate.FormatDay(day)!).ToList(),
+                    LeaseEnds = tenancies[p.Id].Where(t => t.EndDate != null).Select(t => ApiDate.FormatDay(t.EndDate)!).ToList(),
+                    ActiveTenancies = tenancies[p.Id].ToList(),
+                    BuildingName = buildingNames.GetValueOrDefault(p.Id),
                     NextInspectionAt = nextVisits.GetValueOrDefault(p.Id)?.ToString("O")
                 }));
         }

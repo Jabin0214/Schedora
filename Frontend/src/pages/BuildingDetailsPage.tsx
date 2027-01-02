@@ -4,6 +4,7 @@ import { ArrowLeftOutlined, EditOutlined } from '@ant-design/icons';
 import { Link, useParams } from 'react-router-dom';
 import { isAxiosError } from '../api';
 import { propertyHub } from '../api/propertyHub';
+import { EmailLink } from '../components/EmailLink';
 import { LoadFailed } from '../components/LoadFailed';
 import { RefreshButton } from '../components/RefreshButton';
 import type { BuildingWithUnits } from '../types/propertyHub';
@@ -12,7 +13,7 @@ import { BuildingFormModal } from './buildings/BuildingFormModal';
 import { buildingTitle } from './buildings/buildingText';
 import { DetailSection, Facts } from './properties/DetailSection';
 import { UNIT_TYPES } from './properties/hubFields';
-import { formatDay } from './properties/tenancyText';
+import { activeTenancyText, formatDay } from './properties/tenancyText';
 
 const BuildingDetailsPage: React.FC = () => {
   const buildingId = Number(useParams<{ id: string }>().id);
@@ -71,6 +72,9 @@ const BuildingDetailsPage: React.FC = () => {
                         <Link to={`/properties/${unit.propertyId}`} className="due-address">{unit.propertyAddress}</Link>
                         {unit.unitType !== 'Room' && <Tag className="record-tag">{UNIT_TYPES[unit.unitType]}</Tag>}
                         {!unit.isActive && <Tag className="record-tag">No longer managed</Tag>}
+                        {unit.activeTenancies.map((tenancy, index) => (
+                          <div className="due-meta" key={index}>{activeTenancyText(tenancy)}</div>
+                        ))}
                       </div>
                     </div>
                   ))}
@@ -82,7 +86,7 @@ const BuildingDetailsPage: React.FC = () => {
                   <Facts items={[
                     ['Name', building.managerName],
                     ['Phone', building.managerPhone && <a href={`tel:${building.managerPhone.replace(/[^\d+]/g, '')}`}>{building.managerPhone}</a>],
-                    ['Email', building.managerEmail],
+                    ['Email', building.managerEmail && <EmailLink email={building.managerEmail} />],
                   ]} />
                 </DetailSection>
                 <DetailSection title="Access">

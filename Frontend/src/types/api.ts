@@ -1,3 +1,5 @@
+import type { ActiveTenancy } from './propertyHub';
+
 export interface TaskTypeConfig {
   id: number;
   name: string;
@@ -26,6 +28,8 @@ export interface Property {
   tenantContactSummary?: string;
   /** yyyy-MM-dd, one for each active tenancy; only in the property list, like nextInspectionAt. */
   leaseEnds?: string[];
+  activeTenancies?: ActiveTenancy[];
+  buildingName?: string | null;
   nextInspectionAt?: string | null;
 }
 
@@ -40,6 +44,8 @@ export interface TenantContact {
   importedAt: string;
   /** Has moved out, and is kept for reference only. */
   isFormer: boolean;
+  /** Tenants of the property's active tenancies; only in the list of all contacts. */
+  currentTenants?: string[];
 }
 
 export interface TenantContactImportUnmatched {
