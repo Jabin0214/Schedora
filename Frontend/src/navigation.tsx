@@ -5,6 +5,8 @@ export type NavigationKey =
   | 'templates'
   | 'contacts'
   | 'calendar'
+  | 'leases'
+  | 'buildings'
   | 'history'
   | 'config';
 
@@ -20,6 +22,8 @@ export const allNavigationItems: readonly NavigationItem[] = [
   { key: 'inspect', path: '/inspect', label: 'Inspect' },
   { key: 'properties', path: '/properties', label: 'Properties' },
   { key: 'calendar', path: '/calendar', label: 'Calendar' },
+  { key: 'leases', path: '/lease-expiry', label: 'Lease expiry' },
+  { key: 'buildings', path: '/buildings', label: 'Buildings' },
   { key: 'contacts', path: '/tenant-contacts', label: 'Contacts' },
   { key: 'history', path: '/history', label: 'History' },
   { key: 'templates', path: '/templates', label: 'Templates' },
@@ -33,6 +37,7 @@ export const mobileMoreItems = allNavigationItems.slice(4);
 
 export const selectedNavigationKey = (pathname: string): NavigationKey => {
   if (pathname.startsWith('/properties/')) return 'properties';
+  if (pathname.startsWith('/buildings/')) return 'buildings';
 
   return allNavigationItems.find(item => item.path === pathname)?.key ?? 'tasks';
 };

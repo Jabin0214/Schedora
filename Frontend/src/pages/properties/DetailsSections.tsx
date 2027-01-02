@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { Button } from 'antd';
+import { Link } from 'react-router-dom';
 import { propertyHub } from '../../api/propertyHub';
-import type { Building, BuildingUpdate, PropertyDetails, PropertyDetailsUpdate } from '../../types/propertyHub';
+import type { Building, PropertyDetails, PropertyDetailsUpdate } from '../../types/propertyHub';
 import { handleApiError } from '../../utils/errorHandler';
+import { BuildingFormModal } from '../buildings/BuildingFormModal';
+import { buildingTitle } from '../buildings/buildingText';
 import { DetailSection, Facts } from './DetailSection';
 import { HubFormModal } from './HubFormModal';
-import { ACCESS_FIELDS, BUILDING_FIELDS, UNIT_TYPES, UTILITY_FIELDS, unitFields } from './hubFields';
+import { ACCESS_FIELDS, UNIT_TYPES, UTILITY_FIELDS, unitFields } from './hubFields';
 import { formatDay, paymentReference } from './tenancyText';
 
 type Editing = 'access' | 'utilities' | 'unit' | 'building' | null;
@@ -75,7 +78,7 @@ export const DetailsSections: React.FC<{ details: PropertyDetails; onSaved: () =
         action={building ? editButton('building', false, () => setEditing('building')) : editButton('building', true, editUnit, opening)}
       >
         <Facts items={building ? [
-          ['Name', building.name],
+          ['Name', <Link to={`/buildings/${building.id}`}>{buildingTitle(building)}</Link>],
           ['Address', [building.streetAddress, building.suburb, building.postcode].filter(Boolean).join(', ')],
           ['Manager', building.managerName],
           ['Phone', building.managerPhone && <a href={`tel:${building.managerPhone.replace(/[^\d+]/g, '')}`}>{building.managerPhone}</a>],
@@ -96,15 +99,7 @@ export const DetailsSections: React.FC<{ details: PropertyDetails; onSaved: () =
         <HubFormModal title="Unit details" fields={unitFields(buildings)} saved={details} onSave={save} onClose={close} onSaved={handleSaved} />
       )}
       {editing === 'building' && building && (
-        <HubFormModal
-          title="Edit building"
-          note={building.unitCount > 1 && `Shared by all ${building.unitCount} properties in this building.`}
-          fields={BUILDING_FIELDS}
-          saved={building}
-          onSave={changes => propertyHub.updateBuilding(building.id, changes as BuildingUpdate)}
-          onClose={close}
-          onSaved={handleSaved}
-        />
+        <BuildingFormModal building={building} onClose={close} onSaved={handleSaved} />
       )}
     </>
   );
