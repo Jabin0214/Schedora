@@ -1,0 +1,1 @@
+import{j as t}from"./index-Ky3J_f8D.js";import{ac as a}from"./antd-DZ8hV5ZY.js";const m=({onChange:r,...o})=>t.jsx(a,{showTime:!0,...o,onChange:e=>r?.(e),onCalendarChange:e=>{e&&r?.(e)}});export{m as D};
