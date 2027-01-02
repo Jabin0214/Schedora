@@ -100,35 +100,19 @@ diff ~/before.txt ~/after.txt
 
 The only differences should be three new lines, `Buildings`, `PropertyDetails` and `Tenancies`, each 0. **Go back if** any other number went down. A number that went up means someone used the site.
 
-Preview the import. This saves nothing:
+Then import, on the site itself: Config, "Import file", and choose the file. This shows a preview and saves nothing yet.
+
+- "In file" has to match the number of records in the file.
+- Open "could not be matched or read". Those rows are left out. **Stop if** there are more than a few, or a reason is unclear. The site works without the import, so this can wait for a corrected file.
+- "Different from what is saved" should be empty the first time.
+
+Press Import and wait for "Imported". Then count again:
 
 ```bash
-SITE=http://127.0.0.1:5097
-FILE=/path/to/the/import/file.json
-printf 'Username: '; read -r NAME
-printf 'Password: '; read -rs PASS; echo
-TOKEN="$(NAME="$NAME" PASS="$PASS" node -e 'console.log(JSON.stringify({ username: process.env.NAME, password: process.env.PASS }))' \
-  | curl -fsS -H 'Content-Type: application/json' --data-binary @- "$SITE/api/auth/login" \
-  | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).token')"
-send() { curl -sS -H @<(printf 'Authorization: Bearer %s' "$TOKEN") -F "file=@$FILE" "$SITE/api/property-hub/$1"; }
-
-send preview > ~/preview.json
-node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(r.message ?? r.title ?? ""); console.table({ buildings: r.buildings, propertyDetails: r.propertyDetails, tenancies: r.tenancies }); console.log("Problems:", r.problems?.length, " Conflicts:", r.conflicts?.length)' < ~/preview.json
-```
-
-Each `total` has to match the number of records in the file. Read the `problems` in `~/preview.json`: those rows are left out. **Stop if** there are more than a few, or a reason is unclear. The site works without the import, so this can wait for a corrected file.
-
-Then import, and count again:
-
-```bash
-send import > ~/import.json
 ./scripts/count-records.sh | diff ~/after.txt -
-rm ~/preview.json
 ```
 
-Both result files name tenants and addresses, so remove `~/import.json` too once it has been checked.
-
-Only the three new tables should have grown, by the `new` numbers of the preview. An import is saved completely or not at all, and importing the same file again changes nothing.
+Only the three new tables should have grown, by the "New" numbers of the preview. An import is saved completely or not at all, and importing the same file again changes nothing. If the page says it is not certain whether the import was saved, choose the file again: the preview then shows what is still missing.
 
 ### 6. Check the site (5 minutes)
 
