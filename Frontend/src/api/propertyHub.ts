@@ -1,0 +1,29 @@
+// Requests for buildings, room details and tenancies. See docs/PROPERTY_HUB.md.
+import api from '../api';
+import { API_BASE_URL } from '../config/api';
+import type {
+  Building, BuildingCreate, BuildingUpdate, BuildingWithUnits, ExpiringTenancy,
+  PropertyDetails, PropertyDetailsUpdate, Tenancy, TenancyInput,
+} from '../types/propertyHub';
+
+const BUILDINGS = `${API_BASE_URL}/buildings`;
+const TENANCIES = `${API_BASE_URL}/tenancies`;
+const property = (id: number) => `${API_BASE_URL}/properties/${id}`;
+
+export const propertyHub = {
+  buildings: async (query?: string) => (await api.get<Building[]>(BUILDINGS, { params: { query } })).data,
+  building: async (id: number) => (await api.get<BuildingWithUnits>(`${BUILDINGS}/${id}`)).data,
+  addBuilding: async (values: BuildingCreate) => (await api.post<Building>(BUILDINGS, values)).data,
+  updateBuilding: async (id: number, changes: BuildingUpdate) => (await api.put<Building>(`${BUILDINGS}/${id}`, changes)).data,
+
+  details: async (propertyId: number) => (await api.get<PropertyDetails>(`${property(propertyId)}/details`)).data,
+  updateDetails: async (propertyId: number, changes: PropertyDetailsUpdate) =>
+    (await api.put<PropertyDetails>(`${property(propertyId)}/details`, changes)).data,
+
+  tenancies: async (propertyId: number) => (await api.get<Tenancy[]>(`${property(propertyId)}/tenancies`)).data,
+  addTenancy: async (propertyId: number, values: TenancyInput) =>
+    (await api.post<Tenancy>(`${property(propertyId)}/tenancies`, values)).data,
+  updateTenancy: async (id: number, changes: TenancyInput) => (await api.put<Tenancy>(`${TENANCIES}/${id}`, changes)).data,
+  expiringTenancies: async (days = 90) =>
+    (await api.get<ExpiringTenancy[]>(`${TENANCIES}/expiring`, { params: { days } })).data,
+};

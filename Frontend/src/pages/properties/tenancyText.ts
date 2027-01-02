@@ -1,0 +1,41 @@
+import dayjs, { type Dayjs } from 'dayjs';
+import type { PropertyDetails, Tenancy } from '../../types/propertyHub';
+
+export const formatDay = (date: string) => dayjs(date).format('D MMM YYYY');
+
+/**
+ * Current: active ones and drafts. There can be several, when a property is let in parts or a new
+ * tenancy is signed before the old one has ended, and all of them are shown.
+ */
+export function splitTenancies(tenancies: Tenancy[]): { current: Tenancy[]; past: Tenancy[] } {
+  const isCurrent = ({ status }: Tenancy) => status === 'Active' || status === 'Draft';
+  const key = (t: Tenancy) => `${t.status === 'Active' ? 0 : 1}|${t.subUnit ?? ''}|${t.startDate ?? t.endDate ?? '9'}`;
+  return {
+    current: tenancies.filter(isCurrent).sort((a, b) => key(a).localeCompare(key(b), 'en', { numeric: true })),
+    past: tenancies.filter(t => !isCurrent(t)),
+  };
+}
+
+export function tenancyPeriod({ startDate, endDate }: Pick<Tenancy, 'startDate' | 'endDate'>): string {
+  if (startDate && endDate) return `${formatDay(startDate)} – ${formatDay(endDate)}`;
+  if (startDate) return `From ${formatDay(startDate)}`;
+  return endDate ? `Until ${formatDay(endDate)}` : 'No dates recorded';
+}
+
+/** "Ended 3 days ago", "Ends today", "Ends in 45 days". Further away than 90 days it is not worth saying. */
+export function leaseEndNotice(endDate: string | null, now: Dayjs = dayjs()): { text: string; overdue: boolean } | null {
+  if (!endDate) return null;
+  const days = dayjs(endDate).diff(now.startOf('day'), 'day');
+  if (days > 90) return null;
+  const count = `${Math.abs(days)} ${Math.abs(days) === 1 ? 'day' : 'days'}`;
+  return { text: days < 0 ? `Ended ${count} ago` : days === 0 ? 'Ends today' : `Ends in ${count}`, overdue: days < 0 };
+}
+
+export const formatMoney = (amount: number) =>
+  `$${amount.toLocaleString('en-NZ', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
+
+/** The saved payment reference, or else the unit number followed by the building's code. */
+export function paymentReference({ paymentReference: own, unitNumber, building }: PropertyDetails): string | null {
+  if (own) return own;
+  return unitNumber && building?.paymentReferenceCode ? `${unitNumber} ${building.paymentReferenceCode}` : null;
+}

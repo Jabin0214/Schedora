@@ -7,11 +7,12 @@ import { API_ENDPOINTS } from '../config/api';
 import { LoadFailed } from '../components/LoadFailed';
 import { RefreshButton } from '../components/RefreshButton';
 import { IndTitle } from '../components/shared';
-import type { Property, TenantContact } from '../types/api';
+import type { DueInspection, Property, TenantContact } from '../types/api';
 import { compareAddresses, groupByBuilding, splitAddress, splitUnit } from '../utils/address';
 import { normalizeBillingPolicy } from '../utils/billingPolicy';
 import { handleApiError } from '../utils/errorHandler';
 import { PropertyFormModal } from './properties/PropertyFormModal';
+import { formatDay, leaseEndNotice } from './properties/tenancyText';
 
 type StatusFilter = 'active' | 'inactive' | 'all';
 
@@ -20,6 +21,8 @@ const PropertiesPage: React.FC = () => {
   const [properties, setProperties] = useState<Property[]>([]);
   /** Phones and emails of every tenant by property, for the search. */
   const [contactText, setContactText] = useState<Map<number, string>>(new Map());
+  /** When the next routine inspection is due, for properties that have none planned. */
+  const [dueDates, setDueDates] = useState<Map<number, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   /** null while a new property is being added. */
@@ -70,6 +73,12 @@ const PropertiesPage: React.FC = () => {
     }).catch(() => { /* The search then covers the first contact, which comes with the property. */ });
   }, []);
 
+  useEffect(() => {
+    api.get<DueInspection[]>(API_ENDPOINTS.dueInspections, { params: { withinDays: 366 } }).then(res => {
+      setDueDates(new Map(res.data.flatMap(due => due.dueDate ? [[due.propertyId, due.dueDate]] : [])));
+    }).catch(() => { /* Scheduled visits come with the property. */ });
+  }, []);
+
   const closeForm = () => setEditing(undefined);
 
   const renderProperty = (property: Property, inBuilding: boolean) => {
@@ -88,6 +97,17 @@ const PropertiesPage: React.FC = () => {
             {normalizeBillingPolicy(property.billingPolicy) === 'SixMonthFree' ? '6-Month Free' : '3-Month Toggle'}
             {property.ownerName && ` · ${property.ownerName}`}
           </div>
+        </div>
+        <div className="property-row-date">
+          <span>Lease end</span>
+          {property.leaseEnds?.length ? property.leaseEnds.map((day, index) => (
+            <div key={index} className={leaseEndNotice(day)?.overdue ? 'property-row-overdue' : undefined}>{formatDay(day)}</div>
+          )) : <div>–</div>}
+        </div>
+        <div className="property-row-date">
+          <span>Next inspection</span>
+          <div>{property.nextInspectionAt ? formatDay(property.nextInspectionAt)
+            : isActive && dueDates.has(property.id) ? `Due ${formatDay(dueDates.get(property.id)!)}` : '–'}</div>
         </div>
         <div className="property-row-contact">
           {property.tenantContactCount

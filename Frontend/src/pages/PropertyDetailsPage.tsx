@@ -18,29 +18,23 @@ import { buildDirectionsLink, getTenantPhones } from '../utils/tenantPhone';
 import { InspectionType } from '../types/api';
 import type { CombinedTask, InspectionRecordDto, Property, TenantContact } from '../types/api';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
+import { DetailSection } from './properties/DetailSection';
+import { DetailsSections } from './properties/DetailsSections';
 import { PropertyFormModal } from './properties/PropertyFormModal';
+import { CurrentTenancySection, PastTenanciesSection } from './properties/TenancySections';
+import { formatDay } from './properties/tenancyText';
+import { usePropertyHub } from './properties/usePropertyHub';
 import { formatPlannedTime } from './tasks/agenda';
 import { TenantEmailModal } from './tasks/TenantEmailModal';
 
 const RECORDS_SHOWN = 5;
-
-const DetailSection: React.FC<{ title: string; count?: number; children: React.ReactNode }> = ({ title, count, children }) => (
-  <section className="tasks-block">
-    <div className="tasks-block-head">
-      <h2>{title}</h2>
-      {count ? <span className="tasks-count">{count}</span> : null}
-    </div>
-    {children}
-  </section>
-);
-
-const formatDay = (date: string) => dayjs(date).format('D MMM YYYY');
 
 const PropertyDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const propertyId = Number(id);
   const navigate = useNavigate();
   const { getType } = useInspectionTypes();
+  const hub = usePropertyHub(propertyId);
   const [property, setProperty] = useState<Property | null>(null);
   const [contacts, setContacts] = useState<TenantContact[]>([]);
   const [tasks, setTasks] = useState<CombinedTask[]>([]);
@@ -88,7 +82,7 @@ const PropertyDetailsPage: React.FC = () => {
     <div>
       <div className="property-nav">
         <Link to="/properties"><ArrowLeftOutlined /> Properties</Link>
-        <RefreshButton loading={loading} onClick={fetchPropertyInfo} />
+        <RefreshButton loading={loading || hub.loading} onClick={() => { fetchPropertyInfo(); hub.reload(); }} />
       </div>
 
       {loadFailed && <LoadFailed what="this property" onRetry={fetchPropertyInfo} loading={loading} />}
@@ -116,8 +110,12 @@ const PropertyDetailsPage: React.FC = () => {
               </div>
             </div>
 
+            {hub.loadFailed && <LoadFailed what="tenancies and room details" onRetry={hub.reload} loading={hub.loading} />}
+
             <div className="property-columns">
               <div>
+                {hub.details && <CurrentTenancySection propertyId={propertyId} tenancies={hub.tenancies} onSaved={hub.reload} />}
+
                 <DetailSection title="Open tasks" count={tasks.length}>
                   {tasks.length === 0 && <div className="tasks-empty">No open tasks</div>}
                   {tasks.map(task => {
@@ -162,6 +160,8 @@ const PropertyDetailsPage: React.FC = () => {
                     <Button type="link" onClick={() => setShowAllRecords(true)}>Show {records.length - shownRecords.length} more</Button>
                   )}
                 </DetailSection>
+
+                {hub.details && <PastTenanciesSection propertyId={propertyId} tenancies={hub.tenancies} onSaved={hub.reload} />}
               </div>
 
               <div>
@@ -182,6 +182,8 @@ const PropertyDetailsPage: React.FC = () => {
                     </div>
                   ))}
                 </DetailSection>
+
+                {hub.details && <DetailsSections details={hub.details} onSaved={hub.reload} />}
 
                 <DetailSection title="Property condition">
                   {property.propertyCondition
