@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 import { describe, expect, it } from 'vitest';
 import type { PropertyDetails, Tenancy } from '../../types/propertyHub';
-import { BUILDING_FIELDS, changedFields, TENANCY_FIELDS, toFormValues } from './hubFields';
+import { BUILDING_FIELDS, changedFields, conflictingFields, TENANCY_FIELDS, toFormValues } from './hubFields';
 import { continuedTenancy, formatMoney, leaseEndNotice, paymentReference, splitTenancies, tenancyPeriod } from './tenancyText';
 
 const tenancy = (values: Partial<Tenancy>): Tenancy => ({
@@ -29,6 +29,15 @@ describe('changedFields', () => {
 
   it('sends every filled field of a new record', () => {
     expect(changedFields(BUILDING_FIELDS, {}, { streetAddress: '10 Example Street', name: undefined })).toEqual({ streetAddress: '10 Example Street' });
+  });
+});
+
+describe('conflictingFields', () => {
+  it('names only edited fields that now hold something else', () => {
+    const saved = tenancy({ notes: 'Old', bond: 2000, weeklyRent: 500 });
+    const changes = { notes: 'Mine', bond: 2100, endDate: '2027-05-01' };
+    expect(conflictingFields(TENANCY_FIELDS, saved, changes, { ...saved, weeklyRent: 510 })).toEqual([]);
+    expect(conflictingFields(TENANCY_FIELDS, saved, changes, { ...saved, notes: 'Theirs', bond: 2100, endDate: null })).toEqual(['End', 'Notes']);
   });
 });
 

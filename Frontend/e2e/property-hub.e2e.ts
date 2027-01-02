@@ -62,6 +62,22 @@ test('edit keys without touching what someone else changed meanwhile', async ({ 
   expect(await api.details(property.id)).toMatchObject({ doorKeys: '2 keys', carpark: '14' });
 });
 
+test('a field that someone else changed meanwhile is not overwritten', async ({ page }) => {
+  const property = await api.addProperty('Same field');
+  const tenancy = await api.addTenancy(property.id, { tenantNames: 'Tenant A', notes: 'Old note' });
+  await openPage(page, `/properties/${property.id}`);
+
+  await page.getByRole('button', { name: /^Edit tenancy of Tenant A/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Notes').fill('My note');
+  await api.send('PUT', `tenancies/${tenancy.id}`, { notes: 'Their note' });
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+
+  await expect(page.getByText(/Someone else changed: Notes/)).toBeVisible();
+  await expect(dialog.getByLabel('Notes')).toHaveValue('My note');
+  expect((await api.tenancies(property.id))[0].notes).toBe('Their note');
+});
+
 test('add a tenancy, keep what was typed when saving fails, then end it @phone', async ({ page }) => {
   const property = await api.addProperty('Tenancy');
   await openPage(page, `/properties/${property.id}`);
@@ -325,6 +341,20 @@ test('find a property by its building, and a phone by the tenant name', async ({
   await page.goto(`/buildings/${building.id}`);
   await expect(section(page, 'Units')).toContainText(`Unit 1 · Robin Find${property.id} · until ${shown(100)}`);
   await expect(page.getByRole('link', { name: 'manager@example.com' })).toHaveAttribute('href', 'mailto:manager@example.com');
+});
+
+test('the same file imported several times at once is stored once', async () => {
+  const property = await api.addProperty('Twice');
+  const streetAddress = `${property.id} Twice Street`;
+  const file = {
+    version: 1,
+    buildings: [{ streetAddress }],
+    propertyDetails: [{ propertyAddress: property.address, buildingStreetAddress: streetAddress, doorKeys: '2 keys' }],
+    tenancies: [1, 2, 3].map(unit => ({ propertyAddress: property.address, subUnit: `Unit ${unit}`, startDate: day(-100), status: 'Active' })),
+  };
+  const results = await Promise.all([1, 2, 3, 4].map(() => api.importHub<PropertyHubImportResult>('import', file)));
+  expect(results.map(r => [r.buildings.new, r.propertyDetails.new, r.tenancies.new].join()).sort()).toEqual(['0,0,0', '0,0,0', '0,0,0', '1,1,3']);
+  expect(await api.tenancies(property.id)).toHaveLength(3);
 });
 
 test('a property with a tenancy cannot be deleted', async () => {

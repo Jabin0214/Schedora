@@ -23,6 +23,7 @@ export const DetailsSections: React.FC<{ details: PropertyDetails; onSaved: () =
 
   const close = () => setEditing(null);
   const handleSaved = () => { close(); onSaved(); };
+  const loadLatest = () => propertyHub.details(details.propertyId);
   const save = (changes: object) => propertyHub.updateDetails(details.propertyId, changes as PropertyDetailsUpdate);
 
   const editUnit = async () => {
@@ -91,13 +92,13 @@ export const DetailsSections: React.FC<{ details: PropertyDetails; onSaved: () =
       </DetailSection>
 
       {editing === 'access' && (
-        <HubFormModal title="Keys & access" fields={ACCESS_FIELDS} saved={details} onSave={save} onClose={close} onSaved={handleSaved} />
+        <HubFormModal title="Keys & access" fields={ACCESS_FIELDS} saved={details} loadLatest={loadLatest} onSave={save} onClose={close} onSaved={handleSaved} />
       )}
       {editing === 'utilities' && (
-        <HubFormModal title="Utilities" fields={UTILITY_FIELDS} saved={details} onSave={save} onClose={close} onSaved={handleSaved} />
+        <HubFormModal title="Utilities" fields={UTILITY_FIELDS} saved={details} loadLatest={loadLatest} onSave={save} onClose={close} onSaved={handleSaved} />
       )}
       {editing === 'unit' && (
-        <HubFormModal title="Unit details" fields={unitFields(buildings)} saved={details} onSave={save} onClose={close} onSaved={handleSaved} />
+        <HubFormModal title="Unit details" fields={unitFields(buildings)} saved={details} loadLatest={loadLatest} onSave={save} onClose={close} onSaved={handleSaved} />
       )}
       {editing === 'building' && building && (
         <BuildingFormModal building={building} onClose={close} onSaved={handleSaved} />

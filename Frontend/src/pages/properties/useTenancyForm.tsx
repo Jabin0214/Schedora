@@ -41,6 +41,7 @@ export function useTenancyForm(onSaved: () => void) {
       };
   };
 
+  const savedTenancy = open?.tenancy;
   const form = open && (
     <HubFormModal
       key={`${open.tenancy?.id ?? 'new'}`}
@@ -49,6 +50,7 @@ export function useTenancyForm(onSaved: () => void) {
       fields={TENANCY_FIELDS}
       saved={open.tenancy ?? open.start ?? NEW_TENANCY}
       isNew={!open.tenancy}
+      loadLatest={savedTenancy ? () => propertyHub.tenancy(savedTenancy) : undefined}
       onSave={changes => save(open, changes as TenancyInput)}
       onClose={() => setOpen(null)}
       onSaved={() => { setOpen(next.current); onSaved(); }}
