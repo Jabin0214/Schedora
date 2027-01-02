@@ -1,5 +1,5 @@
 import dayjs, { type Dayjs } from 'dayjs';
-import type { BuildingUpdate, PropertyDetailsUpdate, TenancyInput, RenewalStatus, TenancyStatus, UnitType } from '../../types/propertyHub';
+import type { BuildingUpdate, HubRecordInput, PropertyDetailsUpdate, TenancyInput, RecordCategory, RenewalStatus, TenancyStatus, UnitType } from '../../types/propertyHub';
 
 export interface HubField<K extends string = string> {
   name: K;
@@ -23,6 +23,12 @@ export const RENEWAL_STATUSES: Record<RenewalStatus, string> = {
   NotAsked: 'Not asked', Waiting: 'Waiting for answer', Renewing: 'Renewing', NotRenewing: 'Not renewing',
 };
 export const RENEWAL_OPTIONS = options(RENEWAL_STATUSES);
+
+const CATEGORIES: Record<RecordCategory, string> = {
+  Rules: 'Rules', Notes: 'Notes', Payment: 'Payment', History: 'History',
+  Utilities: 'Utilities', Condition: 'Condition', Tenancy: 'Tenancy', Access: 'Access',
+};
+export const RECORD_CATEGORIES = options(CATEGORIES);
 
 const ORIGIN = [
   { name: 'source', label: 'Source', kind: 'text', max: 300, extra: 'Where this information comes from' },
@@ -88,6 +94,13 @@ export const BUILDING_FIELDS: HubField<keyof BuildingUpdate>[] = [
   { name: 'bodyCorporateNumber', label: 'Body corporate number', kind: 'text', max: 50 },
   { name: 'paymentReferenceCode', label: 'Payment reference code', kind: 'text', max: 50, extra: 'Follows the unit number in payment references' },
   { name: 'notes', label: 'Notes', kind: 'area' },
+  ...ORIGIN,
+];
+
+export const RECORD_FIELDS: HubField<Exclude<keyof HubRecordInput, 'isArchived'>>[] = [
+  { name: 'title', label: 'Title', kind: 'text', max: 200, required: true },
+  { name: 'category', label: 'Category', kind: 'select', options: RECORD_CATEGORIES, clearable: true },
+  { name: 'body', label: 'Text', kind: 'area', required: true, extra: 'Markdown works: # heading, - list, **bold**' },
   ...ORIGIN,
 ];
 

@@ -13,6 +13,7 @@ import {
   ContactsOutlined,
   MoreOutlined,
   BankOutlined,
+  ReadOutlined,
   FieldTimeOutlined,
 } from '@ant-design/icons';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigate, Navigate } from 'react-router-dom';
@@ -37,6 +38,7 @@ const PropertiesPage = lazyPage(() => import('./pages/PropertiesPage'));
 const PropertyDetailsPage = lazyPage(() => import('./pages/PropertyDetailsPage'));
 const BuildingsPage = lazyPage(() => import('./pages/BuildingsPage'));
 const BuildingDetailsPage = lazyPage(() => import('./pages/BuildingDetailsPage'));
+const RulesPage = lazyPage(() => import('./pages/RulesPage'));
 const LeaseExpiryPage = lazyPage(() => import('./pages/LeaseExpiryPage'));
 const TasksPage = lazyPage(() => import('./pages/TasksPage'));
 const InspectPage = lazyPage(() => import('./pages/InspectPage'));
@@ -85,6 +87,7 @@ const AppShell: React.FC = () => {
     calendar: <CalendarOutlined />,
     leases: <FieldTimeOutlined />,
     buildings: <BankOutlined />,
+    rules: <ReadOutlined />,
     history: <FileTextOutlined />,
     config: <SettingOutlined />,
   };
@@ -174,6 +177,7 @@ const AppShell: React.FC = () => {
                   <Route path="/properties/:id" element={<PropertyDetailsPage />} />
                   <Route path="/buildings" element={<BuildingsPage />} />
                   <Route path="/buildings/:id" element={<BuildingDetailsPage />} />
+                  <Route path="/rules" element={<RulesPage />} />
                   <Route path="/lease-expiry" element={<LeaseExpiryPage />} />
                   <Route path="/tasks" element={<TasksPage />} />
                   <Route path="/inspect" element={<InspectPage />} />

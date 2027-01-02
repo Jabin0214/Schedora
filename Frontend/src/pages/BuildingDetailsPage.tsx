@@ -14,6 +14,7 @@ import { buildingTitle } from './buildings/buildingText';
 import { DetailSection, Facts } from './properties/DetailSection';
 import { UNIT_TYPES } from './properties/hubFields';
 import { activeTenancyText, formatDay } from './properties/tenancyText';
+import { RecordsSection } from './records/RecordsSection';
 
 const BuildingDetailsPage: React.FC = () => {
   const buildingId = Number(useParams<{ id: string }>().id);
@@ -79,6 +80,8 @@ const BuildingDetailsPage: React.FC = () => {
                     </div>
                   ))}
                 </DetailSection>
+
+                <RecordsSection buildingId={building.id} pageData={building} />
               </div>
 
               <div>

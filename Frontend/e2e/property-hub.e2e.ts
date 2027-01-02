@@ -514,6 +514,59 @@ test('a program with the MCP key can read the export and nothing else', async ()
   await Promise.all([program.dispose(), stranger.dispose()]);
 });
 
+test('write, read, edit and archive a note of a building @phone', async ({ page }) => {
+  const property = await api.addProperty('Notes');
+  const building = await api.addBuilding();
+  await api.updateDetails(property.id, { buildingId: building.id });
+  await api.addRecord({ title: 'Own note', propertyId: property.id });
+
+  await openPage(page, `/buildings/${building.id}`);
+  const notes = section(page, 'Notes & rules');
+  await expect(notes.getByText('Nothing recorded')).toBeVisible();
+  await notes.getByRole('button', { name: 'Add note or rule' }).click();
+  await page.getByLabel('Title').fill('Moving');
+  await page.getByLabel('Text', { exact: true }).fill('# Lift\n\n- Book **early**\n\n<img src=x onerror="document.title=\'hacked\'"> <script>document.title=\'hacked\'</script>');
+  await saveForm(page, 'Add');
+
+  // The note of the building is on the property's page too, with its own.
+  await openPage(page, `/properties/${property.id}`);
+  await expect(notes.getByRole('button', { name: /^Own note/ })).toBeVisible();
+  const row = notes.getByRole('button', { name: /^Moving ?Building/ });
+  await row.click();
+  await expect(notes.getByRole('heading', { name: 'Lift' })).toBeVisible();
+  await expect(notes.locator('li strong')).toHaveText('early');
+  await expect(notes.getByText('<script>')).toBeVisible();
+  await expect(notes.locator('.markdown-text img, .markdown-text script')).toHaveCount(0);
+  expect(await page.title()).not.toBe('hacked');
+
+  await notes.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByLabel('Text', { exact: true }).fill('Book the lift late');
+  await saveForm(page);
+  await expect(notes.getByText('Book the lift late')).toBeVisible();
+
+  await notes.getByRole('button', { name: 'Archive', exact: true }).click();
+  await expect(row).toBeHidden();
+  await notes.getByLabel('Show archived').check();
+  await expect(row).toBeVisible();
+});
+
+test('find a rule for the whole company @phone', async ({ page }) => {
+  const word = `w${Math.random().toString(36).slice(2)}`;
+  const property = await api.addProperty('Rules');
+  await api.addRecord({ title: 'Lending keys', body: `Write it down ${word}`, category: 'Rules' });
+  await api.addRecord({ title: 'Payments', body: word, category: 'Payment' });
+  await api.addRecord({ title: 'Of a property', body: word, propertyId: property.id });
+
+  await openPage(page, '/rules');
+  await page.getByLabel('Search rules').fill(word);
+  await expect(page.getByText('2 entries')).toBeVisible();
+  await choose(page, page.locator('.ant-select').filter({ hasText: 'All categories' }), 'Payment');
+  await expect(page.getByText('1 entry')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Payments/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('2 entries')).toBeVisible();
+});
+
 test('records are searched, kept with what they belong to, and come back unchanged from an export', async () => {
   const [property, other] = [await api.addProperty('Records'), await api.addProperty('Records')];
   const building = await api.addBuilding();

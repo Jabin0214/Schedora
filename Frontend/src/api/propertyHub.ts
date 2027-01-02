@@ -3,11 +3,13 @@ import api from '../api';
 import { API_BASE_URL } from '../config/api';
 import type {
   Building, BuildingCreate, BuildingUpdate, BuildingWithUnits, ExpiringTenancy,
+  HubRecord, HubRecordInput, HubRecordSummary, RecordCategory,
   PropertyDetails, PropertyDetailsUpdate, PropertyHubImportConflict, PropertyHubImportResult, Tenancy, TenancyInput,
 } from '../types/propertyHub';
 
 const BUILDINGS = `${API_BASE_URL}/buildings`;
 const TENANCIES = `${API_BASE_URL}/tenancies`;
+const RECORDS = `${API_BASE_URL}/records`;
 const property = (id: number) => `${API_BASE_URL}/properties/${id}`;
 
 /**
@@ -15,6 +17,17 @@ const property = (id: number) => `${API_BASE_URL}/properties/${id}`;
  * the record has another one by then. Null means that nothing was recorded yet.
  */
 type Expected = string | null | undefined;
+
+export interface RecordFilter {
+  query?: string;
+  category?: RecordCategory;
+  /** Only those of the building itself. */
+  buildingId?: number;
+  /** Those of the property, of its tenancies and of its building. */
+  propertyId?: number;
+  companyWide?: boolean;
+  includeArchived?: boolean;
+}
 
 export const propertyHub = {
   buildings: async (query?: string) => (await api.get<Building[]>(BUILDINGS, { params: { query } })).data,
@@ -39,6 +52,13 @@ export const propertyHub = {
     (await api.get<ExpiringTenancy[]>(`${TENANCIES}/expiring`, { params: { days } })).data,
   /** Renewed tenancies without one that follows. */
   unrecordedRenewals: async () => (await api.get<ExpiringTenancy[]>(`${TENANCIES}/unrecorded-renewals`)).data,
+
+  /** Without the whole texts. */
+  records: async (filter: RecordFilter) => (await api.get<HubRecordSummary[]>(RECORDS, { params: filter })).data,
+  record: async (id: number) => (await api.get<HubRecord>(`${RECORDS}/${id}`)).data,
+  addRecord: async (values: HubRecordInput) => (await api.post<HubRecord>(RECORDS, values)).data,
+  updateRecord: async (id: number, changes: HubRecordInput, expectedUpdatedAt: Expected) =>
+    (await api.put<HubRecord>(`${RECORDS}/${id}`, { ...changes, expectedUpdatedAt })).data,
 
   /** Everything as a file for the import, and the number of entries it could not hold. */
   exportFile: async () => {
