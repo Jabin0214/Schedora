@@ -8,6 +8,7 @@ using System.Text.Json;
 using InspectionApi.Controllers;
 using InspectionApi.Data;
 using InspectionApi.Models;
+using InspectionApi.Models.DTOs;
 using InspectionApi.Services;
 using InspectionApi.Services.PropertyHub;
 using Microsoft.AspNetCore.Authentication;
@@ -390,6 +391,87 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
         var found = Assert.Single((await Get("/api/tenantcontacts?search=example%20ROBIN")).EnumerateArray());
         Assert.Equal("021 000 001", found.GetProperty("phone").GetString());
         Assert.Equal(0, (await Get("/api/tenantcontacts?search=gone")).GetArrayLength());
+    }
+
+    // ─── Changes by two people ───
+
+    [Theory]
+    [InlineData("details")]
+    [InlineData("building")]
+    [InlineData("tenancy")]
+    public async Task ChangeBasedOnAnOlderVersionIsRefused(string record)
+    {
+        var path = record switch
+        {
+            "details" => $"/api/properties/{_propertyId}/details",
+            "building" => $"/api/buildings/{(await Post("/api/buildings", """{"streetAddress":"10 Example Street"}""")).GetProperty("id").GetInt32()}",
+            _ => $"/api/tenancies/{(await Post($"/api/properties/{_propertyId}/tenancies", "{}")).GetProperty("id").GetInt32()}",
+        };
+        // The clock stands still: the version has to move all the same.
+        var first = (await Put(path, """{"source":"First"}""")).GetProperty("updatedAt").GetString();
+        var second = (await Put(path, $$"""{"source":"Second","expectedUpdatedAt":"{{first}}"}""")).GetProperty("updatedAt").GetString();
+        Assert.NotEqual(first, second);
+
+        var refused = await Put(path, $$"""{"source":"Third","expectedUpdatedAt":"{{first}}"}""", HttpStatusCode.Conflict);
+        Assert.Contains("someone else", refused.GetProperty("message").GetString());
+        await Put(path, """{"source":"Third","expectedUpdatedAt":null}""", HttpStatusCode.Conflict);
+
+        // Left out, it is not compared.
+        var saved = await Put(path, """{"verifiedOn":"2027-01-02"}""");
+        Assert.Equal("Second", saved.GetProperty("source").GetString());
+    }
+
+    [Fact]
+    public async Task FirstDetailsCanExpectThatNothingIsRecorded()
+    {
+        var path = $"/api/properties/{_propertyId}/details";
+        await Put(path, """{"doorKeys":"1 key","expectedUpdatedAt":"2027-01-01T00:00:00Z"}""", HttpStatusCode.Conflict);
+        await Put(path, """{"doorKeys":"1 key","expectedUpdatedAt":null}""");
+        await Put(path, """{"doorKeys":"2 keys","expectedUpdatedAt":null}""", HttpStatusCode.Conflict);
+        Assert.Equal("1 key", (await Get(path)).GetProperty("doorKeys").GetString());
+    }
+
+    /// <summary>Lets someone else save at the last moment: after the record was read and checked, before it is stored.</summary>
+    private sealed class ClockThat(Func<Task> atFirstUse) : TimeProvider
+    {
+        private bool _used;
+        public override DateTimeOffset GetUtcNow()
+        {
+            if (!_used)
+            {
+                _used = true;
+                atFirstUse().GetAwaiter().GetResult();
+            }
+            return DateTimeOffset.Parse("2027-01-01T22:30:00Z");
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ChangeAtTheLastMomentIsNoticed(bool isExpected)
+    {
+        var created = await Post($"/api/properties/{_propertyId}/tenancies", """{"tenantNames":"Tenant A"}""");
+        var path = $"/api/tenancies/{created.GetProperty("id").GetInt32()}";
+        using var scope = _app.Services.CreateScope();
+        var service = new TenancyService(scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+            new ClockThat(() => Put(path, """{"notes":"Theirs","weeks":26}""")));
+        var change = () => service.UpdateAsync(created.GetProperty("id").GetInt32(), new TenancyInputDto { Weeks = 52 },
+            isExpected ? created.GetProperty("updatedAt").GetDateTimeOffset() : default(Optional<DateTimeOffset?>));
+
+        if (isExpected) await Assert.ThrowsAsync<ChangedMeanwhileException>(change);
+        else await change();
+        var saved = (await Get($"/api/properties/{_propertyId}/tenancies"))[0];
+        Assert.Equal("Theirs", saved.GetProperty("notes").GetString());
+        Assert.Equal(isExpected ? 26 : 52, saved.GetProperty("weeks").GetInt32());
+    }
+
+    [Fact]
+    public async Task NullCharacterInTextIsInvalid()
+    {
+        await Post("/api/buildings", """{"streetAddress":"10 Example\u0000 Street"}""", HttpStatusCode.BadRequest);
+        await Put($"/api/properties/{_propertyId}/details", """{"doorKeys":"\u0000"}""", HttpStatusCode.BadRequest);
+        await Post($"/api/properties/{_propertyId}/tenancies", """{"notes":"a\u0000b"}""", HttpStatusCode.BadRequest);
     }
 
     // ─── Expiring tenancies ───

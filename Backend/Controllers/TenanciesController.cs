@@ -35,13 +35,17 @@ namespace InspectionApi.Controllers
 
         // PUT: api/tenancies/5
         [HttpPut("tenancies/{id:int}")]
-        public async Task<ActionResult<TenancyDto>> PutTenancy(int id, [FromBody] TenancyInputDto input)
+        public async Task<ActionResult<TenancyDto>> PutTenancy(int id, [FromBody] TenancyUpdateDto input)
         {
             try
             {
-                return await tenancies.UpdateAsync(id, input) is { } tenancy
+                return await tenancies.UpdateAsync(id, input, input.ExpectedUpdatedAt) is { } tenancy
                     ? Ok(tenancy)
                     : NotFound(new { message = "This tenancy does not exist." });
+            }
+            catch (ChangedMeanwhileException ex)
+            {
+                return Conflict(new { message = ex.Message });
             }
             catch (ArgumentException ex)
             {

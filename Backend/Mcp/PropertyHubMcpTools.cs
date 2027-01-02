@@ -71,7 +71,7 @@ public sealed class PropertyHubMcpTools(
             [nameof(notes)] = notes, [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn,
         }, clearFields);
         var before = await buildings.GetAsync(buildingId, cancellationToken) ?? throw BuildingNotFound(buildingId);
-        var after = await Save(() => buildings.UpdateAsync(buildingId, input, cancellationToken)) ?? throw BuildingNotFound(buildingId);
+        var after = await Save(() => buildings.UpdateAsync(buildingId, input, cancellationToken: cancellationToken)) ?? throw BuildingNotFound(buildingId);
         return new { BuildingId = buildingId, after.StreetAddress, after.UnitCount, Changes = Changes<BuildingInputDto>(before, after) };
     }
 
@@ -110,7 +110,7 @@ public sealed class PropertyHubMcpTools(
             [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn,
         }, clearFields);
         var before = await propertyDetails.GetAsync(propertyId, cancellationToken) ?? throw PropertyNotFound(propertyId);
-        var after = await Save(() => propertyDetails.UpdateAsync(propertyId, input, cancellationToken)) ?? throw PropertyNotFound(propertyId);
+        var after = await Save(() => propertyDetails.UpdateAsync(propertyId, input, cancellationToken: cancellationToken)) ?? throw PropertyNotFound(propertyId);
         return new { PropertyId = propertyId, Changes = Changes<PropertyDetailsInputDto>(before, after) };
     }
 
@@ -198,7 +198,7 @@ public sealed class PropertyHubMcpTools(
             [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn,
         }, clearFields);
         var before = await tenancies.GetAsync(tenancyId, cancellationToken) ?? throw TenancyNotFound(tenancyId);
-        var after = await Save(() => tenancies.UpdateAsync(tenancyId, input, cancellationToken)) ?? throw TenancyNotFound(tenancyId);
+        var after = await Save(() => tenancies.UpdateAsync(tenancyId, input, cancellationToken: cancellationToken)) ?? throw TenancyNotFound(tenancyId);
         return new { TenancyId = tenancyId, after.PropertyId, Changes = Changes<TenancyInputDto>(before, after) };
     }
 

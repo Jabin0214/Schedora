@@ -17,7 +17,9 @@ namespace InspectionApi.Services.PropertyHub
         Task<TenancyDto?> CreateAsync(int propertyId, TenancyInputDto input, CancellationToken cancellationToken = default);
         /// <summary>Null when the tenancy does not exist.</summary>
         /// <exception cref="ArgumentException">The input is invalid.</exception>
-        Task<TenancyDto?> UpdateAsync(int id, TenancyInputDto input, CancellationToken cancellationToken = default);
+        /// <exception cref="ChangedMeanwhileException">The record does not have the expected UpdatedAt.</exception>
+        Task<TenancyDto?> UpdateAsync(int id, TenancyInputDto input, Optional<DateTimeOffset?> expectedUpdatedAt = default,
+            CancellationToken cancellationToken = default);
         /// <summary>
         /// Active tenancies of managed properties that have passed their end date or reach it within the
         /// given number of New Zealand days, earliest first.
@@ -60,13 +62,14 @@ namespace InspectionApi.Services.PropertyHub
             if (!await context.Properties.AnyAsync(p => p.Id == propertyId, cancellationToken)) return null;
             var tenancy = new Tenancy { PropertyId = propertyId };
             context.Tenancies.Add(tenancy);
-            return await ApplyAndSaveAsync(tenancy, input, cancellationToken);
+            return await ApplyAndSaveAsync(tenancy, input, default, cancellationToken);
         }
 
-        public async Task<TenancyDto?> UpdateAsync(int id, TenancyInputDto input, CancellationToken cancellationToken = default)
+        public async Task<TenancyDto?> UpdateAsync(int id, TenancyInputDto input, Optional<DateTimeOffset?> expectedUpdatedAt = default,
+            CancellationToken cancellationToken = default)
         {
             var tenancy = await context.Tenancies.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
-            return tenancy == null ? null : await ApplyAndSaveAsync(tenancy, input, cancellationToken);
+            return tenancy == null ? null : await ApplyAndSaveAsync(tenancy, input, expectedUpdatedAt, cancellationToken);
         }
 
         public async Task<IReadOnlyList<ExpiringTenancyDto>> GetExpiringAsync(int days, CancellationToken cancellationToken = default)
@@ -124,7 +127,8 @@ namespace InspectionApi.Services.PropertyHub
             && (previous.StartDate == null || next.StartDate > previous.StartDate)
             && next.StartDate >= previous.EndDate?.AddDays(-MaxHandoverDays);
 
-        private async Task<TenancyDto> ApplyAndSaveAsync(Tenancy tenancy, TenancyInputDto input, CancellationToken cancellationToken)
+        private async Task<TenancyDto> ApplyAndSaveAsync(
+            Tenancy tenancy, TenancyInputDto input, Optional<DateTimeOffset?> expectedUpdatedAt, CancellationToken cancellationToken)
         {
             tenancy.SubUnit = PropertyHubStore.Text(input.SubUnit, tenancy.SubUnit);
             tenancy.TenantNames = PropertyHubStore.Text(input.TenantNames, tenancy.TenantNames);
@@ -141,8 +145,8 @@ namespace InspectionApi.Services.PropertyHub
             tenancy.Source = PropertyHubStore.Text(input.Source, tenancy.Source);
             tenancy.VerifiedOn = input.VerifiedOn.Or(tenancy.VerifiedOn);
 
-            await PropertyHubStore.SaveAsync(context, tenancy, t => t.UpdatedAt = _clock.GetUtcNow(),
-                "Someone else saved this tenancy at the same moment. Try again.", Check, cancellationToken);
+            await PropertyHubStore.SaveAsync(context, tenancy, _clock,
+                "Someone else saved this tenancy at the same moment. Try again.", Check, expectedUpdatedAt, cancellationToken);
             return Fill(new TenancyDto(), tenancy);
         }
 

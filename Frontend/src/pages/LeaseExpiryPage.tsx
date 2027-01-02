@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Empty, Popconfirm, Segmented, Select, Spin, Tag, message } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
-import api from '../api';
+import api, { isAxiosError } from '../api';
 import { propertyHub } from '../api/propertyHub';
 import { LoadFailed } from '../components/LoadFailed';
 import { RefreshButton } from '../components/RefreshButton';
@@ -75,15 +75,21 @@ const LeaseExpiryPage: React.FC = () => {
 
   const { form, open } = useTenancyForm(fetchTenancies);
 
+  const handleSaveError = (error: unknown) => {
+    handleApiError(error, 'Not saved. Check the connection and try again.');
+    // Someone else was first: show what is saved now.
+    if (isAxiosError(error) && error.response?.status === 409) fetchTenancies();
+  };
+
   const changeRenewal = async (tenancy: ExpiringTenancy, renewalStatus: RenewalStatus) => {
     setSavingIds(ids => [...ids, tenancy.id]);
     try {
-      await propertyHub.updateTenancy(tenancy.id, { renewalStatus });
+      const { updatedAt } = await propertyHub.updateTenancy(tenancy.id, { renewalStatus }, tenancy.updatedAt);
       // Only after saving, so that the list never shows an answer that was not stored.
-      setTenancies(current => current.map(t => t.id === tenancy.id ? { ...t, renewalStatus } : t));
+      setTenancies(current => current.map(t => t.id === tenancy.id ? { ...t, renewalStatus, updatedAt } : t));
       message.success('Saved');
     } catch (error) {
-      handleApiError(error, 'Not saved. Check the connection and try again.');
+      handleSaveError(error);
     } finally {
       setSavingIds(ids => ids.filter(id => id !== tenancy.id));
     }
@@ -91,11 +97,11 @@ const LeaseExpiryPage: React.FC = () => {
 
   const markEnded = async (tenancy: ExpiringTenancy) => {
     try {
-      await propertyHub.updateTenancy(tenancy.id, { status: 'Ended' });
+      await propertyHub.updateTenancy(tenancy.id, { status: 'Ended' }, tenancy.updatedAt);
       message.success('Saved');
       fetchTenancies();
     } catch (error) {
-      handleApiError(error, 'Not saved. Check the connection and try again.');
+      handleSaveError(error);
     }
   };
 

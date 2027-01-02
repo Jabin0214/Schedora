@@ -143,6 +143,13 @@ namespace InspectionApi.Models
 
     // ─── Property hub: buildings, room details and tenancies (docs/PROPERTY_HUB.md) ───
 
+    /// <summary>A building, the details of a property or a tenancy.</summary>
+    public interface IPropertyHubRecord
+    {
+        /// <summary>Later after every change, so it also tells whether someone else has changed the record.</summary>
+        DateTimeOffset UpdatedAt { get; set; }
+    }
+
     /// <summary>Reads and writes enum names only; numbers are rejected.</summary>
     public sealed class EnumNameConverter<TEnum>() : JsonStringEnumConverter<TEnum>(null, allowIntegerValues: false)
         where TEnum : struct, Enum;
@@ -157,7 +164,7 @@ namespace InspectionApi.Models
     [JsonConverter(typeof(EnumNameConverter<RenewalStatus>))]
     public enum RenewalStatus { NotAsked = 0, Waiting = 1, Renewing = 2, NotRenewing = 3 }
 
-    public class Building
+    public class Building : IPropertyHubRecord
     {
         private string _streetAddress = string.Empty;
 
@@ -223,7 +230,7 @@ namespace InspectionApi.Models
     }
 
     /// <summary>Room information of one property. A property without a row has nothing recorded yet.</summary>
-    public class PropertyDetails
+    public class PropertyDetails : IPropertyHubRecord
     {
         public int PropertyId { get; set; }
         public Property? Property { get; set; }
@@ -280,7 +287,7 @@ namespace InspectionApi.Models
     /// One tenancy agreement. A property can have several active ones at once, when it is let in parts
     /// or while one tenancy follows another. Phone numbers and emails stay in TenantContacts.
     /// </summary>
-    public class Tenancy
+    public class Tenancy : IPropertyHubRecord
     {
         public int Id { get; set; }
 

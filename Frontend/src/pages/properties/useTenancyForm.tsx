@@ -30,10 +30,10 @@ export function useTenancyForm(onSaved: () => void) {
   const [open, setOpen] = useState<OpenForm | null>(null);
   const next = useRef<OpenForm | null>(null);
 
-  const save = async ({ propertyId, tenancy, note }: OpenForm, changes: TenancyInput) => {
+  const save = async ({ propertyId, tenancy, note }: OpenForm, changes: TenancyInput, expectedUpdatedAt?: string | null) => {
     next.current = null;
     if (!tenancy) return propertyHub.addTenancy(propertyId, changes);
-    const saved = await propertyHub.updateTenancy(tenancy.id, changes);
+    const saved = await propertyHub.updateTenancy(tenancy.id, changes, expectedUpdatedAt);
     if (tenancy.status !== 'Renewed' && saved.status === 'Renewed' && await lacksNewTenancy(saved.id))
       next.current = {
         propertyId, tenancy: null, start: continuedTenancy(saved),
@@ -51,7 +51,7 @@ export function useTenancyForm(onSaved: () => void) {
       saved={open.tenancy ?? open.start ?? NEW_TENANCY}
       isNew={!open.tenancy}
       loadLatest={savedTenancy ? () => propertyHub.tenancy(savedTenancy) : undefined}
-      onSave={changes => save(open, changes as TenancyInput)}
+      onSave={(changes, expectedUpdatedAt) => save(open, changes as TenancyInput, expectedUpdatedAt)}
       onClose={() => setOpen(null)}
       onSaved={() => { setOpen(next.current); onSaved(); }}
     />

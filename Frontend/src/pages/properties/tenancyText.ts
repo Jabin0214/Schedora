@@ -1,5 +1,6 @@
 import dayjs, { type Dayjs } from 'dayjs';
 import type { ActiveTenancy, ExpiringTenancy, PropertyDetails, Tenancy, TenancyInput } from '../../types/propertyHub';
+import { nzToday } from '../../utils/nzDate';
 
 export const formatDay = (date: string) => dayjs(date).format('D MMM YYYY');
 
@@ -40,7 +41,7 @@ export function daysLeftText(days: number): string {
 }
 
 /** How far away the end is; further than 90 days it is not worth saying. */
-export function leaseEndNotice(endDate: string | null, now: Dayjs = dayjs()): { text: string; overdue: boolean } | null {
+export function leaseEndNotice(endDate: string | null, now: Dayjs = nzToday()): { text: string; overdue: boolean } | null {
   if (!endDate) return null;
   const days = dayjs(endDate).diff(now.startOf('day'), 'day');
   return days > 90 ? null : { text: daysLeftText(days), overdue: days < 0 };

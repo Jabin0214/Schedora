@@ -15,7 +15,9 @@ namespace InspectionApi.Services.PropertyHub
         Task<BuildingDto> CreateAsync(BuildingInputDto input, CancellationToken cancellationToken = default);
         /// <summary>Null when the building does not exist.</summary>
         /// <exception cref="ArgumentException">The input is invalid.</exception>
-        Task<BuildingDto?> UpdateAsync(int id, BuildingInputDto input, CancellationToken cancellationToken = default);
+        /// <exception cref="ChangedMeanwhileException">The record does not have the expected UpdatedAt.</exception>
+        Task<BuildingDto?> UpdateAsync(int id, BuildingInputDto input, Optional<DateTimeOffset?> expectedUpdatedAt = default,
+            CancellationToken cancellationToken = default);
     }
 
     public class BuildingService(AppDbContext context, TimeProvider? clock = null) : IBuildingService
@@ -77,19 +79,21 @@ namespace InspectionApi.Services.PropertyHub
         {
             var building = new Building();
             context.Buildings.Add(building);
-            await ApplyAndSaveAsync(building, input, cancellationToken);
+            await ApplyAndSaveAsync(building, input, default, cancellationToken);
             return ToDto(building, 0);
         }
 
-        public async Task<BuildingDto?> UpdateAsync(int id, BuildingInputDto input, CancellationToken cancellationToken = default)
+        public async Task<BuildingDto?> UpdateAsync(int id, BuildingInputDto input, Optional<DateTimeOffset?> expectedUpdatedAt = default,
+            CancellationToken cancellationToken = default)
         {
             var building = await context.Buildings.FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
             if (building == null) return null;
-            await ApplyAndSaveAsync(building, input, cancellationToken);
+            await ApplyAndSaveAsync(building, input, expectedUpdatedAt, cancellationToken);
             return ToDto(building, await context.PropertyDetails.CountAsync(d => d.BuildingId == id, cancellationToken));
         }
 
-        private async Task ApplyAndSaveAsync(Building building, BuildingInputDto input, CancellationToken cancellationToken)
+        private async Task ApplyAndSaveAsync(
+            Building building, BuildingInputDto input, Optional<DateTimeOffset?> expectedUpdatedAt, CancellationToken cancellationToken)
         {
             building.Name = PropertyHubStore.Text(input.Name, building.Name);
             building.StreetAddress = PropertyHubStore.Text(input.StreetAddress, building.StreetAddress) ?? string.Empty;
@@ -111,8 +115,8 @@ namespace InspectionApi.Services.PropertyHub
 
             var isDuplicate = await context.Buildings.AnyAsync(
                 b => b.Id != building.Id && b.StreetAddressKey == building.StreetAddressKey, cancellationToken);
-            await PropertyHubStore.SaveAsync(context, building, b => b.UpdatedAt = _clock.GetUtcNow(), DuplicateMessage,
-                _ => isDuplicate ? DuplicateMessage : null, cancellationToken);
+            await PropertyHubStore.SaveAsync(context, building, _clock, DuplicateMessage,
+                _ => isDuplicate ? DuplicateMessage : null, expectedUpdatedAt, cancellationToken);
         }
 
         private static bool Matches(Building building, string? query)

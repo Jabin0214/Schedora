@@ -37,11 +37,15 @@ namespace InspectionApi.Controllers
 
         // PUT: api/buildings/5
         [HttpPut("{id:int}")]
-        public async Task<ActionResult<BuildingDto>> PutBuilding(int id, [FromBody] BuildingInputDto input)
+        public async Task<ActionResult<BuildingDto>> PutBuilding(int id, [FromBody] BuildingUpdateDto input)
         {
             try
             {
-                return await buildings.UpdateAsync(id, input) is { } building ? Ok(building) : BuildingNotFound();
+                return await buildings.UpdateAsync(id, input, input.ExpectedUpdatedAt) is { } building ? Ok(building) : BuildingNotFound();
+            }
+            catch (ChangedMeanwhileException ex)
+            {
+                return Conflict(new { message = ex.Message });
             }
             catch (ArgumentException ex)
             {
