@@ -114,7 +114,15 @@ for (const unit of units) {
 tenancies.push({ propertyAddress: units[13].address, tenantNames: 'Sample Tenant 14', status: 'Active' });
 tenancies.push({ propertyAddress: units[22].address, endDate: day(30), status: 'Active' });
 
-const result = await upload('property-hub/import', 'demo.json', JSON.stringify({ version: 1, generatedOn: day(0), buildings, propertyDetails, tenancies }));
+const records = [
+  { category: 'Rules', title: 'Keys', body: '# Lending keys\n\n- Write down **who** has the key and since when\n- Ask for it back after two days\n\n| Key | Kept in |\n| --- | --- |\n| Spare | Cabinet A |\n| Master | Safe |' },
+  { category: 'Payment', title: 'Payment references', body: 'Use the unit number followed by the code of the building.' },
+  { category: 'Notes', title: 'After a storm', body: 'Call the managers of all buildings with a flat roof.' },
+  { buildingStreetAddress: buildings[0].streetAddress, category: 'Rules', title: 'Moving in and out', body: 'Book the lift **two days** ahead with the manager.\n\n1. Weekdays only\n2. Between 9 am and 4 pm' },
+  { buildingStreetAddress: buildings[0].streetAddress, category: 'Access', title: 'Visitor parking', body: 'Two spaces next to the ramp, at most two hours.' },
+  { propertyAddress: propertyDetails[0].propertyAddress, category: 'Condition', title: 'Balcony door', body: 'Sticks in winter. Lift it a little while closing.' },
+].map((record, index) => ({ ...record, sourceKey: `demo-${index}`, source: 'Made-up trial data', verifiedOn: day(-20) }));
+const result = await upload('property-hub/import', 'demo.json', JSON.stringify({ version: 1, generatedOn: day(0), buildings, propertyDetails, tenancies, records }));
 if (result.problems.length || result.conflicts.length) throw new Error(`The trial data does not fit: ${JSON.stringify([result.problems, result.conflicts])}`);
 
 // ── Tenant contacts, past inspections and open tasks ──
@@ -140,4 +148,4 @@ await addTask(12, { scheduledAt: at(6, '09:30') });
 await addTask(16, { notes: 'Tenant asked for a morning' });
 await addTask(17, { waitUntil: day(12), notes: 'Tenant is away' });
 
-console.log(`Made-up data is ready: ${buildings.length} buildings, ${units.length} properties, ${tenancies.length} tenancies.`);
+console.log(`Made-up data is ready: ${buildings.length} buildings, ${units.length} properties, ${tenancies.length} tenancies, ${records.length} notes and rules.`);
