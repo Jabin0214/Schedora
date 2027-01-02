@@ -64,7 +64,7 @@ One row at most for each property, in its own table so that the existing propert
 
 ### Tenancies
 
-A property can have several `Active` tenancies at once: let in parts, or an old and a new one during a handover. Phone numbers and emails stay in `TenantContacts`.
+A property can have several `Active` tenancies at once: let in parts, or an old and a new one during a handover. Phone numbers and emails stay in `TenantContacts`, which can point to a tenancy (`TenancyId`, `TenantName`, `IsTenantChosen`; see the import rules in `DEVELOPMENT.md`).
 
 | Field | Type | Notes |
 | --- | --- | --- |

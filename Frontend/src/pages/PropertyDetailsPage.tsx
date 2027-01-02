@@ -20,6 +20,7 @@ import { buildDirectionsLink, getTenantPhones } from '../utils/tenantPhone';
 import { InspectionType } from '../types/api';
 import type { CombinedTask, InspectionRecordDto, Property, TenantContact } from '../types/api';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
+import { ContactTenant } from './contacts/ContactTenant';
 import { DetailSection } from './properties/DetailSection';
 import { DetailsSections } from './properties/DetailsSections';
 import { PropertyFormModal } from './properties/PropertyFormModal';
@@ -76,6 +77,20 @@ const PropertyDetailsPage: React.FC = () => {
     fetchPropertyInfo();
   }, [fetchPropertyInfo]);
 
+  const reloadContacts = async () => {
+    try {
+      setContacts((await api.get<TenantContact[]>(`${API_ENDPOINTS.tenantContacts}/property/${propertyId}`)).data);
+    } catch (error) {
+      handleApiError(error, 'Tenant contacts could not be refreshed');
+    }
+  };
+
+  // Whose contact it is, and whether they have left, depends on the tenancies.
+  const handleTenancySaved = () => {
+    hub.reload();
+    void reloadContacts();
+  };
+
   const { street, area } = splitAddress(property?.address);
   // Only these start a new inspection cycle; a viewing or a repair visit does not.
   const lastInspection = records.find(r => r.type === InspectionType.Routine || r.type === InspectionType.MoveIn);
@@ -118,7 +133,7 @@ const PropertyDetailsPage: React.FC = () => {
 
             <div className="property-columns">
               <div>
-                {hub.details && <CurrentTenancySection propertyId={propertyId} tenancies={hub.tenancies} onSaved={hub.reload} />}
+                {hub.details && <CurrentTenancySection propertyId={propertyId} tenancies={hub.tenancies} onSaved={handleTenancySaved} />}
 
                 <DetailSection title="Open tasks" count={tasks.length}>
                   {tasks.length === 0 && <div className="tasks-empty">No open tasks</div>}
@@ -169,17 +184,17 @@ const PropertyDetailsPage: React.FC = () => {
                   )}
                 </DetailSection>
 
-                {hub.details && <PastTenanciesSection propertyId={propertyId} tenancies={hub.tenancies} onSaved={hub.reload} />}
+                {hub.details && <PastTenanciesSection propertyId={propertyId} tenancies={hub.tenancies} onSaved={handleTenancySaved} />}
               </div>
 
               <div>
                 <div className="property-contacts">
-                  <DetailSection title="Tenant contacts" count={contacts.filter(contact => !contact.isFormer).length}>
+                  <DetailSection title="Tenant contacts" count={contacts.filter(contact => !contact.hasLeft).length}>
                     {contacts.length === 0 && <div className="tasks-empty">No tenant contacts</div>}
                     {contacts.map(contact => (
                       <div className="property-contact" key={contact.id}>
-                        {contact.isFormer && <Tag>Former tenant</Tag>}
-                        <TenantPhoneLinks contacts={[contact]} />
+                        <ContactTenant contact={contact} onSaved={reloadContacts} />
+                        <TenantPhoneLinks contacts={[contact]} hideNames />
                         {getTenantPhones([contact]).length === 0 && contact.phone && <div>{contact.phone}</div>}
                         {contact.email && <div><EmailLink email={contact.email} /></div>}
                         {contact.leaseDateEnded && <div className="due-meta">{describeLeaseEnd(contact.leaseDateEnded)}</div>}

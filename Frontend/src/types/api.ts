@@ -44,6 +44,13 @@ export interface TenantContact {
   importedAt: string;
   /** Has moved out, and is kept for reference only. */
   isFormer: boolean;
+  /** Marked as former, or the tenancy has ended. */
+  hasLeft: boolean;
+  /** Whose contact this is; null when nobody knows. */
+  tenant: string | null;
+  tenancyId: number | null;
+  /** The name as saved; null when tenant comes from the tenancy. */
+  tenantName: string | null;
   /** Tenants of the property's active tenancies; only in the list of all contacts. */
   currentTenants?: string[];
 }
@@ -69,6 +76,10 @@ export interface TenantContactImportResponse {
   /** Saved contacts of properties that the file lists without any phone or email. */
   oldContacts: TenantContact[];
   removedOldContacts: number;
+  /** Rows for which the tenant is known. */
+  namedRows: number;
+  /** Saved contacts that lose the tenant a person chose. */
+  lostTenants: TenantContact[];
 }
 
 export interface CombinedTask {

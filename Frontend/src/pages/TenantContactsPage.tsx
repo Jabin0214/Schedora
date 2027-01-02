@@ -13,6 +13,7 @@ import { buildMailtoLink, getTenantEmails } from '../utils/tenantEmail';
 import { getTenantPhones } from '../utils/tenantPhone';
 import { describeLeaseEnd } from '../utils/leaseDate';
 import type { TenantContact, TenantContactImportResponse } from '../types/api';
+import { ContactTenant } from './contacts/ContactTenant';
 import { ImportContactsModal } from './contacts/ImportContactsModal';
 
 const PROPERTIES_SHOWN = 50;
@@ -148,13 +149,14 @@ const TenantContactsPage: React.FC = () => {
                 <div className="due-main">
                   <Link to={`/properties/${property.id}`} className="due-address" title={property.address}>{street}</Link>
                   {area && <span className="task-area">{area}</span>}
-                  {property.contacts.find(contact => !contact.isFormer)?.currentTenants?.map((names, index) => (
+                  {property.contacts.find(contact => !contact.hasLeft)?.currentTenants?.map((names, index) => (
                     <div className="due-meta" key={index}>{names}</div>
                   ))}
                 </div>
                 <div>
                   {property.contacts.map(contact => (
                     <div className="contact-line" key={contact.id}>
+                      <ContactTenant contact={contact} onSaved={() => fetchContacts()} />
                       <span className="contact-phones">
                         {getTenantPhones([contact]).map(phone => <a key={phone.dial} href={`tel:${phone.dial}`}>{phone.label}</a>)}
                         {getTenantPhones([contact]).length === 0 && contact.phone}
@@ -164,7 +166,6 @@ const TenantContactsPage: React.FC = () => {
                         {getTenantEmails([contact]).length === 0 && contact.email}
                       </span>
                       <span className="due-meta">
-                        {contact.isFormer && <Tag>Former tenant</Tag>}
                         {contact.leaseDateEnded && describeLeaseEnd(contact.leaseDateEnded)}
                       </span>
                     </div>

@@ -7,6 +7,7 @@ import { LoadFailed } from '../../components/LoadFailed';
 import { modalStyles } from '../../components/modalStyles';
 import type { CombinedTask, TenantContact } from '../../types/api';
 import { copyText } from '../../utils/copyText';
+import { emailTenant } from '../../utils/contactTenant';
 import { buildMailtoLink, buildTenantEmail, getTenantEmails } from '../../utils/tenantEmail';
 
 interface TenantEmailModalProps {
@@ -32,7 +33,7 @@ export const TenantEmailModal: React.FC<TenantEmailModalProps> = ({ task, onClos
     try {
       const res = await api.get<TenantContact[]>(`${API_ENDPOINTS.tenantContacts}/property/${task.propertyId}`);
       setContacts(res.data);
-      setSelected(getTenantEmails(res.data.filter(contact => !contact.isFormer)));
+      setSelected(getTenantEmails(res.data.filter(contact => !contact.hasLeft)));
       setLoadFailed(false);
     } catch {
       setLoadFailed(true);
@@ -45,13 +46,13 @@ export const TenantEmailModal: React.FC<TenantEmailModalProps> = ({ task, onClos
     fetchContacts();
   }, [fetchContacts]);
 
-  const current = (contacts ?? []).filter(contact => !contact.isFormer);
+  const current = (contacts ?? []).filter(contact => !contact.hasLeft);
   const currentEmails = getTenantEmails(current);
   const currentKeys = new Set(currentEmails.map(email => email.toLowerCase()));
-  const formerEmails = getTenantEmails((contacts ?? []).filter(contact => contact.isFormer))
+  const formerEmails = getTenantEmails((contacts ?? []).filter(contact => contact.hasLeft))
     .filter(email => !currentKeys.has(email.toLowerCase()));
   const emails = [
-    ...currentEmails.map(email => ({ label: email, value: email })),
+    ...currentEmails.map(email => ({ label: [email, emailTenant(current, email)].filter(Boolean).join(' · '), value: email })),
     ...formerEmails.map(email => ({ label: `${email} (former tenant)`, value: email })),
   ];
   const phones = Array.from(new Set(current.map(contact => contact.phone).filter(Boolean)));

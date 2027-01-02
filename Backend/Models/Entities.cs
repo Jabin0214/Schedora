@@ -48,6 +48,16 @@ namespace InspectionApi.Models
 
         /// <summary>Has moved out. Kept for reference, so an import neither replaces nor removes it.</summary>
         public bool IsFormer { get; set; }
+
+        /// <summary>Whose contact this is. Null when nobody knows; it is never guessed. See ContactTenants.</summary>
+        [StringLength(200)]
+        public string? TenantName { get; set; }
+
+        /// <summary>A tenancy of the same property.</summary>
+        public int? TenancyId { get; set; }
+
+        /// <summary>A person set the tenant, so an import does not change it.</summary>
+        public bool IsTenantChosen { get; set; }
     }
 
     public enum InspectionType { MoveIn, MoveOut, Routine, Other }
