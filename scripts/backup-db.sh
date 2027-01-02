@@ -168,6 +168,9 @@ run_restore() {
   done
 }
 
+# scripts/count-records.sh reads this file for the connection functions only.
+[[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
+
 case "${1:-}" in
   backup) run_backup ;;
   list) backup_files ;;
