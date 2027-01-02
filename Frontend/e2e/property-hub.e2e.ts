@@ -1,6 +1,6 @@
 import { expect, request, test } from '@playwright/test';
 import type { PropertyHubImportResult } from './propertyHubImport';
-import { Api, choose, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
+import { Api, choose, inspectCard, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
 
 let api: Api;
 test.beforeEach(async () => { api = await Api.open(); });
@@ -190,6 +190,45 @@ test('the lease expiry page shows every tenant phone and the next tenant', async
   await expect(leaving.getByRole('link', { name: 'phone 021 000 711' })).toHaveAttribute('href', 'tel:021000711');
   await expect(leaving.getByRole('link', { name: 'Text 021 000 712' })).toHaveAttribute('href', 'sms:021000712');
   await expect(leaseRow(page, `Arriving ${property.id}`)).not.toContainText('Next tenant');
+});
+
+test('keys and access are at hand in Inspect, and never in the way of the report @phone', async ({ page }) => {
+  const property = await api.addProperty('Keys');
+  const building = await api.addBuilding({ streetAddress: `${property.id} Keys Street`, accessNotes: 'Call the unit from the front door' });
+  await api.updateDetails(property.id, { buildingId: building.id, doorKeys: '2 keys' });
+  const task = await api.addTask(property.id, { scheduledAt: nzTime(0, '10:00').toISOString() });
+  const details = `**/api/properties/${property.id}/details`;
+  await page.route(details, route => route.abort());
+
+  await openPage(page, `/inspect?task=${task.id}`);
+  const card = inspectCard(page, task.id);
+  const access = card.locator('.inspect-access');
+  await access.getByText('Keys & access').click();
+  await expect(access).toContainText('Could not be loaded');
+  await card.getByLabel('给租客').fill('烤箱要清洁');
+
+  await page.unroute(details);
+  await access.getByRole('button', { name: 'Try again' }).click();
+  await expect(access).toContainText('2 keys');
+  await expect(access).toContainText('Call the unit from the front door');
+  await expect(access).toContainText('Not recorded');
+
+  await access.getByRole('button', { name: 'Edit keys and access' }).click();
+  await page.getByRole('dialog').getByLabel('Access tag').fill('1 tag');
+  await saveForm(page);
+  await expect(access).toContainText('1 tag');
+  expect(await api.details(property.id)).toMatchObject({ doorKeys: '2 keys', accessTag: '1 tag' });
+  await expect(card.getByLabel('给租客')).toHaveValue('烤箱要清洁');
+});
+
+test('tenant contacts come first on a phone @phone', async ({ page }, testInfo) => {
+  const property = await api.addProperty('Order');
+  await api.addTenancy(property.id, { tenantNames: 'Tenant A' });
+  await openPage(page, `/properties/${property.id}`);
+  const top = async (title: string) => (await section(page, title).boundingBox())!.y;
+  const [contacts, tenancy] = [await top('Tenant contacts'), await top('Current tenancy')];
+  if (testInfo.project.name === 'phone') expect(contacts).toBeLessThan(tenancy);
+  else expect(contacts).toBe(tenancy);
 });
 
 test('preview an import, save it, and import it again without a change', async ({ page }) => {

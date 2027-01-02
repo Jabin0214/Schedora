@@ -22,6 +22,7 @@ import { getInspectionRecord, hasInspectionRecord, withInspectionRecord } from '
 import { defaultExecutionDate } from '../utils/executionDate';
 import { matchTemplate } from '../utils/matchTemplate';
 import { buildDirectionsLink } from '../utils/tenantPhone';
+import { AccessDetails } from './inspect/AccessDetails';
 import { TenantContactModal } from './inspect/TenantContactModal';
 import { toRecentYear } from '../utils/typedDate';
 import type {
@@ -267,6 +268,7 @@ const InspectCard: React.FC<InspectCardProps> = ({
           onClose={() => setContactOpen(false)}
         />
       )}
+      {task.propertyId != null && <AccessDetails key={task.propertyId} propertyId={task.propertyId} />}
       {savedNotes.trim() && (
         <div className="inspect-saved-notes">
           <div className="inspect-saved-notes-head">

@@ -166,18 +166,20 @@ const PropertyDetailsPage: React.FC = () => {
               </div>
 
               <div>
-                <DetailSection title="Tenant contacts" count={contacts.filter(contact => !contact.isFormer).length}>
-                  {contacts.length === 0 && <div className="tasks-empty">No tenant contacts</div>}
-                  {contacts.map(contact => (
-                    <div className="property-contact" key={contact.id}>
-                      {contact.isFormer && <Tag>Former tenant</Tag>}
-                      <TenantPhoneLinks contacts={[contact]} />
-                      {getTenantPhones([contact]).length === 0 && contact.phone && <div>{contact.phone}</div>}
-                      {contact.email && <div>{contact.email}</div>}
-                      {contact.leaseDateEnded && <div className="due-meta">{describeLeaseEnd(contact.leaseDateEnded)}</div>}
-                    </div>
-                  ))}
-                </DetailSection>
+                <div className="property-contacts">
+                  <DetailSection title="Tenant contacts" count={contacts.filter(contact => !contact.isFormer).length}>
+                    {contacts.length === 0 && <div className="tasks-empty">No tenant contacts</div>}
+                    {contacts.map(contact => (
+                      <div className="property-contact" key={contact.id}>
+                        {contact.isFormer && <Tag>Former tenant</Tag>}
+                        <TenantPhoneLinks contacts={[contact]} />
+                        {getTenantPhones([contact]).length === 0 && contact.phone && <div>{contact.phone}</div>}
+                        {contact.email && <div>{contact.email}</div>}
+                        {contact.leaseDateEnded && <div className="due-meta">{describeLeaseEnd(contact.leaseDateEnded)}</div>}
+                      </div>
+                    ))}
+                  </DetailSection>
+                </div>
 
                 {hub.details && <DetailsSections details={hub.details} onSaved={hub.reload} />}
 
