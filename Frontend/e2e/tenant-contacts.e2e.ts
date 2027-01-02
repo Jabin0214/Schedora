@@ -54,6 +54,7 @@ test('a former tenant is labelled, and is not chosen when emailing the tenant', 
   const contact = (id: number, phone: string, email: string, isFormer: boolean) => ({
     id, phone, email, isFormer, propertyId: property.id, propertyAddress: property.address,
     sourceAddress: property.address, leaseDateEnded: '', importedAt: '2026-05-31T00:00:00Z',
+    hasLeft: isFormer, tenant: null, tenancyId: null, tenantName: null,
   });
   const contacts = [contact(1, '021 000 555', 'now@example.com', false), contact(2, '021 000 666', 'before@example.com', true)];
   // The label is set in the database, so the page is given the contacts here.
@@ -71,4 +72,51 @@ test('a former tenant is labelled, and is not chosen when emailing the tenant', 
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('checkbox', { name: 'now@example.com' })).toBeChecked();
   await expect(dialog.getByRole('checkbox', { name: 'before@example.com (former tenant)' })).not.toBeChecked();
+});
+
+test('a number is shown with the tenant it belongs to, and an import keeps what was chosen @phone', async ({ page }) => {
+  const property = await api.addProperty('Names');
+  const [ann, bob] = [`Ann ${property.id}`, `Bob ${property.id}`];
+  await api.addTenancy(property.id, { tenantNames: ann, subUnit: 'Room A' });
+  const other = await api.addTenancy(property.id, { tenantNames: bob, subUnit: 'Room B' });
+  const csv = (phone: string) => [
+    ['Property Address Full', 'Tenant Full Name', 'Tenant Group Phone 1', 'Tenant Group Email'],
+    [property.address, ann.toUpperCase(), '021 000 701', ''],
+    [property.address, '', phone, ''],
+  ].map(row => row.map(cell => `"${cell}"`).join(',')).join('\r\n');
+
+  await openPage(page, '/tenant-contacts');
+  let dialog = await checkContactsCsv(page, csv('021 000 702'));
+  await expect(dialog).toContainText('1 with a tenant name');
+  await dialog.getByRole('button', { name: /^Apply/ }).click();
+  await expect(page.getByText('Imported 2 tenant contacts')).toBeVisible();
+  await page.getByLabel('Search tenant contacts').fill(property.address);
+  const line = (phone: string) => page.locator('.contact-row').filter({ hasText: bob }).locator('.contact-line').filter({ hasText: phone });
+  await expect(line('021 000 701')).toContainText(ann.toUpperCase());
+  await expect(line('021 000 702')).toContainText('Add name');
+
+  await page.goto(`/properties/${property.id}`);
+  const unknown = page.locator('.property-contact').filter({ hasText: '021 000 702' });
+  await unknown.getByRole('button', { name: 'Whose contact is 021 000 702?' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Tenancy').click();
+  await page.locator('.ant-select-item-option').filter({ hasText: bob }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(unknown).toContainText(bob);
+
+  await api.importContacts(csv('+64 21 000 702'));
+  expect(await api.contacts(property.id)).toMatchObject([{ tenant: ann.toUpperCase() }, { tenant: bob, tenancyId: other.id }]);
+
+  // Without the number, the choice would be lost, and the preview says so.
+  await openPage(page, '/tenant-contacts');
+  dialog = await checkContactsCsv(page, csv('021 000 799'));
+  await expect(dialog).toContainText('Names you set that will be lost (1)');
+  await expect(dialog).toContainText(bob);
+
+  // Once the tenancy has ended, the number is not taken for a current tenant's.
+  await api.updateTenancy(other.id, { status: 'Ended' });
+  await page.goto(`/properties/${property.id}`);
+  const left = page.locator('.property-contact').filter({ hasText: '+64 21 000 702' });
+  await expect(left).toContainText('Former tenant');
+  await expect(left).not.toContainText(bob);
 });

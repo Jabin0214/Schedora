@@ -1106,6 +1106,20 @@ div.lease-row-renewal {
   overflow-wrap: anywhere;
 }
 
+.contact-tenant {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.contact-tenant-name {
+  font-weight: 600;
+}
+
+.contact-tenant-add {
+  padding: 0;
+}
+
 .property-contact-line {
   display: flex;
   align-items: center;
@@ -1128,6 +1142,14 @@ div.lease-row-renewal {
   grid-template-columns: minmax(0, 3fr) minmax(0, 5fr) minmax(0, 3fr);
   gap: 2px 16px;
   overflow-wrap: anywhere;
+}
+
+.contact-line .contact-tenant {
+  grid-column: 1 / -1;
+}
+
+.contact-line + .contact-line {
+  margin-top: 8px;
 }
 
 .contact-phones,
@@ -1501,10 +1523,6 @@ div.lease-row-renewal {
   .contact-phones a,
   .contact-email a {
     padding: 3px 0;
-  }
-
-  .contact-line + .contact-line {
-    margin-top: 8px;
   }
 
   .history-row {

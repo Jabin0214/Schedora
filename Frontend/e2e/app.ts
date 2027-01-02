@@ -81,10 +81,14 @@ export class Api {
   addTenancy = (propertyId: number, values: TenancyInput) =>
     this.send<Tenancy>('POST', `properties/${propertyId}/tenancies`, { status: 'Active', ...values });
 
+  updateTenancy = (id: number, changes: TenancyInput) => this.send<Tenancy>('PUT', `tenancies/${id}`, changes);
+
   addRecord = (values: HubRecordInput) => this.send<HubRecord>('POST', 'records', { body: 'Text', ...values });
 
-  async addContact(address: string, phone: string) {
-    const csv = `Property Address Full,Tenant Group Phone 1,Tenant Group Email,Tenant Group Lease Date Ended\r\n"${address}","${phone}","",""`;
+  addContact = (address: string, phone: string) =>
+    this.importContacts(`Property Address Full,Tenant Group Phone 1,Tenant Group Email,Tenant Group Lease Date Ended\r\n"${address}","${phone}","",""`);
+
+  async importContacts(csv: string) {
     const response = await this.http.post('/api/tenantcontacts/import', {
       multipart: { file: { name: 'tenants.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) } },
     });

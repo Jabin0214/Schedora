@@ -103,6 +103,7 @@ export const ImportContactsModal: React.FC<ImportContactsModalProps> = ({ onClos
             <Space size={6} wrap>
               <Tag color="blue">{previewResult.matchedProperties} properties matched</Tag>
               <Tag color="green">{previewResult.matchedRows} contact rows ready</Tag>
+              <Tag>{previewResult.namedRows} with a tenant name</Tag>
               <Tag color="cyan">{previewResult.newOrChangedRows} new/changed</Tag>
               <Tag>{previewResult.unchangedRows} unchanged</Tag>
               <Tag>{previewResult.existingRowsToReplace} existing will be replaced</Tag>
@@ -120,6 +121,21 @@ export const ImportContactsModal: React.FC<ImportContactsModalProps> = ({ onClos
                   : 'All contact rows with phone or email can be matched to properties.'
               }
             />
+            {previewResult.lostTenants.length > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                title={`Names you set that will be lost (${previewResult.lostTenants.length})`}
+                description={
+                  <>
+                    <div>The CSV has no row that clearly has the same phone or email.</div>
+                    {previewResult.lostTenants.map(contact => (
+                      <div key={contact.id}>{[contact.tenant, contact.phone, contact.email, contact.propertyAddress].filter(Boolean).join(' · ')}</div>
+                    ))}
+                  </>
+                }
+              />
+            )}
             {previewResult.oldContacts.length > 0 && (
               <div>
                 <div style={{ fontWeight: 600 }}>Old contacts ({previewResult.oldContacts.length})</div>
@@ -135,7 +151,7 @@ export const ImportContactsModal: React.FC<ImportContactsModalProps> = ({ onClos
                     <Checkbox key={contact.id} value={contact.id}>
                       <div style={{ fontWeight: 600 }}>{contact.propertyAddress}</div>
                       <div style={{ color: '#787774', fontSize: 13, overflowWrap: 'anywhere' }}>
-                        {[contact.phone, contact.email, contact.leaseDateEnded && `Lease end ${contact.leaseDateEnded}`].filter(Boolean).join(' · ')}
+                        {[contact.tenant, contact.phone, contact.email, contact.leaseDateEnded && `Lease end ${contact.leaseDateEnded}`].filter(Boolean).join(' · ')}
                       </div>
                     </Checkbox>
                   ))}

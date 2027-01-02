@@ -1,0 +1,1 @@
+import{g as s}from"./tenantEmail-D6f4AyBP.js";import{g as r}from"./tenantPhone-bH6AfM_2.js";const o=t=>Array.from(new Set(t.filter(e=>!e.hasLeft&&e.tenant).map(e=>e.tenant))).join(", "),f=(t,e)=>o(t.filter(n=>r([n]).some(a=>a.dial===e))),l=(t,e)=>o(t.filter(n=>s([n]).some(a=>a.toLowerCase()===e.toLowerCase())));export{l as e,f as p};

@@ -114,10 +114,10 @@ const LeaseExpiryPage: React.FC = () => {
 
   const renderPhones = (propertyId: number) => {
     const all = contacts.filter(contact => contact.propertyId === propertyId);
-    const former = all.filter(contact => contact.isFormer);
+    const former = all.filter(contact => contact.hasLeft);
     return (
       <>
-        <TenantPhoneLinks contacts={all.filter(contact => !contact.isFormer)} />
+        <TenantPhoneLinks contacts={all.filter(contact => !contact.hasLeft)} />
         {getTenantPhones(former).length > 0 && <div className="due-meta">Former tenant</div>}
         <TenantPhoneLinks contacts={former} />
       </>

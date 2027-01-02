@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using InspectionApi.Models;
+using InspectionApi.Services.PropertyHub;
 
 namespace InspectionApi.Services
 {
@@ -36,6 +37,12 @@ namespace InspectionApi.Services
         public string Phone { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string LeaseDateEnded { get; set; } = string.Empty;
+        /// <summary>The tenants the file names for this phone and email: the file has a row for each tenant, and a group can share them.</summary>
+        public List<string> TenantNames { get; } = new();
+        // Set by ContactTenants.Assign.
+        public string? TenantName { get; set; }
+        public int? TenancyId { get; set; }
+        public bool IsTenantChosen { get; set; }
     }
 
     public class TenantContactImportUnmatched
@@ -71,8 +78,10 @@ namespace InspectionApi.Services
             var emailIndex = FindColumn(header, "Tenant Group Email", "Tenant Email 1", "Email");
             var leaseEndIndex = FindColumn(header, "Tenant Group Lease Date Ended", "Lease Date Ended");
 
+            var tenantIndex = FindColumn(header, "Tenant Full Name");
+
             var preview = new TenantContactImportPreview();
-            var matchedContactKeys = new HashSet<string>();
+            var matchedContacts = new Dictionary<string, TenantContactImportMatch>();
             // Without both columns, a blank cell says nothing about the tenant.
             var hasContactColumns = phoneIndex >= 0 && emailIndex >= 0;
             foreach (var row in rows.Skip(headerIndex + 1))
@@ -104,10 +113,15 @@ namespace InspectionApi.Services
                     RequireMaxLength(sourceAddress, "lease end date", leaseDateEnded, 50);
 
                     var key = ContactKey(property.Id, sourceAddress, phone, email, leaseDateEnded);
-                    if (!matchedContactKeys.Add(key))
+                    var tenantName = GetCell(row, tenantIndex);
+                    RequireMaxLength(sourceAddress, "tenant name", tenantName, 200);
+                    if (matchedContacts.TryGetValue(key, out var match))
+                    {
+                        AddTenantName(match, tenantName);
                         continue;
+                    }
 
-                    preview.MatchedContacts.Add(new TenantContactImportMatch
+                    match = new TenantContactImportMatch
                     {
                         PropertyId = property.Id,
                         PropertyAddress = property.Address,
@@ -115,7 +129,10 @@ namespace InspectionApi.Services
                         Phone = phone,
                         Email = email,
                         LeaseDateEnded = leaseDateEnded
-                    });
+                    };
+                    AddTenantName(match, tenantName);
+                    matchedContacts.Add(key, match);
+                    preview.MatchedContacts.Add(match);
                     continue;
                 }
 
@@ -178,6 +195,12 @@ namespace InspectionApi.Services
                 NewOrChangedRows = preview.MatchedContacts.Count - unchangedRows,
                 Unmatched = preview.UnmatchedRows.Take(200).ToList()
             };
+        }
+
+        private static void AddTenantName(TenantContactImportMatch match, string name)
+        {
+            if (name.Length > 0 && !match.TenantNames.Any(n => ContactTenants.Key(n) == ContactTenants.Key(name)))
+                match.TenantNames.Add(name);
         }
 
         private static string ContactKey(int propertyId, string sourceAddress, string phone, string email, string leaseDateEnded)

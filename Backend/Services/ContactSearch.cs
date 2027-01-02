@@ -50,7 +50,7 @@ namespace InspectionApi.Services
                 || !char.IsAsciiDigit(word[^1])
                 || !char.IsAsciiDigit(addressWord[word.Length]));
 
-        private static string NormalizePhone(string value)
+        internal static string NormalizePhone(string value)
         {
             var hasPlus = value.TrimStart().StartsWith('+');
             // "+64 (0)21" carries a trunk zero that is not dialled.

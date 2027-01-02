@@ -119,6 +119,9 @@ Import rules:
 - Supported lease-end column is `Tenant Group Lease Date Ended`.
 - Skip rows with no phone and no email.
 - Deduplicate exact repeated contacts for the same property, phone, email, and lease-end value.
+- `Tenant Full Name`, if the file has it, says whose contact a row is. Rows that differ only in that name become one contact with all the names.
+- Link a contact to a tenancy only when its names are, apart from capitals and spaces, on exactly one active tenancy of the property. Never guess: without a match `TenancyId` stays empty.
+- A tenant set by a person (`IsTenantChosen`) is carried over to the row with the same phone or email and wins over the file. `preview` lists in `lostTenants` those that no row takes over.
 - `preview` must not write to the database.
 - `import` replaces contacts only for properties matched in the uploaded CSV.
 
@@ -128,6 +131,9 @@ Useful endpoints:
 - `GET /api/tenantcontacts/property/{propertyId}`
 - `POST /api/tenantcontacts/preview`
 - `POST /api/tenantcontacts/import`
+- `PUT /api/tenantcontacts/{id}/tenant`: whose contact it is, `tenancyId` and `tenantName`, both can be null
+
+`tenant`, `tenancyId` and `hasLeft` in the answers are worked out by `ContactTenants.Resolve`: after a renewal with the same tenants they are those of the new tenancy, and `hasLeft` is true once the tenancy has ended.
 
 ## Property Information Page
 

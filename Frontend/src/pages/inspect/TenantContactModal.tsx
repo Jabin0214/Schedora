@@ -5,6 +5,7 @@ import api from '../../api';
 import { API_ENDPOINTS } from '../../config/api';
 import { LoadFailed } from '../../components/LoadFailed';
 import type { TenantContact } from '../../types/api';
+import { emailTenant, phoneTenant } from '../../utils/contactTenant';
 import { getTenantEmails } from '../../utils/tenantEmail';
 import { getTenantPhones } from '../../utils/tenantPhone';
 
@@ -38,13 +39,14 @@ export const TenantContactModal: React.FC<TenantContactModalProps> = ({ property
   }, [fetchContacts]);
 
   // Former tenants come last, and only with details that no current tenant has.
-  const current = contacts.filter(contact => !contact.isFormer);
+  const current = contacts.filter(contact => !contact.hasLeft);
   const currentPhones = new Set(getTenantPhones(current).map(phone => phone.dial));
   const currentEmails = new Set(getTenantEmails(current).map(email => email.toLowerCase()));
-  const sorted = [...current, ...contacts.filter(contact => contact.isFormer)];
+  const sorted = [...current, ...contacts.filter(contact => contact.hasLeft)];
   const phones = getTenantPhones(sorted);
   const emails = getTenantEmails(sorted);
   const formerTag = <Tag style={{ marginLeft: 8 }}>前租客</Tag>;
+  const nameLine = (name: string) => name && <div className="due-meta">{name}</div>;
 
   return (
     <Modal title={`联系租客 · ${address}`} open onCancel={onClose} footer={null}>
@@ -58,7 +60,7 @@ export const TenantContactModal: React.FC<TenantContactModalProps> = ({ property
         <div className="inspect-contact-list">
           {phones.map(phone => (
             <div className="inspect-contact-row" key={phone.dial}>
-              <span className="inspect-contact-value">{phone.label}{!currentPhones.has(phone.dial) && formerTag}</span>
+              <span className="inspect-contact-value">{phone.label}{!currentPhones.has(phone.dial) && formerTag}{nameLine(phoneTenant(contacts, phone.dial))}</span>
               <Space size={8}>
                 <Button type="primary" icon={<PhoneOutlined />} href={`tel:${phone.dial}`}>打电话</Button>
                 <Button icon={<MessageOutlined />} href={`sms:${phone.dial}`}>发短信</Button>
@@ -67,7 +69,7 @@ export const TenantContactModal: React.FC<TenantContactModalProps> = ({ property
           ))}
           {emails.map(email => (
             <div className="inspect-contact-row" key={email}>
-              <span className="inspect-contact-value">{email}{!currentEmails.has(email.toLowerCase()) && formerTag}</span>
+              <span className="inspect-contact-value">{email}{!currentEmails.has(email.toLowerCase()) && formerTag}{nameLine(emailTenant(contacts, email))}</span>
               <Button icon={<MailOutlined />} href={`mailto:${encodeURIComponent(email).replace('%40', '@')}`}>写邮件</Button>
             </div>
           ))}

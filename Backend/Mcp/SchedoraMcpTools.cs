@@ -129,6 +129,7 @@ public sealed class SchedoraMcpTools
             .ToListAsync(cancellationToken);
 
         var tenancies = await _tenancies.GetForPropertyAsync(propertyId, cancellationToken) ?? [];
+        var contactTenancies = await _db.Tenancies.AsNoTracking().Where(t => t.PropertyId == propertyId).ToListAsync(cancellationToken);
 
         return new
         {
@@ -145,7 +146,19 @@ public sealed class SchedoraMcpTools
             TenantContacts = property.TenantContacts
                 .OrderBy(c => c.IsFormer)
                 .ThenBy(c => c.Id)
-                .Select(c => new { c.Id, c.Phone, c.Email, c.LeaseDateEnded, c.SourceAddress, c.IsFormer }),
+                .Select(c => (Contact: c, Tenant: ContactTenants.Resolve(c, contactTenancies)))
+                .Select(c => new
+                {
+                    c.Contact.Id,
+                    c.Contact.Phone,
+                    c.Contact.Email,
+                    // Null when nobody knows.
+                    Tenant = c.Tenant.Name,
+                    c.Tenant.TenancyId,
+                    c.Contact.LeaseDateEnded,
+                    c.Contact.SourceAddress,
+                    IsFormer = c.Tenant.HasLeft,
+                }),
             OpenTasks = openTasks.Select(t => ToTaskResult(t, property.Address, typeNames)),
             RecentInspections = history.Select(r => ToRecordResult(r, property.Address, typeNames)),
         };
@@ -428,38 +441,48 @@ public sealed class SchedoraMcpTools
     // ─── Tenant contacts ────────────────────────────────────────
 
     [McpServerTool(Name = "search_tenant_contacts", Title = "Search tenant contacts", ReadOnly = true, OpenWorld = false)]
-    [Description("Search imported tenant contacts (phone, email, lease end date) by address, phone or email. isFormer marks a tenant who has moved out: do not contact them about current visits.")]
+    [Description("Search imported tenant contacts (phone, email, lease end date) by address, tenant name, phone or email. tenant says whose contact it is; null means that nobody knows, so do not assume it. isFormer marks a tenant who has moved out: do not contact them about current visits.")]
     public async Task<object> SearchTenantContacts(
-        [Description("Address, phone or email fragment.")] string query,
+        [Description("Address, tenant name, phone or email fragment.")] string query,
         [Description("Maximum results (1-200, default 30).")] int limit = 30,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query))
             throw new McpException("query is required.");
 
-        var allContacts = await _db.TenantContacts
-            .AsNoTracking()
-            .OrderBy(c => c.PropertyId)
-            .ThenBy(c => c.Id)
+        var tenancies = (await _db.Tenancies
+                .AsNoTracking()
+                .Where(t => _db.TenantContacts.Any(c => c.PropertyId == t.PropertyId && c.TenancyId != null))
+                .ToListAsync(cancellationToken))
+            .ToLookup(t => t.PropertyId);
+        var allContacts = (await _db.TenantContacts
+                .AsNoTracking()
+                .Include(c => c.Property)
+                .OrderBy(c => c.PropertyId)
+                .ThenBy(c => c.Id)
+                .ToListAsync(cancellationToken))
+            .Select(c => (Contact: c, Tenant: ContactTenants.Resolve(c, tenancies[c.PropertyId])))
             .Select(c => new
             {
-                c.Id,
-                c.PropertyId,
-                PropertyAddress = c.Property != null ? c.Property.Address : string.Empty,
-                c.SourceAddress,
-                c.Phone,
-                c.Email,
-                c.LeaseDateEnded,
-                c.IsFormer,
-            })
-            .ToListAsync(cancellationToken);
+                c.Contact.Id,
+                c.Contact.PropertyId,
+                PropertyAddress = c.Contact.Property?.Address ?? string.Empty,
+                c.Contact.SourceAddress,
+                c.Contact.Phone,
+                c.Contact.Email,
+                Tenant = c.Tenant.Name,
+                c.Tenant.TenancyId,
+                c.Contact.LeaseDateEnded,
+                IsFormer = c.Tenant.HasLeft,
+            });
         var contacts = allContacts
             .Where(c => ContactSearch.AddressMatches(c.PropertyAddress, query)
                 || ContactSearch.AddressMatches(c.SourceAddress, query)
                 || ContactSearch.PhoneMatches(c.Phone, query)
-                || ContactSearch.Contains(c.Email, query))
+                || ContactSearch.Contains(c.Email, query)
+                || (c.Tenant != null && !c.IsFormer && ContactSearch.NameMatches(c.Tenant, query)))
             .Take(ClampLimit(limit))
-            .Select(c => new { c.Id, c.PropertyId, c.PropertyAddress, c.Phone, c.Email, c.LeaseDateEnded, c.IsFormer })
+            .Select(c => new { c.Id, c.PropertyId, c.PropertyAddress, c.Phone, c.Email, c.Tenant, c.TenancyId, c.LeaseDateEnded, c.IsFormer })
             .ToList();
 
         return new { Count = contacts.Count, Contacts = contacts };

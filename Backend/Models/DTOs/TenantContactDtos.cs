@@ -12,10 +12,25 @@ namespace InspectionApi.Models.DTOs
         public string ImportedAt { get; set; } = string.Empty;
         public bool IsFormer { get; set; }
         /// <summary>
-        /// Tenants of the property's active tenancies. Which of them the contact belongs to is not recorded.
+        /// Tenants of the property's active tenancies. See Tenant for the one the contact belongs to.
         /// Only filled in the list of all contacts, and not for former tenants.
         /// </summary>
         public List<string> CurrentTenants { get; set; } = new();
+        /// <summary>Whose contact this is; null when that is not known.</summary>
+        public string? Tenant { get; set; }
+        /// <summary>The tenancy the contact belongs to now: after a renewal the new one.</summary>
+        public int? TenancyId { get; set; }
+        /// <summary>Marked as former, or the tenancy has ended.</summary>
+        public bool HasLeft { get; set; }
+        /// <summary>As saved. Null when Tenant comes from the tenancy.</summary>
+        public string? TenantName { get; set; }
+    }
+
+    /// <summary>Whose contact it is. Both null: not known, and an import does not fill it in.</summary>
+    public class TenantContactTenantDto
+    {
+        public int? TenancyId { get; set; }
+        public string? TenantName { get; set; }
     }
 
     public class TenantContactImportResponseDto
@@ -33,6 +48,10 @@ namespace InspectionApi.Models.DTOs
         /// <summary>Saved contacts of properties that the file lists without any phone or email.</summary>
         public List<TenantContactDto> OldContacts { get; set; } = new();
         public int RemovedOldContacts { get; set; }
+        /// <summary>Rows for which the tenant is known.</summary>
+        public int NamedRows { get; set; }
+        /// <summary>Saved contacts that lose the tenant a person chose, because no row has the same phone or email.</summary>
+        public List<TenantContactDto> LostTenants { get; set; } = new();
     }
 
     public class TenantContactImportUnmatchedDto

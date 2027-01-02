@@ -45,6 +45,10 @@ namespace InspectionApi.Data
                 entity.Property(c => c.Phone).HasMaxLength(80);
                 entity.Property(c => c.Email).HasMaxLength(500);
                 entity.Property(c => c.LeaseDateEnded).HasMaxLength(50);
+                entity.HasOne<Tenancy>()
+                    .WithMany()
+                    .HasForeignKey(c => c.TenancyId)
+                    .OnDelete(DeleteBehavior.SetNull);
                 entity.HasIndex(c => c.PropertyId);
                 entity.HasIndex(c => c.SourceAddress);
             });

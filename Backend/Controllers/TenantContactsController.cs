@@ -26,24 +26,10 @@ namespace InspectionApi.Controllers
         [HttpGet]
         public async Task<ActionResult<IEnumerable<TenantContactDto>>> GetTenantContacts([FromQuery] string? search)
         {
-            var contacts = await _context.TenantContacts
-                .AsNoTracking()
+            var contacts = await ToDtosAsync(_context.TenantContacts
                 .OrderBy(c => c.Property!.Address)
                 .ThenBy(c => c.IsFormer)
-                .ThenBy(c => c.Id)
-                .Select(c => new TenantContactDto
-                {
-                    Id = c.Id,
-                    PropertyId = c.PropertyId,
-                    PropertyAddress = c.Property == null ? string.Empty : c.Property.Address,
-                    SourceAddress = c.SourceAddress,
-                    Phone = c.Phone,
-                    Email = c.Email,
-                    LeaseDateEnded = c.LeaseDateEnded,
-                    ImportedAt = c.ImportedAt.ToString("O"),
-                    IsFormer = c.IsFormer
-                })
-                .ToListAsync();
+                .ThenBy(c => c.Id));
 
             var tenancies = await PropertyHubStore.ActiveTenanciesAsync(_context.Tenancies);
             foreach (var contact in contacts.Where(c => !c.IsFormer))
@@ -56,7 +42,8 @@ namespace InspectionApi.Controllers
                         || ContactSearch.AddressMatches(c.SourceAddress, search)
                         || ContactSearch.PhoneMatches(c.Phone, search)
                         || ContactSearch.Contains(c.Email, search)
-                        || c.CurrentTenants.Any(names => ContactSearch.NameMatches(names, search)))
+                        // The number of someone who has left is no answer to a name.
+                        || (!c.HasLeft && c.CurrentTenants.Append(c.Tenant ?? string.Empty).Any(names => ContactSearch.NameMatches(names, search))))
                     .ToList();
             }
 
@@ -70,24 +57,10 @@ namespace InspectionApi.Controllers
             if (!exists)
                 return NotFound(new { message = $"未找到ID为{propertyId}的物业" });
 
-            var contacts = await _context.TenantContacts
+            var contacts = await ToDtosAsync(_context.TenantContacts
                 .Where(c => c.PropertyId == propertyId)
-                .Include(c => c.Property)
                 .OrderBy(c => c.IsFormer)
-                .ThenBy(c => c.Id)
-                .Select(c => new TenantContactDto
-                {
-                    Id = c.Id,
-                    PropertyId = c.PropertyId,
-                    PropertyAddress = c.Property == null ? string.Empty : c.Property.Address,
-                    SourceAddress = c.SourceAddress,
-                    Phone = c.Phone,
-                    Email = c.Email,
-                    LeaseDateEnded = c.LeaseDateEnded,
-                    ImportedAt = c.ImportedAt.ToString("O"),
-                    IsFormer = c.IsFormer
-                })
-                .ToListAsync();
+                .ThenBy(c => c.Id));
 
             return Ok(contacts);
         }
@@ -121,6 +94,8 @@ namespace InspectionApi.Controllers
                 .Where(c => propertyIds.Contains(c.PropertyId) && !c.IsFormer)
                 .ToListAsync();
             var summary = TenantContactImportService.BuildSummary(preview, existingContacts);
+            var tenancies = await _context.Tenancies.AsNoTracking().Where(t => propertyIds.Contains(t.PropertyId)).ToListAsync();
+            ContactTenants.Assign(preview.MatchedContacts, existingContacts, tenancies);
             if (propertyIds.Count > 0)
             {
                 _context.TenantContacts.RemoveRange(existingContacts);
@@ -140,6 +115,9 @@ namespace InspectionApi.Controllers
                 Phone = c.Phone,
                 Email = c.Email,
                 LeaseDateEnded = c.LeaseDateEnded,
+                TenantName = c.TenantName,
+                TenancyId = c.TenancyId,
+                IsTenantChosen = c.IsTenantChosen,
                 ImportedAt = importedAt
             }).ToList();
 
@@ -155,6 +133,7 @@ namespace InspectionApi.Controllers
                 SkippedRows = summary.SkippedRows,
                 ImportedRows = contacts.Count,
                 RemovedOldContacts = oldContacts.Count,
+                NamedRows = CountNamed(preview, tenancies),
                 MatchedProperties = summary.MatchedProperties,
                 UnmatchedRows = summary.UnmatchedRows,
                 ExistingRowsToReplace = summary.ExistingRowsToReplace,
@@ -171,6 +150,58 @@ namespace InspectionApi.Controllers
                     .ToList()
             });
         }
+
+        /// <summary>Says whose contact it is. An import keeps this as long as the file has the same phone or email.</summary>
+        [HttpPut("{id:int}/tenant")]
+        public async Task<ActionResult<TenantContactDto>> UpdateTenant(int id, TenantContactTenantDto input)
+        {
+            var contact = await _context.TenantContacts.FindAsync(id);
+            if (contact == null)
+                return NotFound(new { message = "This contact is no longer saved; an import may have replaced it. Refresh and try again." });
+            if (input.TenancyId != null && !await _context.Tenancies.AnyAsync(t => t.Id == input.TenancyId && t.PropertyId == contact.PropertyId))
+                return BadRequest(new { message = "The tenancy is not one of this property." });
+
+            contact.TenancyId = input.TenancyId;
+            contact.TenantName = string.IsNullOrWhiteSpace(input.TenantName) ? null : input.TenantName.Trim();
+            contact.IsTenantChosen = true;
+            if (PropertyHubStore.FindError(contact) is { } error)
+                return BadRequest(new { message = error });
+            await _context.SaveChangesAsync();
+            return Ok((await ToDtosAsync(_context.TenantContacts.Where(c => c.Id == id)))[0]);
+        }
+
+        private async Task<List<TenantContactDto>> ToDtosAsync(IQueryable<TenantContact> query)
+        {
+            var contacts = await query.AsNoTracking().Include(c => c.Property).ToListAsync();
+            var tenancies = (await _context.Tenancies
+                    .AsNoTracking()
+                    .Where(t => query.Any(c => c.PropertyId == t.PropertyId && c.TenancyId != null))
+                    .ToListAsync())
+                .ToLookup(t => t.PropertyId);
+            return contacts.Select(c =>
+            {
+                var tenant = ContactTenants.Resolve(c, tenancies[c.PropertyId]);
+                return new TenantContactDto
+                {
+                    Id = c.Id,
+                    PropertyId = c.PropertyId,
+                    PropertyAddress = c.Property?.Address ?? string.Empty,
+                    SourceAddress = c.SourceAddress,
+                    Phone = c.Phone,
+                    Email = c.Email,
+                    LeaseDateEnded = c.LeaseDateEnded,
+                    ImportedAt = c.ImportedAt.ToString("O"),
+                    IsFormer = c.IsFormer,
+                    Tenant = tenant.Name,
+                    TenancyId = tenant.TenancyId,
+                    HasLeft = tenant.HasLeft,
+                    TenantName = c.TenantName
+                };
+            }).ToList();
+        }
+
+        private static int CountNamed(TenantContactImportPreview preview, IReadOnlyCollection<Tenancy> tenancies) =>
+            preview.MatchedContacts.Count(c => c.TenantName != null || tenancies.Any(t => t.Id == c.TenancyId && t.TenantNames != null));
 
         private IQueryable<TenantContact> FindOldContacts(TenantContactImportPreview preview)
         {
@@ -206,6 +237,8 @@ namespace InspectionApi.Controllers
                 .AsNoTracking()
                 .ToListAsync();
             var summary = TenantContactImportService.BuildSummary(preview, existingContacts);
+            var tenancies = await _context.Tenancies.AsNoTracking().Where(t => propertyIds.Contains(t.PropertyId)).ToListAsync();
+            var lostIds = ContactTenants.Assign(preview.MatchedContacts, existingContacts, tenancies).Select(c => c.Id).ToList();
 
             return Ok(new TenantContactImportResponseDto
             {
@@ -213,23 +246,14 @@ namespace InspectionApi.Controllers
                 MatchedRows = summary.MatchedRows,
                 SkippedRows = summary.SkippedRows,
                 ImportedRows = 0,
-                OldContacts = await FindOldContacts(preview)
-                    .AsNoTracking()
+                OldContacts = await ToDtosAsync(FindOldContacts(preview)
                     .OrderBy(c => c.Property!.Address)
-                    .ThenBy(c => c.Id)
-                    .Select(c => new TenantContactDto
-                    {
-                        Id = c.Id,
-                        PropertyId = c.PropertyId,
-                        PropertyAddress = c.Property == null ? string.Empty : c.Property.Address,
-                        SourceAddress = c.SourceAddress,
-                        Phone = c.Phone,
-                        Email = c.Email,
-                        LeaseDateEnded = c.LeaseDateEnded,
-                        ImportedAt = c.ImportedAt.ToString("O"),
-                        IsFormer = c.IsFormer
-                    })
-                    .ToListAsync(),
+                    .ThenBy(c => c.Id)),
+                NamedRows = CountNamed(preview, tenancies),
+                LostTenants = await ToDtosAsync(_context.TenantContacts
+                    .Where(c => lostIds.Contains(c.Id))
+                    .OrderBy(c => c.Property!.Address)
+                    .ThenBy(c => c.Id)),
                 MatchedProperties = summary.MatchedProperties,
                 UnmatchedRows = summary.UnmatchedRows,
                 ExistingRowsToReplace = summary.ExistingRowsToReplace,
