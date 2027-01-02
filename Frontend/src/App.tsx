@@ -22,6 +22,7 @@ import { BrowserRouter as Router, Routes, Route, Link, useLocation, useNavigate,
 import './App.css';
 
 import ErrorBoundary from './components/ErrorBoundary';
+import { popupContainer } from './components/popupContainer';
 import { AuthProvider } from './contexts/AuthContext';
 import { useAuth } from './hooks/useAuth';
 import { lazyPage } from './utils/lazyPage';
@@ -216,6 +217,7 @@ const DemoBar: React.FC = () => (
 const App: React.FC = () => {
   return (
     <ConfigProvider
+      getPopupContainer={popupContainer}
       theme={{
         token: {
           colorPrimary:       '#2383E2',

@@ -10,6 +10,7 @@ import { API_ENDPOINTS } from '../config/api';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import type { AiInspectionExtraRequirements, TaskTypeConfig } from '../types/api';
 import { IndTitle } from '../components/shared';
+import { sayNoChanges } from '../utils/sayNoChanges';
 import { LoadFailed } from '../components/LoadFailed';
 import { modalStyles } from '../components/modalStyles';
 import { handleApiError } from '../utils/errorHandler';
@@ -149,6 +150,11 @@ const TaskTypesSection: React.FC = () => {
   const handleOk = async () => {
     try {
       const values = await form.validateFields();
+      if (editingType && values.name === editingType.name && values.color === editingType.color) {
+        sayNoChanges();
+        closeModal();
+        return;
+      }
       setSubmitting(true);
       if (editingType) {
         await api.put(`${API_ENDPOINTS.taskTypes}/${editingType.id}`, {

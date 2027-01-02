@@ -131,7 +131,9 @@ test('finish a visit on the Tasks page, then correct and delete it in History', 
   const edit = page.getByRole('dialog', { name: 'Edit Record' });
   await edit.getByLabel('Parking fee').fill('12');
   await typeTime(edit.getByLabel('Date and time'), nzTime(-2, '11:00').format('YYYY-MM-DD HH:mm'));
-  await edit.getByRole('button', { name: 'Save' }).click();
+  // The calendar is still open and covers the left of the button, so this clicks what is left to see of it.
+  const save = edit.getByRole('button', { name: 'Save' });
+  await save.click({ position: { x: (await save.boundingBox())!.width - 8, y: 16 } });
   await expect(row).toContainText('$12.00');
   const records = await api.records(property.id);
   expect(records).toMatchObject([{ type: 1, parkingFee: 12, workUnits: 2, notes: 'Oven was dirty' }]);

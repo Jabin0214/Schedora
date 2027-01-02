@@ -7,6 +7,7 @@ import { modalStyles } from '../../components/modalStyles';
 import { API_ENDPOINTS } from '../../config/api';
 import type { InspectionRecordDto, Property, TaskTypeConfig } from '../../types/api';
 import { handleApiError } from '../../utils/errorHandler';
+import { sayNoChanges } from '../../utils/sayNoChanges';
 import { getRecordWorkUnits } from './workReport';
 
 interface FormValues {
@@ -31,6 +32,11 @@ export const RecordEditModal: React.FC<RecordEditModalProps> = ({ record, proper
   const [saving, setSaving] = useState(false);
 
   const save = async (values: FormValues) => {
+    if (!form.isFieldsTouched()) {
+      sayNoChanges();
+      onClose();
+      return;
+    }
     setSaving(true);
     const changes = {
       propertyId: values.propertyId,

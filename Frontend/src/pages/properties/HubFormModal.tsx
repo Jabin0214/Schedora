@@ -3,6 +3,7 @@ import { Button, Form, Modal, message } from 'antd';
 import { isAxiosError } from '../../api';
 import { modalStyles } from '../../components/modalStyles';
 import { handleApiError } from '../../utils/errorHandler';
+import { sayNoChanges } from '../../utils/sayNoChanges';
 import { hubInput } from './hubInput';
 import { changedFields, conflictingFields, toFormValues } from './hubFields';
 import type { HubField, HubValue } from './hubFields';
@@ -43,7 +44,11 @@ export function HubFormModal<K extends string>({
     try {
       const values = await form.validateFields();
       const changes = changedFields(fields, isNew ? {} : saved, values);
-      if (!isNew && Object.keys(changes).length === 0) { onClose(); return; }
+      if (!isNew && Object.keys(changes).length === 0) {
+        sayNoChanges();
+        onClose();
+        return;
+      }
       setSubmitting(true);
       const latest = await loadLatest?.();
       const conflicts = latest ? conflictingFields(fields, saved, changes, latest) : [];
