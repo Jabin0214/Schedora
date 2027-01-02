@@ -1261,6 +1261,15 @@ div.lease-row-renewal {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* One list instead of two columns, with the phone numbers first. */
+  .property-columns > div {
+    display: contents;
+  }
+
+  .property-contacts {
+    order: -1;
+  }
+
   .property-actions .ant-btn {
     min-height: 40px;
   }
@@ -1373,6 +1382,17 @@ div.lease-row-renewal {
   min-width: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.inspect-access {
+  margin-top: 12px;
+}
+
+.inspect-access summary {
+  width: fit-content;
+  padding: 8px 0;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .inspect-saved-notes {

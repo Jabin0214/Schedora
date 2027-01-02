@@ -1,1 +1,0 @@
-import{n as Y,ae as a}from"./antd-Dx-wM25E.js";Y.extend(a);const r=["D/M/YYYY","DD/MM/YYYY","YYYY-MM-DD","D MMM YYYY","DD MMM YYYY"];function d(e,M=Y()){const s=Y(e.trim(),r,!0);return`${s.isValid()&&s.isBefore(M,"day")?"Lease ended":"Lease ends"} ${e}`}export{d};
