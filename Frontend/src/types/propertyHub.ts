@@ -96,6 +96,8 @@ export interface ExpiringTenancy extends Tenancy {
   propertyAddress: string;
   /** Days from today in New Zealand until endDate; negative once it has passed. */
   daysLeft: number;
+  /** Start of the active tenancy that follows, when it is recorded already. */
+  nextTenancyStart: string | null;
 }
 
 // In a request, a field that is left out keeps its saved value and null clears it.

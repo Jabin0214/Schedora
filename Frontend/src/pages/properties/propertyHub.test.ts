@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 import { describe, expect, it } from 'vitest';
 import type { PropertyDetails, Tenancy } from '../../types/propertyHub';
 import { BUILDING_FIELDS, changedFields, conflictingFields, TENANCY_FIELDS, toFormValues } from './hubFields';
-import { formatMoney, leaseEndNotice, paymentReference, splitTenancies, tenancyPeriod } from './tenancyText';
+import { continuedTenancy, formatMoney, leaseEndNotice, paymentReference, splitTenancies, tenancyPeriod } from './tenancyText';
 
 const tenancy = (values: Partial<Tenancy>): Tenancy => ({
   id: 1, propertyId: 1, subUnit: null, tenantNames: 'Tenant A', startDate: '2026-04-05', endDate: '2027-04-04', weeks: 52,
@@ -38,6 +38,15 @@ describe('conflictingFields', () => {
     const changes = { notes: 'Mine', bond: 2100, endDate: '2027-05-01' };
     expect(conflictingFields(TENANCY_FIELDS, saved, changes, { ...saved, weeklyRent: 510 })).toEqual([]);
     expect(conflictingFields(TENANCY_FIELDS, saved, changes, { ...saved, notes: 'Theirs', bond: 2100, endDate: null })).toEqual(['End', 'Notes']);
+  });
+});
+
+describe('continuedTenancy', () => {
+  it('starts the day after, and leaves the rest to be filled in', () => {
+    expect(continuedTenancy(tenancy({ subUnit: 'Unit 1', endDate: '2027-02-28', notes: 'Old note' }))).toEqual({
+      tenantNames: 'Tenant A', subUnit: 'Unit 1', weeklyRent: 500.5, startDate: '2027-03-01', status: 'Active', renewalStatus: 'NotAsked',
+    });
+    expect(continuedTenancy(tenancy({ endDate: null })).startDate).toBeNull();
   });
 });
 

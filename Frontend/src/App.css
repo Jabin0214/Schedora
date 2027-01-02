@@ -841,11 +841,20 @@
 }
 
 .lease-row-end {
-  flex: 0 0 140px;
+  flex: 0 0 170px;
+}
+
+div.lease-row-renewal {
+  display: flex;
 }
 
 .lease-row-renewal {
-  flex: 0 0 180px;
+  flex: 0 0 250px;
+}
+
+.lease-row-next {
+  color: var(--n-text-secondary);
+  font-size: 13px;
 }
 
 .property-nav {
@@ -1228,7 +1237,9 @@
   .lease-row-end {
     grid-column: 1 / -1;
     display: flex;
-    gap: 8px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
   }
 
   .property-row-contact {

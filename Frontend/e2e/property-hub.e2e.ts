@@ -158,6 +158,56 @@ test('answer a renewal and close an overdue tenancy on the lease expiry page @ph
   await expect(leaseRow(page, soon.tenantNames!)).toHaveCount(0);
 });
 
+test('a renewal asks for the new tenancy and stays on the list until it is recorded @phone', async ({ page }) => {
+  const property = await api.addProperty('Renewal');
+  const old = await api.addTenancy(property.id, { tenantNames: `Renewing ${property.id}`, startDate: day(-368), endDate: day(-3), weeklyRent: 520 });
+  const missing = section(page, 'New tenancy not recorded').locator('.lease-row').filter({ hasText: old.tenantNames! });
+  const dialog = page.getByRole('dialog');
+
+  await openPage(page, '/lease-expiry');
+  await leaseRow(page, old.tenantNames!).getByRole('button', { name: /^Edit tenancy/ }).click();
+  await choose(page, dialog.getByLabel('Status'), 'Renewed');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+
+  await expect(dialog).toContainText('New tenancy');
+  await expect(dialog.getByLabel('Tenants')).toHaveValue(old.tenantNames!);
+  await expect(dialog.getByLabel('Weekly rent')).toHaveValue('520.00');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(missing).toContainText('New tenancy not recorded');
+
+  await page.reload();
+  await missing.getByRole('button', { name: 'Add new tenancy' }).click();
+  await dialog.getByLabel('Weekly rent').fill('540');
+  await saveForm(page, 'Add');
+  await expect(missing).toHaveCount(0);
+  expect(await api.tenancies(property.id)).toMatchObject([
+    { startDate: day(-2), weeklyRent: 540, status: 'Active', tenantNames: old.tenantNames }, { id: old.id, status: 'Renewed' },
+  ]);
+});
+
+test('a renewal without a new tenancy can be taken off the list', async ({ page }) => {
+  const property = await api.addProperty('Dismiss');
+  const old = await api.addTenancy(property.id, { tenantNames: `Dismissed ${property.id}`, endDate: day(-3), status: 'Renewed' });
+  await openPage(page, '/lease-expiry');
+  await leaseRow(page, old.tenantNames!).getByRole('button', { name: 'Not needed' }).click();
+  await page.getByRole('button', { name: 'Set to Ended' }).click();
+  await expect(leaseRow(page, old.tenantNames!)).toHaveCount(0);
+  expect(await api.tenancies(property.id)).toMatchObject([{ id: old.id, status: 'Ended' }]);
+});
+
+test('the lease expiry page shows every tenant phone and the next tenant', async ({ page }) => {
+  const property = await api.addProperty('Handover');
+  await api.addContact(property.address, '021 000 711 / 021 000 712');
+  await api.addTenancy(property.id, { tenantNames: `Leaving ${property.id}`, startDate: day(-360), endDate: day(5) });
+  await api.addTenancy(property.id, { tenantNames: `Arriving ${property.id}`, startDate: day(9), endDate: day(80) });
+  await openPage(page, '/lease-expiry');
+  const leaving = leaseRow(page, `Leaving ${property.id}`);
+  await expect(leaving).toContainText(`Next tenant from ${shown(9)}`);
+  await expect(leaving.getByRole('link', { name: 'phone 021 000 711' })).toHaveAttribute('href', 'tel:021000711');
+  await expect(leaving.getByRole('link', { name: 'Text 021 000 712' })).toHaveAttribute('href', 'sms:021000712');
+  await expect(leaseRow(page, `Arriving ${property.id}`)).not.toContainText('Next tenant');
+});
+
 test('preview an import, save it, and import it again without a change', async ({ page }) => {
   const property = await api.addProperty('Import');
   await api.updateDetails(property.id, { doorKeys: '3 keys' });
@@ -220,6 +270,7 @@ test('every property hub endpoint needs a signed-in user', async () => {
     ['GET', 'buildings'], ['GET', 'buildings/1'], ['POST', 'buildings'], ['PUT', 'buildings/1'],
     ['GET', 'properties/1/details'], ['PUT', 'properties/1/details'],
     ['GET', 'properties/1/tenancies'], ['POST', 'properties/1/tenancies'], ['PUT', 'tenancies/1'], ['GET', 'tenancies/expiring'],
+    ['GET', 'tenancies/unrecorded-renewals'],
     ['POST', 'property-hub/preview'], ['POST', 'property-hub/import'],
   ];
   for (const [method, path] of endpoints) {
