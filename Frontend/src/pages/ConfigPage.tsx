@@ -264,7 +264,7 @@ const ImportSection: React.FC = () => {
         <SectionTitle>Property data</SectionTitle>
         <Button icon={<UploadOutlined />} onClick={() => setOpen(true)}>Import file</Button>
       </div>
-      <p className="hub-form-note">Adds buildings, room details and tenancies from a prepared JSON file. It fills in what is empty and never replaces what is saved.</p>
+      <p className="hub-form-note">Adds buildings, room details and tenancies from a prepared JSON file. It fills in what is empty. What is saved is only replaced where you tick it.</p>
       {open && <ImportPropertyHubModal onClose={() => setOpen(false)} />}
     </>
   );

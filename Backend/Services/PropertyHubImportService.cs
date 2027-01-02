@@ -12,10 +12,12 @@ namespace InspectionApi.Services
     {
         /// <summary>
         /// Compares the file with what is saved and, when <paramref name="save"/> is true, stores the result in one
-        /// transaction. Only empty fields are filled; a different saved value is reported and kept.
+        /// transaction. Only empty fields are filled; a different saved value is reported and kept, unless it is
+        /// among the <paramref name="choices"/> and the record is still as it was in the preview.
         /// </summary>
         /// <exception cref="InvalidDataException">The file as a whole cannot be used.</exception>
-        Task<PropertyHubImportResultDto> RunAsync(Stream file, bool save, CancellationToken cancellationToken = default);
+        Task<PropertyHubImportResultDto> RunAsync(
+            Stream file, bool save, IEnumerable<PropertyHubImportChoiceDto>? choices = null, CancellationToken cancellationToken = default);
     }
 
     /// <summary>The file format is described in docs/PROPERTY_HUB.md.</summary>
@@ -28,12 +30,15 @@ namespace InspectionApi.Services
 
         private readonly TimeProvider _clock = clock ?? TimeProvider.System;
         private readonly PropertyHubImportResultDto _result = new();
+        private ILookup<(string List, int Row, string Field), PropertyHubImportChoiceDto> _choices = null!;
 
         /// <summary>One entry of a list: the values that say what it belongs to, and the fields to store.</summary>
         private sealed record Row<TInput>(string List, int Number, string? Address, Dictionary<string, string> Keys, TInput Input);
 
-        public async Task<PropertyHubImportResultDto> RunAsync(Stream file, bool save, CancellationToken cancellationToken = default)
+        public async Task<PropertyHubImportResultDto> RunAsync(
+            Stream file, bool save, IEnumerable<PropertyHubImportChoiceDto>? choices = null, CancellationToken cancellationToken = default)
         {
+            _choices = (save ? choices ?? [] : []).ToLookup(c => (c.List, c.Row, c.Field));
             using var document = await ParseAsync(file, cancellationToken);
             var root = document.RootElement;
             _result.GeneratedOn = Text(root, "generatedOn");
@@ -85,7 +90,7 @@ namespace InspectionApi.Services
                 saved.TryGetValue(Key(row, "streetAddress"), out var building);
                 var isNew = building == null;
                 building ??= new Building { StreetAddress = row.Keys["streetAddress"].Trim() };
-                if (Apply(row, building, isNew, _result.Buildings, b => b.UpdatedAt = _clock.GetUtcNow()) && isNew)
+                if (Apply(row, building, isNew, _result.Buildings) && isNew)
                     saved.Add(building.StreetAddressKey, building);
             }
         }
@@ -104,16 +109,20 @@ namespace InspectionApi.Services
 
                 var isNew = !saved.TryGetValue(property.Id, out var details);
                 details ??= new PropertyDetails { PropertyId = property.Id };
-                var hasBuilding = details.BuildingId != null;
-                if (building != null && !hasBuilding)
-                    details.Building = building;
-                else if (building != null && building.Id != details.BuildingId)
-                    AddConflict(row, "buildingStreetAddress",
-                        buildings.Values.First(b => b.Id == details.BuildingId).StreetAddress, building.StreetAddress);
+                // All buildings are loaded, so this is set whenever there is one.
+                var savedBuilding = details.Building;
+                var conflict = building != null && savedBuilding != null && building != savedBuilding
+                    ? ToConflict(row, details, "buildingStreetAddress", savedBuilding.StreetAddress, building.StreetAddress) : null;
+                var isTaken = conflict != null && IsTaken(conflict);
+                var isLinked = building != null && savedBuilding == null;
+                if (isTaken || isLinked) details.Building = building;
 
-                if (!Apply(row, details, isNew, _result.PropertyDetails, d => d.UpdatedAt = _clock.GetUtcNow(),
-                        linked: building != null && !hasBuilding) && !isNew && !hasBuilding)
-                    details.Building = null;
+                if (!Apply(row, details, isNew, _result.PropertyDetails, linked: isLinked, taken: isTaken))
+                {
+                    if (!isNew) details.Building = savedBuilding;
+                }
+                else if (isTaken) _result.Taken++;
+                else if (conflict != null) _result.Conflicts.Add(conflict);
             }
         }
 
@@ -144,8 +153,7 @@ namespace InspectionApi.Services
                 }
 
                 var tenancy = matches.SingleOrDefault();
-                Apply(row, tenancy ?? new Tenancy { PropertyId = property.Id }, tenancy == null, _result.Tenancies,
-                    t => t.UpdatedAt = _clock.GetUtcNow(), TenancyService.Check);
+                Apply(row, tenancy ?? new Tenancy { PropertyId = property.Id }, tenancy == null, _result.Tenancies, TenancyService.Check);
             }
         }
 
@@ -174,43 +182,69 @@ namespace InspectionApi.Services
 
         // ─── Filling ────────────────────────────────────────────────
 
-        /// <summary>Fills the empty fields of one record. False when the result is invalid; the record is then left as it was.</summary>
+        /// <summary>
+        /// Fills the empty fields of one record and replaces the values that were chosen. With a chosen value the
+        /// source and the date it was checked come along. False when the result is invalid; the record is then left as it was.
+        /// </summary>
         private bool Apply<TInput, TEntity>(
-            Row<TInput> row, TEntity entity, bool isNew, PropertyHubImportCountsDto counts, Action<TEntity> setUpdatedAt,
-            Func<TEntity, string?>? check = null, bool linked = false) where TEntity : class
+            Row<TInput> row, TEntity entity, bool isNew, PropertyHubImportCountsDto counts,
+            Func<TEntity, string?>? check = null, bool linked = false, bool taken = false)
+            where TInput : IPropertyHubInput where TEntity : class, IPropertyHubRecord
         {
-            var conflicts = new List<(string Field, object Saved, object InFile)>();
-            var filled = new List<PropertyInfo>();
+            var conflicts = new List<(PropertyInfo Property, object InFile, PropertyHubImportConflictDto Dto)>();
+            var changed = new List<(PropertyInfo Property, object? Before)>();
+            void Set(PropertyInfo property, object value)
+            {
+                changed.Add((property, property.GetValue(entity)));
+                property.SetValue(entity, value);
+            }
+
+            var fill = new List<(PropertyInfo Property, object Value)>();
             foreach (var (name, value) in GivenValues(row.Input))
             {
                 var property = typeof(TEntity).GetProperty(name)!;
                 var saved = property.GetValue(entity);
-                if (isNew || saved is null or "")
-                {
-                    property.SetValue(entity, value);
-                    filled.Add(property);
-                }
+                if (isNew || saved is null or "") fill.Add((property, value));
                 else if (!saved.Equals(value))
-                    conflicts.Add((JsonNamingPolicy.CamelCase.ConvertName(name), saved, value));
+                    conflicts.Add((property, value, ToConflict(row, entity, JsonNamingPolicy.CamelCase.ConvertName(name), saved, value)));
             }
+
+            var chosen = conflicts.Where(c => IsTaken(c.Dto)).ToList();
+            if (taken || chosen.Count > 0)
+                chosen = chosen.Union(conflicts.Where(c => c.Dto.Field is "source" or "verifiedOn")).ToList();
+            foreach (var (property, value) in fill) Set(property, value);
+            foreach (var (property, value, _) in chosen) Set(property, value);
 
             if (PropertyHubStore.FindError(entity, check) is { } error)
             {
-                if (!isNew) foreach (var property in filled) property.SetValue(entity, null);
+                if (!isNew) foreach (var (property, before) in changed) property.SetValue(entity, before);
                 AddProblem(row, error);
                 return false;
             }
 
-            foreach (var (field, saved, inFile) in conflicts) AddConflict(row, field, saved, inFile);
+            _result.Conflicts.AddRange(conflicts.Except(chosen).Select(c => c.Dto));
+            _result.Taken += chosen.Count;
+            var isChanged = changed.Count > 0 || linked || taken;
             if (isNew)
             {
                 context.Add(entity);
                 counts.New++;
             }
-            else if (filled.Count > 0 || linked) counts.Filled++;
+            else if (isChanged) counts.Filled++;
             else counts.Unchanged++;
-            if (isNew || filled.Count > 0 || linked) setUpdatedAt(entity);
+            if (isNew || isChanged) entity.UpdatedAt = PropertyHubStore.NextUpdatedAt(_clock, isNew ? null : entity.UpdatedAt);
             return true;
+        }
+
+        /// <summary>Whether this value was chosen in the preview. Not when the record or the file is another one since.</summary>
+        private bool IsTaken(PropertyHubImportConflictDto conflict)
+        {
+            var choices = _choices[(conflict.List, conflict.Row, conflict.Field)].ToList();
+            if (choices.Count == 0) return false;
+            var isSame = choices.All(c => c.UpdatedAt == conflict.UpdatedAt
+                && c.InFile.ValueKind != JsonValueKind.Undefined && JsonElement.DeepEquals(c.InFile, conflict.InFile));
+            conflict.ChangedSincePreview = !isSame;
+            return isSame;
         }
 
         private static IEnumerable<(string Name, object Value)> GivenValues<TInput>(TInput input)
@@ -304,8 +338,10 @@ namespace InspectionApi.Services
         private void AddProblem<TInput>(Row<TInput> row, string reason, bool rowSkipped = true) =>
             _result.Problems.Add(new() { List = row.List, Row = row.Number, Address = row.Address, Reason = reason, RowSkipped = rowSkipped });
 
-        private void AddConflict<TInput>(Row<TInput> row, string field, object saved, object inFile) =>
-            _result.Conflicts.Add(new()
+        private static PropertyHubImportConflictDto ToConflict<TInput, TEntity>(
+            Row<TInput> row, TEntity entity, string field, object saved, object inFile)
+            where TInput : IPropertyHubInput where TEntity : IPropertyHubRecord =>
+            new()
             {
                 List = row.List,
                 Row = row.Number,
@@ -313,6 +349,11 @@ namespace InspectionApi.Services
                 Field = field,
                 Saved = JsonSerializer.SerializeToElement(saved, Json),
                 InFile = JsonSerializer.SerializeToElement(inFile, Json),
-            });
+                SavedSource = entity.Source,
+                SavedVerifiedOn = entity.VerifiedOn,
+                InFileSource = row.Input.Source.Value,
+                InFileVerifiedOn = row.Input.VerifiedOn.Value,
+                UpdatedAt = entity.UpdatedAt,
+            };
     }
 }

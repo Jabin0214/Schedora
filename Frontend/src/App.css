@@ -887,6 +887,26 @@
   border-bottom: 1px solid var(--n-border);
 }
 
+.import-list .ant-checkbox-wrapper {
+  font-weight: inherit;
+}
+
+.import-list li .ant-checkbox-wrapper {
+  display: flex;
+}
+
+.import-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--n-border);
+}
+
+.import-changed {
+  color: var(--n-text-secondary);
+}
+
 .property-row-date .property-row-whose {
   display: block;
   font-size: 12px;

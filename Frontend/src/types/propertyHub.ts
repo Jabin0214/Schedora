@@ -134,6 +134,14 @@ export interface PropertyHubImportConflict {
   field: string;
   saved: unknown;
   inFile: unknown;
+  savedSource: string | null;
+  savedVerifiedOn: string | null;
+  inFileSource: string | null;
+  inFileVerifiedOn: string | null;
+  /** Of the saved record. */
+  updatedAt: string;
+  /** Chosen, but the record has been changed since the preview, so the saved value was kept. */
+  changedSincePreview: boolean;
 }
 
 export interface PropertyHubImportResult {
@@ -143,6 +151,8 @@ export interface PropertyHubImportResult {
   buildings: ImportCounts;
   propertyDetails: ImportCounts;
   tenancies: ImportCounts;
+  /** Saved values that were replaced because they were chosen. */
+  taken: number;
   problems: PropertyHubImportProblem[];
   conflicts: PropertyHubImportConflict[];
 }

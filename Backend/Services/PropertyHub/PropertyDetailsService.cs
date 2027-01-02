@@ -43,6 +43,15 @@ namespace InspectionApi.Services.PropertyHub
                 throw new ArgumentException("This building does not exist.");
 
             var details = await context.PropertyDetails.FirstOrDefaultAsync(d => d.PropertyId == propertyId, cancellationToken);
+            // Two people can record the first details at once. The second one waits here and then finds the row.
+            await using var transaction = details == null && context.Database.IsRelational()
+                ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
+            if (transaction != null)
+            {
+                await context.Database.ExecuteSqlAsync(
+                    $@"SELECT 1 FROM ""Properties"" WHERE ""Id"" = {propertyId} FOR NO KEY UPDATE", cancellationToken);
+                details = await context.PropertyDetails.FirstOrDefaultAsync(d => d.PropertyId == propertyId, cancellationToken);
+            }
             if (details == null)
             {
                 details = new PropertyDetails { PropertyId = propertyId };
@@ -67,6 +76,7 @@ namespace InspectionApi.Services.PropertyHub
 
             await PropertyHubStore.SaveAsync(context, details, _clock,
                 "Someone else saved this property at the same moment. Try again.", null, expectedUpdatedAt, cancellationToken);
+            if (transaction != null) await transaction.CommitAsync(cancellationToken);
             return await GetAsync(propertyId, cancellationToken);
         }
 

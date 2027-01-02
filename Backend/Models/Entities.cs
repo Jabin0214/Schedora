@@ -148,6 +148,8 @@ namespace InspectionApi.Models
     {
         /// <summary>Later after every change, so it also tells whether someone else has changed the record.</summary>
         DateTimeOffset UpdatedAt { get; set; }
+        string? Source { get; }
+        DateOnly? VerifiedOn { get; }
     }
 
     /// <summary>Reads and writes enum names only; numbers are rejected.</summary>
