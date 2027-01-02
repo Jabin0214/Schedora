@@ -1,19 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Empty, Segmented, Select, Spin, Tag, message } from 'antd';
+import { Button, Empty, Popconfirm, Segmented, Select, Spin, Tag, message } from 'antd';
 import { EditOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
+import api from '../api';
 import { propertyHub } from '../api/propertyHub';
 import { LoadFailed } from '../components/LoadFailed';
 import { RefreshButton } from '../components/RefreshButton';
 import { IndTitle } from '../components/shared';
-import type { ExpiringTenancy, RenewalStatus, TenancyInput } from '../types/propertyHub';
+import { TenantPhoneLinks } from '../components/TenantPhoneLinks';
+import { API_ENDPOINTS } from '../config/api';
+import type { TenantContact } from '../types/api';
+import type { ExpiringTenancy, RenewalStatus } from '../types/propertyHub';
 import { shortAddress } from '../utils/address';
 import { handleApiError } from '../utils/errorHandler';
+import { getTenantPhones } from '../utils/tenantPhone';
 import { splitExpiring } from './buildings/buildingText';
 import { DetailSection } from './properties/DetailSection';
-import { HubFormModal } from './properties/HubFormModal';
-import { RENEWAL_OPTIONS, TENANCY_FIELDS } from './properties/hubFields';
-import { daysLeftText, formatDay } from './properties/tenancyText';
+import { RENEWAL_OPTIONS } from './properties/hubFields';
+import { continuedTenancy, daysLeftText, formatDay } from './properties/tenancyText';
+import { useTenancyForm } from './properties/useTenancyForm';
 
 const LeaseExpiryPage: React.FC = () => {
   const [days, setDays] = useState(90);
@@ -21,13 +26,17 @@ const LeaseExpiryPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [savingIds, setSavingIds] = useState<number[]>([]);
-  const [editing, setEditing] = useState<ExpiringTenancy | null>(null);
+  const [unrecorded, setUnrecorded] = useState<ExpiringTenancy[]>([]);
+  const [contacts, setContacts] = useState<TenantContact[]>([]);
+  const [contactsFailed, setContactsFailed] = useState(false);
 
   // The longest list is loaded once and narrowed here.
   const fetchTenancies = useCallback(async () => {
     setLoading(true);
     try {
-      setTenancies(await propertyHub.expiringTenancies(90));
+      const [expiring, renewals] = await Promise.all([propertyHub.expiringTenancies(90), propertyHub.unrecordedRenewals()]);
+      setTenancies(expiring);
+      setUnrecorded(renewals);
       setLoadFailed(false);
     } catch (error) {
       setLoadFailed(true);
@@ -37,9 +46,26 @@ const LeaseExpiryPage: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => {
+  // Apart from the tenancies, which are still useful without phone numbers.
+  const fetchContacts = useCallback(async () => {
+    try {
+      setContacts((await api.get<TenantContact[]>(API_ENDPOINTS.tenantContacts)).data);
+      setContactsFailed(false);
+    } catch {
+      setContactsFailed(true);
+    }
+  }, []);
+
+  const refresh = useCallback(() => {
     fetchTenancies();
-  }, [fetchTenancies]);
+    fetchContacts();
+  }, [fetchTenancies, fetchContacts]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const { form, open } = useTenancyForm(fetchTenancies);
 
   const changeRenewal = async (tenancy: ExpiringTenancy, renewalStatus: RenewalStatus) => {
     setSavingIds(ids => [...ids, tenancy.id]);
@@ -55,23 +81,62 @@ const LeaseExpiryPage: React.FC = () => {
     }
   };
 
+  const markEnded = async (tenancy: ExpiringTenancy) => {
+    try {
+      await propertyHub.updateTenancy(tenancy.id, { status: 'Ended' });
+      message.success('Saved');
+      fetchTenancies();
+    } catch (error) {
+      handleApiError(error, 'Not saved. Check the connection and try again.');
+    }
+  };
+
   const shown = tenancies.filter(t => t.daysLeft <= days);
   const { overdue, upcoming } = splitExpiring(shown);
 
+  const renderPhones = (propertyId: number) => {
+    const all = contacts.filter(contact => contact.propertyId === propertyId);
+    const former = all.filter(contact => contact.isFormer);
+    return (
+      <>
+        <TenantPhoneLinks contacts={all.filter(contact => !contact.isFormer)} />
+        {getTenantPhones(former).length > 0 && <div className="due-meta">Former tenant</div>}
+        <TenantPhoneLinks contacts={former} />
+      </>
+    );
+  };
+
   const renderTenancy = (tenancy: ExpiringTenancy) => {
     const address = shortAddress(tenancy.propertyAddress);
+    const isRenewed = tenancy.status === 'Renewed';
     return (
       <div className="record-row lease-row" key={tenancy.id}>
         <div className="due-main">
           <Link to={`/properties/${tenancy.propertyId}`} className="due-address">{address}</Link>
           {tenancy.subUnit && <span className="task-area">{tenancy.subUnit}</span>}
           <div className="due-meta">{tenancy.tenantNames ?? 'Tenant not recorded'}</div>
+          {renderPhones(tenancy.propertyId)}
         </div>
         <div className="lease-row-end">
           <div>{formatDay(tenancy.endDate!)}</div>
-          <Tag color={tenancy.daysLeft < 0 ? 'red' : tenancy.daysLeft <= 30 ? 'orange' : undefined}>{daysLeftText(tenancy.daysLeft)}</Tag>
+          {isRenewed
+            ? <Tag color="red">New tenancy not recorded</Tag>
+            : <Tag color={tenancy.daysLeft < 0 ? 'red' : tenancy.daysLeft <= 30 ? 'orange' : undefined}>{daysLeftText(tenancy.daysLeft)}</Tag>}
+          {tenancy.nextTenancyStart && <div className="lease-row-next">Next tenant from {formatDay(tenancy.nextTenancyStart)}</div>}
         </div>
-        <Select<RenewalStatus>
+        {isRenewed ? (
+          <div className="lease-row-renewal">
+            <Button onClick={() => open({ propertyId: tenancy.propertyId, tenancy: null, start: continuedTenancy(tenancy), note: address })}>Add new tenancy</Button>
+            <Popconfirm
+              title="No new tenancy to record?"
+              description="The old tenancy is set to Ended and leaves this list."
+              okText="Set to Ended"
+              onConfirm={() => markEnded(tenancy)}
+            >
+              <Button type="text">Not needed</Button>
+            </Popconfirm>
+          </div>
+        ) : <Select<RenewalStatus>
           className="lease-row-renewal"
           aria-label={`Renewal of ${address}${tenancy.subUnit ? ` ${tenancy.subUnit}` : ''}`}
           value={tenancy.renewalStatus}
@@ -79,8 +144,8 @@ const LeaseExpiryPage: React.FC = () => {
           loading={savingIds.includes(tenancy.id)}
           disabled={savingIds.includes(tenancy.id)}
           onChange={value => changeRenewal(tenancy, value)}
-        />
-        <Button type="text" icon={<EditOutlined />} aria-label={`Edit tenancy of ${address}`} onClick={() => setEditing(tenancy)} />
+        />}
+        <Button type="text" icon={<EditOutlined />} aria-label={`Edit tenancy of ${address}`} onClick={() => open({ propertyId: tenancy.propertyId, tenancy, note: address })} />
       </div>
     );
   };
@@ -90,7 +155,7 @@ const LeaseExpiryPage: React.FC = () => {
       <div className="page-toolbar">
         <IndTitle>Lease expiry</IndTitle>
         <div className="page-toolbar-actions">
-          <RefreshButton loading={loading} onClick={fetchTenancies} />
+          <RefreshButton loading={loading} onClick={refresh} />
         </div>
       </div>
 
@@ -106,8 +171,16 @@ const LeaseExpiryPage: React.FC = () => {
 
       {loadFailed && <LoadFailed what="tenancies" onRetry={fetchTenancies} loading={loading} />}
 
+      {contactsFailed && <p className="hub-form-note">Tenant phone numbers could not be loaded. Refresh to try again.</p>}
+
       <Spin spinning={loading}>
-        {shown.length === 0 && !loading && !loadFailed && <Empty description={`No tenancies end within ${days} days`} />}
+        {unrecorded.length > 0 && (
+          <DetailSection title="New tenancy not recorded" count={unrecorded.length}>
+            <p className="hub-form-note">Renewed, but the tenancy that follows is missing.</p>
+            {unrecorded.map(renderTenancy)}
+          </DetailSection>
+        )}
+        {shown.length === 0 && unrecorded.length === 0 && !loading && !loadFailed && <Empty description={`No tenancies end within ${days} days`} />}
         {overdue.length > 0 && (
           <DetailSection title="Past the end date" count={overdue.length}>
             <p className="hub-form-note">Still marked active. Edit the tenancy and set it to Renewed or Ended.</p>
@@ -117,17 +190,7 @@ const LeaseExpiryPage: React.FC = () => {
         {upcoming.length > 0 && <DetailSection title="Ending soon" count={upcoming.length}>{upcoming.map(renderTenancy)}</DetailSection>}
       </Spin>
 
-      {editing && (
-        <HubFormModal
-          title="Edit tenancy"
-          note={shortAddress(editing.propertyAddress)}
-          fields={TENANCY_FIELDS}
-          saved={editing}
-          onSave={changes => propertyHub.updateTenancy(editing.id, changes as TenancyInput)}
-          onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); fetchTenancies(); }}
-        />
-      )}
+      {form}
     </div>
   );
 };

@@ -26,4 +26,6 @@ export const propertyHub = {
   updateTenancy: async (id: number, changes: TenancyInput) => (await api.put<Tenancy>(`${TENANCIES}/${id}`, changes)).data,
   expiringTenancies: async (days = 90) =>
     (await api.get<ExpiringTenancy[]>(`${TENANCIES}/expiring`, { params: { days } })).data,
+  /** Renewed tenancies without one that follows. */
+  unrecordedRenewals: async () => (await api.get<ExpiringTenancy[]>(`${TENANCIES}/unrecorded-renewals`)).data,
 };

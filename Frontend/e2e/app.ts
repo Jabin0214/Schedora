@@ -81,6 +81,14 @@ export class Api {
   addTenancy = (propertyId: number, values: TenancyInput) =>
     this.send<Tenancy>('POST', `properties/${propertyId}/tenancies`, { status: 'Active', ...values });
 
+  async addContact(address: string, phone: string) {
+    const csv = `Property Address Full,Tenant Group Phone 1,Tenant Group Email,Tenant Group Lease Date Ended\r\n"${address}","${phone}","",""`;
+    const response = await this.http.post('/api/tenantcontacts/import', {
+      multipart: { file: { name: 'tenants.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) } },
+    });
+    if (!response.ok()) throw new Error(`The contact import answered ${response.status()}: ${await response.text()}`);
+  }
+
   expiring = async (propertyId: number) =>
     (await this.send<ExpiringTenancy[]>('GET', 'tenancies/expiring')).filter(t => t.propertyId === propertyId);
 

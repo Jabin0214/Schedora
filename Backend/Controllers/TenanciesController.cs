@@ -58,5 +58,10 @@ namespace InspectionApi.Controllers
                 return BadRequest(new { message = "days must be between 0 and 366." });
             return Ok(await tenancies.GetExpiringAsync(days, cancellationToken));
         }
+
+        // GET: api/tenancies/unrecorded-renewals
+        [HttpGet("tenancies/unrecorded-renewals")]
+        public async Task<ActionResult<IReadOnlyList<ExpiringTenancyDto>>> GetUnrecordedRenewals(CancellationToken cancellationToken) =>
+            Ok(await tenancies.GetUnrecordedRenewalsAsync(cancellationToken));
     }
 }

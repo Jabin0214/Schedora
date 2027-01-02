@@ -103,6 +103,9 @@ for (const unit of units) {
     // The next tenant has signed, and the present one has not left yet.
     addTenancy(unit, 5, { renewalStatus: 'NotRenewing' });
     addTenancy(unit, 373, { startDate: day(9), tenantNames: 'Sample Tenant 32' });
+  } else if (index === 16) {
+    // Renewed, and nobody has recorded the new tenancy.
+    addTenancy(unit, -10, { status: 'Renewed', renewalStatus: 'Renewing' });
   } else if (!unit.isActive) addTenancy(unit, -60, { status: 'Ended' });
   else addTenancy(unit, endings[index] ?? 110 + index * 7, { renewalStatus: answers[index] ?? 'NotAsked' });
   if (index % 5 === 0 && unit.isActive) addTenancy(unit, (endings[index] ?? 110 + index * 7) - 365, { tenantNames: `Former Tenant ${index + 1}`, subUnit: index === 25 ? 'Unit 1' : undefined, status: index === 5 ? 'Renewed' : 'Ended' });

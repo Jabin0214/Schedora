@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using InspectionApi.Data;
 using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
@@ -22,10 +23,16 @@ namespace InspectionApi.Services.PropertyHub
         /// given number of New Zealand days, earliest first.
         /// </summary>
         Task<IReadOnlyList<ExpiringTenancyDto>> GetExpiringAsync(int days, CancellationToken cancellationToken = default);
+        /// <summary>
+        /// Renewed tenancies of managed properties with an end date but no tenancy that follows, earliest first.
+        /// </summary>
+        Task<IReadOnlyList<ExpiringTenancyDto>> GetUnrecordedRenewalsAsync(CancellationToken cancellationToken = default);
     }
 
     public class TenancyService(AppDbContext context, TimeProvider? clock = null) : ITenancyService
     {
+        private const int MaxHandoverDays = 31;
+
         private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
         public async Task<IReadOnlyList<TenancyDto>?> GetForPropertyAsync(int propertyId, CancellationToken cancellationToken = default)
@@ -64,25 +71,58 @@ namespace InspectionApi.Services.PropertyHub
 
         public async Task<IReadOnlyList<ExpiringTenancyDto>> GetExpiringAsync(int days, CancellationToken cancellationToken = default)
         {
-            var today = PropertyHubStore.NzToday(_clock);
-            var until = today.AddDays(days);
-            var tenancies = await context.Tenancies
-                .AsNoTracking()
-                .Where(t => t.Status == TenancyStatus.Active && t.EndDate != null && t.EndDate <= until && t.Property!.IsActive)
-                .Select(t => new { Tenancy = t, t.Property!.Address })
-                .ToListAsync(cancellationToken);
-
-            return tenancies
-                .Select(t => Fill(new ExpiringTenancyDto
-                {
-                    PropertyAddress = t.Address,
-                    DaysLeft = t.Tenancy.EndDate!.Value.DayNumber - today.DayNumber,
-                }, t.Tenancy))
-                .OrderBy(t => t.DaysLeft)
-                .ThenBy(t => t.PropertyAddress, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(t => t.Id)
+            var until = PropertyHubStore.NzToday(_clock).AddDays(days);
+            return (await GetWithNextAsync(t => t.Status == TenancyStatus.Active && t.EndDate <= until, cancellationToken))
+                .Select(t => t.Dto)
                 .ToList();
         }
+
+        public async Task<IReadOnlyList<ExpiringTenancyDto>> GetUnrecordedRenewalsAsync(CancellationToken cancellationToken = default) =>
+            (await GetWithNextAsync(t => t.Status == TenancyStatus.Renewed, cancellationToken))
+                .Where(t => !t.HasNext)
+                .Select(t => t.Dto)
+                .ToList();
+
+        private async Task<IReadOnlyList<(ExpiringTenancyDto Dto, bool HasNext)>> GetWithNextAsync(
+            Expression<Func<Tenancy, bool>> filter, CancellationToken cancellationToken)
+        {
+            var today = PropertyHubStore.NzToday(_clock);
+            var found = context.Tenancies.AsNoTracking().Where(t => t.EndDate != null && t.Property!.IsActive).Where(filter);
+            var tenancies = await found.Select(t => new { Tenancy = t, t.Property!.Address }).ToListAsync(cancellationToken);
+            var others = (await context.Tenancies
+                    .AsNoTracking()
+                    .Where(t => t.StartDate != null && found.Any(f => f.PropertyId == t.PropertyId))
+                    .ToListAsync(cancellationToken))
+                .ToLookup(t => t.PropertyId);
+
+            return tenancies
+                .Select(t =>
+                {
+                    var next = others[t.Tenancy.PropertyId].Where(other => Follows(other, t.Tenancy)).ToList();
+                    return (Dto: Fill(new ExpiringTenancyDto
+                    {
+                        PropertyAddress = t.Address,
+                        DaysLeft = t.Tenancy.EndDate!.Value.DayNumber - today.DayNumber,
+                        NextTenancyStart = next.Where(n => n.Status == TenancyStatus.Active).Min(n => n.StartDate),
+                    }, t.Tenancy), HasNext: next.Count > 0);
+                })
+                .OrderBy(t => t.Dto.DaysLeft)
+                .ThenBy(t => t.Dto.PropertyAddress, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(t => t.Dto.Id)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Whether a tenancy takes over from another one: the same part of the property, or one of them is for
+        /// all of it, and it starts around the end of the other or later. People who share a property can have
+        /// tenancies side by side, so one that started long before the other ends does not count.
+        /// </summary>
+        internal static bool Follows(Tenancy next, Tenancy previous) =>
+            next.Id != previous.Id
+            && (next.SubUnit == null || previous.SubUnit == null
+                || string.Equals(next.SubUnit, previous.SubUnit, StringComparison.OrdinalIgnoreCase))
+            && (previous.StartDate == null || next.StartDate > previous.StartDate)
+            && next.StartDate >= previous.EndDate?.AddDays(-MaxHandoverDays);
 
         private async Task<TenancyDto> ApplyAndSaveAsync(Tenancy tenancy, TenancyInputDto input, CancellationToken cancellationToken)
         {

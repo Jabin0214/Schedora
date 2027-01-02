@@ -125,6 +125,7 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
     [InlineData("GET", "/api/properties/1/details")]
     [InlineData("PUT", "/api/properties/1/details")]
     [InlineData("GET", "/api/properties/1/tenancies")]
+    [InlineData("GET", "/api/tenancies/unrecorded-renewals")]
     [InlineData("POST", "/api/properties/1/tenancies")]
     [InlineData("PUT", "/api/tenancies/1")]
     [InlineData("GET", "/api/tenancies/expiring")]
@@ -403,6 +404,46 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
     [InlineData("soon")]
     public async Task InvalidDaysAreRejected(string days) =>
         await Get($"/api/tenancies/expiring?days={days}", HttpStatusCode.BadRequest);
+
+    private Task<int> AddPart(string? subUnit, string? start, string end, string status = "Active", int? propertyId = null) =>
+        AddFrom(propertyId ?? _propertyId, JsonSerializer.Serialize(new { subUnit, startDate = start, endDate = end, status }));
+
+    private async Task<int> AddFrom(int propertyId, string json) =>
+        (await Post($"/api/properties/{propertyId}/tenancies", json)).GetProperty("id").GetInt32();
+
+    [Theory]
+    [InlineData(null, "2027-01-11", "Active", "2027-01-11")]
+    [InlineData("unit 1", "2026-12-20", "Active", "2026-12-20")] // Overlaps for a few days.
+    [InlineData("Unit 2", "2027-01-11", "Active", null)] // Another part of the property.
+    [InlineData("Unit 1", "2026-06-01", "Active", null)] // A flatmate.
+    [InlineData("Unit 1", "2027-01-11", "Draft", null)]
+    [InlineData("Unit 1", "2027-01-11", "Ended", null)]
+    public async Task ExpiringListNamesTheStartOfTheNextTenancy(string? subUnit, string start, string status, string? expected)
+    {
+        var id = await AddPart("Unit 1", "2026-01-11", "2027-01-10");
+        await AddPart(subUnit, start, "2028-01-10", status);
+        var row = (await Get("/api/tenancies/expiring")).EnumerateArray().Single(t => t.GetProperty("id").GetInt32() == id);
+        Assert.Equal(expected, row.GetProperty("nextTenancyStart").GetString());
+    }
+
+    [Fact]
+    public async Task RenewalStaysListedUntilTheNextTenancyIsRecordedOrItIsSetToEnded()
+    {
+        async Task<int[]> Unrecorded() => (await Get("/api/tenancies/unrecorded-renewals")).EnumerateArray()
+            .Select(t => t.GetProperty("id").GetInt32()).ToArray();
+
+        var first = await AddPart("Unit 1", "2026-01-11", "2027-01-10", "Renewed");
+        var second = await AddPart("Unit 2", "2026-01-12", "2027-01-11", "Renewed");
+        await AddPart(null, "2026-01-11", "2027-01-10", "Renewed", await AddProperty("2A/10 Example Street", isActive: false));
+        await AddPart("Unit 2", "2026-03-01", "2027-03-01"); // Side by side with the second one.
+        Assert.Equal(new[] { first, second }, await Unrecorded());
+
+        await AddPart("Unit 1", "2027-01-11", "2028-01-10", "Draft");
+        Assert.Equal(new[] { second }, await Unrecorded());
+
+        await Put($"/api/tenancies/{second}", """{"status":"Ended"}""");
+        Assert.Empty(await Unrecorded());
+    }
 
     // ─── Import (the rules are tested in PropertyHubImportTests) ───
 
