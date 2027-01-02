@@ -21,6 +21,14 @@ describe('navigation model', () => {
     expect(mobilePrimaryItems).toHaveLength(4);
   });
 
+  it('keeps the first four places on phones', () => {
+    expect(mobilePrimaryItems.map(item => item.key)).toEqual(['tasks', 'inspect', 'properties', 'calendar']);
+  });
+
+  it('selects buildings for building detail routes', () => {
+    expect(selectedNavigationKey('/buildings/42')).toBe('buildings');
+  });
+
   it('selects properties for property detail routes', () => {
     expect(selectedNavigationKey('/properties/42')).toBe('properties');
   });

@@ -840,6 +840,14 @@
   color: var(--n-text-secondary);
 }
 
+.lease-row-end {
+  flex: 0 0 140px;
+}
+
+.lease-row-renewal {
+  flex: 0 0 180px;
+}
+
 .property-nav {
   display: flex;
   align-items: center;
@@ -1205,6 +1213,22 @@
 
   .property-row .task-actions {
     grid-area: 1 / 2;
+  }
+
+  .lease-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+
+  .lease-row .due-main {
+    grid-column: 1 / -1;
+  }
+
+  .lease-row-end {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
   }
 
   .property-row-contact {
