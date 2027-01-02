@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace InspectionApi.Models.DTOs
 {
@@ -11,6 +12,8 @@ namespace InspectionApi.Models.DTOs
     public readonly struct Optional<T>(T value)
     {
         public bool HasValue { get; } = true;
+        // Otherwise a null sent on purpose is refused as a missing required value.
+        [ValidateNever]
         public T Value { get; } = value;
 
         public T Or(T current) => HasValue ? Value : current;

@@ -133,6 +133,8 @@ namespace InspectionApi.Services
             return preview;
         }
 
+        // Buildings.StreetAddressKey stores this result. After changing these rules, recalculate the saved
+        // keys at startup too, or existing buildings stop matching and duplicates can be added.
         public static string NormalizeAddress(string value)
         {
             var normalized = value.Trim().ToLowerInvariant();

@@ -31,6 +31,16 @@ namespace InspectionApi.Controllers
                 .Include(p => p.TenantContacts)
                 .OrderByDescending(p => p.Id)
                 .ToListAsync();
+            var leaseEnds = (await _context.Tenancies
+                .Where(t => t.Status == TenancyStatus.Active && t.EndDate != null)
+                .Select(t => new { t.PropertyId, t.EndDate })
+                .ToListAsync())
+                .ToLookup(t => t.PropertyId, t => t.EndDate);
+            var nextVisits = await _context.InspectionTasks
+                .Where(t => t.ScheduledAt != null)
+                .GroupBy(t => t.PropertyId)
+                .Select(g => new { PropertyId = g.Key, ScheduledAt = g.Min(t => t.ScheduledAt) })
+                .ToDictionaryAsync(t => t.PropertyId, t => t.ScheduledAt);
 
             return Ok(properties.Select(p => new PropertyDto
                 {
@@ -41,7 +51,9 @@ namespace InspectionApi.Controllers
                     PropertyCondition = p.PropertyCondition,
                     BillingPolicy = p.BillingPolicy.ToString(),
                     TenantContactCount = p.TenantContacts.Count(c => !c.IsFormer),
-                    TenantContactSummary = TenantContactSummaryFormatter.FormatFirst(p.TenantContacts)
+                    TenantContactSummary = TenantContactSummaryFormatter.FormatFirst(p.TenantContacts),
+                    LeaseEnds = leaseEnds[p.Id].Order().Select(day => ApiDate.FormatDay(day)!).ToList(),
+                    NextInspectionAt = nextVisits.GetValueOrDefault(p.Id)?.ToString("O")
                 }));
         }
 
@@ -176,9 +188,10 @@ namespace InspectionApi.Controllers
 
             var hasRelated = await _context.InspectionTasks.AnyAsync(t => t.PropertyId == id)
                           || await _context.InspectionRecords.AnyAsync(r => r.PropertyId == id)
-                          || await _context.TenantContacts.AnyAsync(c => c.PropertyId == id);
+                          || await _context.TenantContacts.AnyAsync(c => c.PropertyId == id)
+                          || await _context.Tenancies.AnyAsync(t => t.PropertyId == id);
             if (hasRelated)
-                return BadRequest(new { message = "该物业存在关联的任务、记录或租客联系人，无法删除" });
+                return BadRequest(new { message = "该物业存在关联的任务、记录、租客联系人或租约，无法删除" });
 
             _context.Properties.Remove(property);
             await _context.SaveChangesAsync();

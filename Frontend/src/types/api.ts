@@ -24,6 +24,9 @@ export interface Property {
   billingPolicy?: BillingPolicyValue;
   tenantContactCount?: number;
   tenantContactSummary?: string;
+  /** yyyy-MM-dd, one for each active tenancy; only in the property list, like nextInspectionAt. */
+  leaseEnds?: string[];
+  nextInspectionAt?: string | null;
 }
 
 export interface TenantContact {
