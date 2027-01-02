@@ -1,0 +1,106 @@
+// Mirrors Backend/Models/DTOs/PropertyHubDtos.cs. Dates are yyyy-MM-dd, updatedAt is a full timestamp.
+// See docs/PROPERTY_HUB.md.
+
+export type UnitType = 'Room' | 'Carpark' | 'Storage';
+export type TenancyStatus = 'Draft' | 'Active' | 'Renewed' | 'Ended';
+export type RenewalStatus = 'NotAsked' | 'Waiting' | 'Renewing' | 'NotRenewing';
+
+interface BuildingFields {
+  name: string | null;
+  streetAddress: string;
+  suburb: string | null;
+  postcode: string | null;
+  bodyCorporateNumber: string | null;
+  managerName: string | null;
+  managerPhone: string | null;
+  managerEmail: string | null;
+  coldWater: string | null;
+  hotWater: string | null;
+  power: string | null;
+  internet: string | null;
+  paymentReferenceCode: string | null;
+  accessNotes: string | null;
+  notes: string | null;
+  source: string | null;
+  verifiedOn: string | null;
+}
+
+export interface Building extends BuildingFields {
+  id: number;
+  updatedAt: string;
+  unitCount: number;
+}
+
+export interface BuildingUnit {
+  propertyId: number;
+  propertyAddress: string;
+  isActive: boolean;
+  unitNumber: string | null;
+  unitType: UnitType;
+}
+
+export interface BuildingWithUnits extends Building {
+  units: BuildingUnit[];
+}
+
+interface PropertyDetailsFields {
+  buildingId: number | null;
+  unitNumber: string | null;
+  unitType: UnitType;
+  dwellingType: string | null;
+  bedrooms: number | null;
+  maxPersons: number | null;
+  doorKeys: string | null;
+  accessTag: string | null;
+  letterbox: string | null;
+  carpark: string | null;
+  carparkRemote: string | null;
+  chattels: string | null;
+  utilityOverrides: string | null;
+  paymentReference: string | null;
+  source: string | null;
+  verifiedOn: string | null;
+}
+
+/** `updatedAt` is null when nothing has been recorded for the property yet. */
+export interface PropertyDetails extends PropertyDetailsFields {
+  propertyId: number;
+  updatedAt: string | null;
+  building: Building | null;
+}
+
+interface TenancyFields {
+  subUnit: string | null;
+  tenantNames: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  weeks: number | null;
+  weeklyRent: number | null;
+  bond: number | null;
+  rentInAdvance: number | null;
+  status: TenancyStatus;
+  renewalStatus: RenewalStatus;
+  documentPath: string | null;
+  notes: string | null;
+  source: string | null;
+  verifiedOn: string | null;
+}
+
+export interface Tenancy extends TenancyFields {
+  id: number;
+  propertyId: number;
+  updatedAt: string;
+}
+
+export interface ExpiringTenancy extends Tenancy {
+  propertyAddress: string;
+  /** Days from today in New Zealand until endDate; negative once it has passed. */
+  daysLeft: number;
+}
+
+// In a request, a field that is left out keeps its saved value and null clears it.
+export type BuildingUpdate = Partial<BuildingFields>;
+export type BuildingCreate = BuildingUpdate & Pick<BuildingFields, 'streetAddress'>;
+export type PropertyDetailsUpdate = Partial<PropertyDetailsFields>;
+/** For both creating and updating. */
+export type TenancyInput = Partial<TenancyFields>;
