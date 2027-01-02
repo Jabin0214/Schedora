@@ -10,12 +10,14 @@ namespace InspectionApi.Services
         private readonly AppDbContext _context;
         private readonly ILogger<InspectionTaskService> _logger;
         private readonly IServiceScopeFactory _scopeFactory;
+        private readonly TimeProvider _clock;
 
-        public InspectionTaskService(AppDbContext context, ILogger<InspectionTaskService> logger, IServiceScopeFactory scopeFactory)
+        public InspectionTaskService(AppDbContext context, ILogger<InspectionTaskService> logger, IServiceScopeFactory scopeFactory, TimeProvider? clock = null)
         {
             _context = context;
             _logger = logger;
             _scopeFactory = scopeFactory;
+            _clock = clock ?? TimeProvider.System;
         }
 
         // Run Google sync in a fresh DI scope so its scoped DbContext outlives the HTTP request
@@ -69,6 +71,20 @@ namespace InspectionApi.Services
                 .ToListAsync(cancellationToken);
 
             return tasks.Select(t => ToDto(t, t.Property?.BillingPolicy.ToString() ?? nameof(BillingPolicy.ThreeMonthToggle)));
+        }
+
+        public async Task<IEnumerable<InspectionTaskDto>> GetUntilTodayAsync(CancellationToken cancellationToken = default)
+        {
+            var nz = AiTaskDraftService.NzTimeZone;
+            var tomorrow = TimeZoneInfo.ConvertTime(_clock.GetUtcNow(), nz).Date.AddDays(1);
+            var end = new DateTimeOffset(tomorrow, nz.GetUtcOffset(tomorrow)).ToUniversalTime();
+            var tasks = await _context.InspectionTasks
+                .AsNoTracking()
+                .Where(t => t.ScheduledAt < end && t.Property!.IsActive)
+                .Include(t => t.Property)
+                .OrderBy(t => t.ScheduledAt)
+                .ToListAsync(cancellationToken);
+            return tasks.Select(t => ToDto(t, t.Property!.BillingPolicy.ToString()));
         }
 
         public async Task<InspectionTaskDto> CreateTaskAsync(InspectionTaskCreateDto dto)

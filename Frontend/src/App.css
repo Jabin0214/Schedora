@@ -818,6 +818,17 @@
   border-bottom: 1px solid var(--n-border);
 }
 
+.today-failed {
+  padding: 8px 0;
+  color: var(--n-error);
+}
+
+.today-end {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .missing-filters {
   display: flex;
   flex-wrap: wrap;

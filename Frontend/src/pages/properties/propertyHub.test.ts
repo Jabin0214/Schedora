@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExpiringTenancy, PropertyDetails, Tenancy } from '../../types/propertyHub';
 import { BUILDING_FIELDS, changedFields, conflictingFields, TENANCY_FIELDS, toFormValues } from './hubFields';
-import { continuedTenancy, formatMoney, leaseEndNotice, needsDecision, noticeDeadline, paymentReference, splitTenancies, tenancyPeriod } from './tenancyText';
+import { continuedTenancy, formatMoney, leaseEndNotice, needsDecision, noticeDeadline, noticesDue, paymentReference, splitTenancies, tenancyPeriod } from './tenancyText';
 
 const tenancy = (values: Partial<Tenancy>): Tenancy => ({
   id: 1, propertyId: 1, subUnit: null, tenantNames: 'Tenant A', startDate: '2026-04-05', endDate: '2027-04-04', weeks: 52,
@@ -81,6 +81,11 @@ describe('notice that a tenancy will not be renewed', () => {
     expect((['NotAsked', 'Waiting', 'Renewing', 'NotRenewing'] as const).map(renewalStatus => needsDecision(expiring({ renewalStatus }))))
       .toEqual([true, true, false, false]);
     expect(needsDecision(expiring({ nextTenancyStart: '2027-04-06' }))).toBe(false);
+  });
+
+  it('is due soon in the last two weeks for giving notice', () => {
+    const daysLeft = [20, 21, 35, 36];
+    expect(noticesDue(daysLeft.map(days => expiring({ daysLeft: days }))).map(t => t.daysLeft)).toEqual([21, 35]);
   });
 });
 

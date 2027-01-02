@@ -131,6 +131,7 @@ All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the Engli
 | POST | `/api/records` | `RecordInputDto` | `RecordDto` |
 | PUT | `/api/records/{id}` | `RecordUpdateDto` | `RecordDto` |
 | GET | `/api/documents?query=&kind=&buildingId=&propertyId=&tenancyId=` | | `DocumentDto[]`, the newest first. `query` looks in the title and the path; `propertyId` works as for records. Entries are only added and changed by the import |
+| GET | `/api/today` | | `TodayDto`: open visits up to the end of today, tenancies that end within 35 days, renewals without a new tenancy, and the numbers of due inspections and of records with missing information. A part that fails is null and the others are still there. The page narrows the ending tenancies to those whose last day to give notice is at most 14 days away |
 | GET | `/api/missing-info` | | `MissingInfoDto[]`: buildings, room details and active tenancies of managed properties with an important field that is empty. `missing` names these fields, `notApplicable` those that are marked |
 
 Every word of `query` has to be in the title, the text or the category; those with a word in the title come first. `propertyId` gives the records of the property, of its tenancies and of its building; `buildingId` only those of the building itself. To move a record, set the old link to `null` in the same `PUT`.

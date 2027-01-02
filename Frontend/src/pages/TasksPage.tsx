@@ -59,7 +59,7 @@ const TasksPage: React.FC = () => {
   const [emailTask,           setEmailTask]           = useState<React.ComponentProps<typeof TenantEmailModal>['task'] | null>(null);
   const [editingTask,         setEditingTask]         = useState<CombinedTask | null>(null);
   const [parkingOpen,         setParkingOpen]         = useState(false);
-  const [view,                setView]                = useState<View>('schedule');
+  const [view,                setView]                = useState<View>(() => new URLSearchParams(window.location.search).get('view') === 'due' ? 'due' : 'schedule');
   const [dueCount,            setDueCount]            = useState<number | null>(null);
   const [aiTaskText,          setAiTaskText]          = useState('');
   const [aiDraftLoading,      setAiDraftLoading]      = useState(false);

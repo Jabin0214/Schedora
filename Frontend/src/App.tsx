@@ -14,6 +14,7 @@ import {
   MoreOutlined,
   BankOutlined,
   ReadOutlined,
+  SunOutlined,
   QuestionCircleOutlined,
   FieldTimeOutlined,
 } from '@ant-design/icons';
@@ -41,6 +42,7 @@ const BuildingsPage = lazyPage(() => import('./pages/BuildingsPage'));
 const BuildingDetailsPage = lazyPage(() => import('./pages/BuildingDetailsPage'));
 const RulesPage = lazyPage(() => import('./pages/RulesPage'));
 const MissingInfoPage = lazyPage(() => import('./pages/MissingInfoPage'));
+const TodayPage = lazyPage(() => import('./pages/TodayPage'));
 const LeaseExpiryPage = lazyPage(() => import('./pages/LeaseExpiryPage'));
 const TasksPage = lazyPage(() => import('./pages/TasksPage'));
 const InspectPage = lazyPage(() => import('./pages/InspectPage'));
@@ -87,6 +89,7 @@ const AppShell: React.FC = () => {
     templates: <CopyOutlined />,
     contacts: <ContactsOutlined />,
     calendar: <CalendarOutlined />,
+    today: <SunOutlined />,
     leases: <FieldTimeOutlined />,
     buildings: <BankOutlined />,
     rules: <ReadOutlined />,
@@ -182,6 +185,7 @@ const AppShell: React.FC = () => {
                   <Route path="/buildings/:id" element={<BuildingDetailsPage />} />
                   <Route path="/rules" element={<RulesPage />} />
                   <Route path="/missing-info" element={<MissingInfoPage />} />
+                  <Route path="/today" element={<TodayPage />} />
                   <Route path="/lease-expiry" element={<LeaseExpiryPage />} />
                   <Route path="/tasks" element={<TasksPage />} />
                   <Route path="/inspect" element={<InspectPage />} />
