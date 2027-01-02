@@ -14,10 +14,13 @@ public class PropertyHubImportTests
 
     private AppDbContext Db() => new(_options);
 
-    private async Task<PropertyHubImportResultDto> Run(string json, bool save = true)
+    private async Task<PropertyHubImportResultDto> Run(string json, bool save = true, IEnumerable<PropertyHubImportConflictDto>? take = null)
     {
         await using var db = Db();
-        return await new PropertyHubImportService(db).RunAsync(new MemoryStream(Encoding.UTF8.GetBytes(json)), save);
+        return await new PropertyHubImportService(db).RunAsync(new MemoryStream(Encoding.UTF8.GetBytes(json)), save, take?.Select(c => new PropertyHubImportChoiceDto
+        {
+            List = c.List, Row = c.Row, Field = c.Field, InFile = c.InFile, UpdatedAt = c.UpdatedAt,
+        }));
     }
 
     private async Task Seed(params object[] entities)
@@ -125,6 +128,87 @@ public class PropertyHubImportTests
         Assert.Equal(("3 keys", "12", "12 Other Street"), (details.DoorKeys, details.Carpark, details.Building!.StreetAddress));
         var tenancy = await db.Tenancies.SingleAsync();
         Assert.Equal((TenancyStatus.Ended, 2000m), (tenancy.Status, tenancy.Bond!.Value));
+    }
+
+    private const string NewerFile = """
+        {"version":1,
+         "buildings":[{"streetAddress":"10 Example Street","hotWater":"Gas","power":"Own meter","source":"New list","verifiedOn":"2027-01-01"}],
+         "propertyDetails":[{"propertyAddress":"1A/10 Example Street","buildingStreetAddress":"10 Example Street","doorKeys":"2 keys","unitType":"Carpark"}],
+         "tenancies":[{"propertyAddress":"1A/10 Example Street","startDate":"2026-04-05","endDate":"2027-04-04","weeklyRent":520.50,"status":"Active"}]}
+        """;
+
+    private async Task SeedOlderData()
+    {
+        var property = new Property { Address = "1A/10 Example Street" };
+        await Seed(
+            property,
+            new Building { StreetAddress = "10 Example Street", HotWater = "Electric", Power = "Shared", Notes = "Keep", Source = "Old list", VerifiedOn = new DateOnly(2026, 1, 1) },
+            new PropertyDetails { Property = property, DoorKeys = "3 keys", Source = "Office", Building = new Building { StreetAddress = "12 Other Street" } },
+            new Tenancy { Property = property, StartDate = new DateOnly(2026, 4, 5), EndDate = new DateOnly(2027, 3, 1), WeeklyRent = 500, Status = TenancyStatus.Active, Notes = "Keep" });
+    }
+
+    [Fact]
+    public async Task OnlyChosenValuesAreReplacedAndTheirSourceComesAlong()
+    {
+        await SeedOlderData();
+        var preview = (await Run(NewerFile, save: false)).Conflicts;
+        var hotWater = preview.Single(c => c.Field == "hotWater");
+        Assert.Equal(("Old list", new DateOnly(2026, 1, 1), "New list", new DateOnly(2027, 1, 1)),
+            (hotWater.SavedSource, hotWater.SavedVerifiedOn!.Value, hotWater.InFileSource, hotWater.InFileVerifiedOn!.Value));
+
+        string[] chosen = ["hotWater", "buildingStreetAddress", "weeklyRent"];
+        var result = await Run(NewerFile, take: preview.Where(c => chosen.Contains(c.Field)));
+        Assert.Equal(5, result.Taken);
+        Assert.Equal(new[] { "doorKeys", "endDate", "power", "unitType" }, result.Conflicts.Select(c => c.Field).Order());
+        Assert.Equal(new[] { 1, 1, 1 }, new[] { result.Buildings.Filled, result.PropertyDetails.Filled, result.Tenancies.Filled });
+        Assert.DoesNotContain(result.Conflicts, c => c.ChangedSincePreview);
+
+        await using (var db = Db())
+        {
+            var building = await db.Buildings.SingleAsync(b => b.StreetAddress == "10 Example Street");
+            Assert.Equal(("Gas", "Shared", "Keep", "New list", new DateOnly(2027, 1, 1)), (building.HotWater, building.Power, building.Notes, building.Source, building.VerifiedOn!.Value));
+            var details = await db.PropertyDetails.Include(d => d.Building).SingleAsync();
+            Assert.Equal(("10 Example Street", "3 keys", "Office"), (details.Building!.StreetAddress, details.DoorKeys, details.Source));
+            var tenancy = await db.Tenancies.SingleAsync();
+            Assert.Equal((520.50m, new DateOnly(2027, 3, 1), "Keep"), (tenancy.WeeklyRent!.Value, tenancy.EndDate!.Value, tenancy.Notes));
+        }
+
+        var before = await Snapshot();
+        Assert.Equal(new[] { "doorKeys", "endDate", "power", "unitType" }, (await Run(NewerFile)).Conflicts.Select(c => c.Field).Order());
+        Assert.Equal(before, await Snapshot());
+    }
+
+    [Fact]
+    public async Task ChosenValueIsKeptWhenTheRecordOrTheFileChangedSinceThePreview()
+    {
+        await SeedOlderData();
+        var preview = (await Run(NewerFile, save: false)).Conflicts;
+        await using (var db = Db())
+        {
+            var tenancy = await db.Tenancies.SingleAsync();
+            tenancy.WeeklyRent = 510;
+            tenancy.UpdatedAt = tenancy.UpdatedAt.AddMinutes(1);
+            await db.SaveChangesAsync();
+        }
+
+        var result = await Run(NewerFile.Replace("2 keys", "4 keys"), take: preview.Where(c => c.Field is "weeklyRent" or "doorKeys" or "hotWater"));
+        Assert.Equal(new[] { "doorKeys", "weeklyRent" }, result.Conflicts.Where(c => c.ChangedSincePreview).Select(c => c.Field).Order());
+        await using var saved = Db();
+        Assert.Equal(510, (await saved.Tenancies.SingleAsync()).WeeklyRent);
+        Assert.Equal("3 keys", (await saved.PropertyDetails.SingleAsync()).DoorKeys);
+        Assert.Equal("Gas", (await saved.Buildings.SingleAsync(b => b.StreetAddress == "10 Example Street")).HotWater);
+    }
+
+    [Fact]
+    public async Task ChosenValuesThatDoNotFitLeaveTheRecordAsItWas()
+    {
+        await SeedOlderData();
+        var file = NewerFile.Replace("2027-04-04", "2026-01-01").Replace("2 keys", new string('x', 301));
+        var preview = (await Run(file, save: false)).Conflicts;
+        var before = await Snapshot();
+        var result = await Run(file, take: preview.Where(c => c.List != "buildings"));
+        Assert.Equal(2, result.Problems.Count);
+        Assert.Equal(before, await Snapshot());
     }
 
     [Fact]

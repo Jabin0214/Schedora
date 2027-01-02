@@ -395,7 +395,7 @@ test('import a file on the Config page after looking at the preview @phone', asy
   await expect(dialog).toContainText('Nothing has been saved yet');
   await expect(dialog.getByRole('row', { name: /^Tenancies/ })).toHaveText('Tenancies11000');
   await dialog.getByText('1 different from what is saved').click();
-  await expect(dialog).toContainText('Door keys: saved “3 keys”, in the file “2 keys”');
+  await expect(dialog).toContainText('Door keysSaved: 3 keysIn the file: 2 keys');
   await dialog.getByText('1 could not be matched or read').click();
   await expect(dialog).toContainText(`Room details, row 2: ${property.id} Unknown Street`);
   expect(await api.tenancies(property.id), 'a preview must not save').toEqual([]);
@@ -407,6 +407,40 @@ test('import a file on the Config page after looking at the preview @phone', asy
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog).toContainText('Imported');
   expect(await api.tenancies(property.id)).toMatchObject([{ tenantNames: 'Uploaded Tenant' }]);
+});
+
+test('replace only the saved values that were ticked in the import preview @phone', async ({ page }) => {
+  const property = await api.addProperty('Choose');
+  const old = { startDate: day(-100), weeklyRent: 500, source: 'Old list', verifiedOn: day(-90) };
+  const first = await api.addTenancy(property.id, { ...old, subUnit: 'Unit 1', bond: 2000 });
+  const second = await api.addTenancy(property.id, { ...old, subUnit: 'Unit 2' });
+  const row = { propertyAddress: property.address, startDate: day(-100), weeklyRent: 520, source: 'New list', verifiedOn: day(-1) };
+  const file = {
+    name: 'hub.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ version: 1, tenancies: [{ ...row, subUnit: 'Unit 1', bond: 2080 }, { ...row, subUnit: 'Unit 2' }] })),
+  };
+  const dialog = page.getByRole('dialog');
+  const openFile = async () => {
+    await openPage(page, '/config');
+    await page.getByRole('button', { name: /Import file$/ }).click();
+    await page.locator('input[type=file]').setInputFiles(file);
+  };
+
+  await openFile();
+  await expect(dialog.getByRole('button', { name: 'Nothing to import' })).toBeDisabled();
+  await dialog.getByText('7 different from what is saved').click();
+  await expect(dialog).toContainText(`Saved: 500 · Old list · checked ${shown(-90)}In the file: 520 · New list · checked ${shown(-1)}`);
+  await dialog.getByRole('checkbox', { name: 'All weekly rent (2)' }).check();
+  await api.send('PUT', `tenancies/${second.id}`, { weeklyRent: 510 });
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(dialog).toContainText('Values replaced: 3');
+  await expect(dialog).toContainText('Ticked but not replaced: 1');
+
+  const saved = await api.tenancies(property.id);
+  expect(saved.find(t => t.id === first.id)).toMatchObject({ weeklyRent: 520, bond: 2000, source: 'New list', verifiedOn: day(-1) });
+  expect(saved.find(t => t.id === second.id)).toMatchObject({ weeklyRent: 510, source: 'Old list', verifiedOn: day(-90) });
+  await openFile();
+  await expect(dialog).toContainText('4 different from what is saved');
 });
 
 test('find a property by its building, and a phone by the tenant name', async ({ page }) => {

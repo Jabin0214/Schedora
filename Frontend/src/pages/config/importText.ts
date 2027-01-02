@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import type { PropertyHubImportConflict, PropertyHubImportProblem } from '../../types/propertyHub';
 
 export const IMPORT_LISTS: ['buildings' | 'propertyDetails' | 'tenancies', string][] = [
@@ -9,13 +10,21 @@ export const problemTitle = ({ list, row, address }: Pick<PropertyHubImportProbl
   `${IMPORT_LISTS.find(([name]) => name === list)?.[1] ?? list}, row ${row}${address ? `: ${address}` : ''}`;
 
 /** "doorKeys" becomes "Door keys". */
-const fieldLabel = (field: string) => {
+export const fieldLabel = (field: string) => {
   const words = field.replace(/([A-Z])/g, ' $1').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-export const conflictText = ({ field, saved, inFile }: PropertyHubImportConflict) =>
-  `${fieldLabel(field)}: saved “${saved}”, in the file “${inFile}”`;
+/** "520 · Agreement list · checked 2 Jan 2027". */
+export const valueText = (value: unknown, source: string | null, verifiedOn: string | null) =>
+  [String(value), source, verifiedOn && `checked ${dayjs(verifiedOn).format('D MMM YYYY')}`].filter(Boolean).join(' · ');
+
+/** Every field that differs somewhere, the most frequent one first. */
+export function conflictFields(conflicts: Pick<PropertyHubImportConflict, 'field'>[]): { field: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const { field } of conflicts) counts.set(field, (counts.get(field) ?? 0) + 1);
+  return [...counts].map(([field, count]) => ({ field, count })).sort((a, b) => b.count - a.count || a.field.localeCompare(b.field));
+}
 
 /** An import is saved as a whole or not at all, but without an answer nobody knows which of the two it was. */
 export function importFailure(response?: { status: number; data?: unknown }): string {

@@ -98,7 +98,7 @@ namespace InspectionApi.Services.PropertyHub
         }
 
         /// <summary>Now, in the microseconds that the database keeps, and always later than before.</summary>
-        private static DateTimeOffset NextUpdatedAt(TimeProvider clock, DateTimeOffset? previous)
+        internal static DateTimeOffset NextUpdatedAt(TimeProvider clock, DateTimeOffset? previous)
         {
             var now = clock.GetUtcNow();
             now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));

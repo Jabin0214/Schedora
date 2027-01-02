@@ -3,7 +3,7 @@ import api from '../api';
 import { API_BASE_URL } from '../config/api';
 import type {
   Building, BuildingCreate, BuildingUpdate, BuildingWithUnits, ExpiringTenancy,
-  PropertyDetails, PropertyDetailsUpdate, PropertyHubImportResult, Tenancy, TenancyInput,
+  PropertyDetails, PropertyDetailsUpdate, PropertyHubImportConflict, PropertyHubImportResult, Tenancy, TenancyInput,
 } from '../types/propertyHub';
 
 const BUILDINGS = `${API_BASE_URL}/buildings`;
@@ -40,10 +40,15 @@ export const propertyHub = {
   /** Renewed tenancies without one that follows. */
   unrecordedRenewals: async () => (await api.get<ExpiringTenancy[]>(`${TENANCIES}/unrecorded-renewals`)).data,
 
-  /** A preview saves nothing. An import is saved as a whole or not at all. */
-  importFile: async (action: 'preview' | 'import', file: File) => {
+  /**
+   * A preview saves nothing. An import is saved as a whole or not at all. Saved values are only replaced for
+   * the conflicts in `take`, which come from the preview.
+   */
+  importFile: async (action: 'preview' | 'import', file: File, take: PropertyHubImportConflict[] = []) => {
     const form = new FormData();
     form.append('file', file);
+    if (take.length > 0)
+      form.append('choices', JSON.stringify(take.map(({ list, row, field, inFile, updatedAt }) => ({ list, row, field, inFile, updatedAt }))));
     return (await api.post<PropertyHubImportResult>(`${API_BASE_URL}/property-hub/${action}`, form,
       { headers: { 'Content-Type': 'multipart/form-data' } })).data;
   },

@@ -50,8 +50,14 @@ namespace InspectionApi.Models.DTOs
         public DateOnly? EndDate { get; set; }
     }
 
+    public interface IPropertyHubInput
+    {
+        Optional<string?> Source { get; }
+        Optional<DateOnly?> VerifiedOn { get; }
+    }
+
     /// <summary>For both creating and updating. StreetAddress is required when creating.</summary>
-    public class BuildingInputDto
+    public class BuildingInputDto : IPropertyHubInput
     {
         public Optional<string?> Name { get; set; }
         public Optional<string?> StreetAddress { get; set; }
@@ -102,7 +108,7 @@ namespace InspectionApi.Models.DTOs
         public BuildingDto? Building { get; set; }
     }
 
-    public class PropertyDetailsInputDto
+    public class PropertyDetailsInputDto : IPropertyHubInput
     {
         public Optional<int?> BuildingId { get; set; }
         public Optional<string?> UnitNumber { get; set; }
@@ -149,7 +155,7 @@ namespace InspectionApi.Models.DTOs
     }
 
     /// <summary>For both creating and updating.</summary>
-    public class TenancyInputDto
+    public class TenancyInputDto : IPropertyHubInput
     {
         public Optional<string?> SubUnit { get; set; }
         public Optional<string?> TenantNames { get; set; }
