@@ -35,7 +35,7 @@ cleanup() {
   rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT TERM HUP
 
 free_port() {
   node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'
@@ -84,7 +84,7 @@ AI_PID=$!
 
 APP_PORT="$(free_port)"
 export E2E_BASE_URL="http://127.0.0.1:$APP_PORT"
-export E2E_USERNAME="e2e" E2E_PASSWORD="e2e-password"
+export E2E_USERNAME="${E2E_USERNAME:-e2e}" E2E_PASSWORD="${E2E_PASSWORD:-e2e-password}"
 cd "$APP_DIR"
 # Started from the published folder, where there are no local settings and no Google credentials.
 env \
@@ -112,6 +112,8 @@ if grep -q "Database connection failed" "$WORK_DIR/backend.log"; then
 fi
 
 if [[ -n "${E2E_SERVE:-}" ]]; then
+  # scripts/demo.sh fills the database first.
+  [[ -z "${E2E_SEED:-}" ]] || node "$E2E_SEED"
   echo "Test server: $E2E_BASE_URL (user $E2E_USERNAME, password $E2E_PASSWORD). Ctrl+C stops it."
   echo "Database: $DB_URL/schedora_e2e    Backend log: $WORK_DIR/backend.log"
   wait "$APP_PID"

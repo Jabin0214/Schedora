@@ -134,3 +134,9 @@ Files hold private information: keep them out of every repository.
 ## MCP tools
 
 `Backend/Mcp/PropertyHubMcpTools.cs` uses the same services. Assistants often send null for a parameter they do not use, so there null means "left out", and emptying a field takes its name in `clearFields`. Updates return the changed fields with their values before and after. There is no delete tool.
+
+## Trial site
+
+`./scripts/demo.sh` starts Schedora on this computer with made-up data: 5 buildings, 30 properties and tenancies that are running, ending within 90 days, past their end date, let in parts, handed over between two tenants, or incomplete. All dates count from today. It needs the same programs as `scripts/e2e.sh` (macOS: `brew install postgresql@16`, Node and the .NET SDK).
+
+Open the printed address and sign in with `demo` / `demo`. Every page carries a yellow bar saying it is the trial site. Ctrl+C stops it and deletes everything. It never reads `appsettings.local.json` and never contacts the live database, Google or the AI provider; AI wording is a fixed sample text.

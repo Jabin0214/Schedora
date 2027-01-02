@@ -194,6 +194,13 @@ const AppShell: React.FC = () => {
   );
 };
 
+// Left out of every build except the one of scripts/demo.sh.
+const DemoBar: React.FC = () => (
+  <div style={{ position: 'sticky', top: 0, zIndex: 20, padding: '6px 16px', background: '#FFF1B8', textAlign: 'center', fontWeight: 600 }}>
+    Trial site with made-up data. Everything is deleted when it is closed.
+  </div>
+);
+
 const App: React.FC = () => {
   return (
     <ConfigProvider
@@ -261,6 +268,7 @@ const App: React.FC = () => {
         },
       }}
     >
+      {import.meta.env.VITE_DEMO && <DemoBar />}
       <Router>
         <AuthProvider>
           <Suspense fallback={<PageLoader />}>
