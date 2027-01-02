@@ -39,7 +39,15 @@ namespace InspectionApi.Models.DTOs
             {
                 if (reader.TokenType == JsonTokenType.Null && default(T) is not null)
                     throw new JsonException("This field cannot be null.");
-                return new(JsonSerializer.Deserialize<T>(ref reader, options)!);
+                try
+                {
+                    return new(JsonSerializer.Deserialize<T>(ref reader, options)!);
+                }
+                catch (JsonException)
+                {
+                    // The inner call knows nothing of the field. Left empty, the outer one fills in its name.
+                    throw new JsonException();
+                }
             }
 
             // Left-out fields need [JsonIgnore(Condition = WhenWritingDefault)] to stay out when writing.

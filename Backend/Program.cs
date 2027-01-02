@@ -95,6 +95,11 @@ builder.Services.AddAuthorization(options =>
 });
 if (mcpSettings.Enabled)
 {
+    var mcpJson = new JsonSerializerOptions(ModelContextProtocol.McpJsonUtilities.DefaultOptions)
+    {
+        // Keep Chinese text and '+' offsets readable for the AI instead of \uXXXX escapes.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
     builder.Services
         .AddMcpServer(options =>
         {
@@ -102,14 +107,12 @@ if (mcpSettings.Enabled)
             options.ServerInstructions =
                 "Schedora manages New Zealand rental property inspections. Look up property ids with search_properties, " +
                 "task type ids with list_task_types, then schedule, update or complete inspection tasks. " +
+                "Buildings, keys, utilities and tenancies are kept too: see get_property, search_buildings and list_expiring_tenancies. " +
                 "All dates without an offset are New Zealand local time (Pacific/Auckland).";
         })
         .WithHttpTransport(options => options.SessionMode = ModelContextProtocol.AspNetCore.HttpServerSessionMode.Stateless)
-        .WithTools<SchedoraMcpTools>(new JsonSerializerOptions(ModelContextProtocol.McpJsonUtilities.DefaultOptions)
-        {
-            // Keep Chinese text and '+' offsets readable for the AI instead of \uXXXX escapes.
-            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        });
+        .WithTools<SchedoraMcpTools>(mcpJson)
+        .WithTools<PropertyHubMcpTools>(mcpJson);
 }
 
 // 4. 配置 Controllers 和 JSON 序列化选项（使用 camelCase，枚举以整数传输）
