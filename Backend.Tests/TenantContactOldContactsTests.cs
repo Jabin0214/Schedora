@@ -86,11 +86,11 @@ public class TenantContactOldContactsTests
     [Fact]
     public void PropertySummarySkipsFormerTenants()
     {
-        Assert.Equal("022", InspectionApi.Services.TenantContactSummaryFormatter.FormatFirst(
+        Assert.Equal("022", InspectionApi.Services.TenantContactSummaryFormatter.Summarize(
         [
             new TenantContact { Id = 1, Phone = "021", IsFormer = true },
             new TenantContact { Id = 2, Phone = "022" },
-        ]));
+        ], []).Text);
     }
 
     private static TenantContactsController Controller(AppDbContext context) =>

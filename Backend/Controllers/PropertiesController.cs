@@ -43,7 +43,12 @@ namespace InspectionApi.Controllers
                 .Select(g => new { PropertyId = g.Key, ScheduledAt = g.Min(t => t.ScheduledAt) })
                 .ToDictionaryAsync(t => t.PropertyId, t => t.ScheduledAt);
 
-            return Ok(properties.Select(p => new PropertyDto
+            var contactTenancies = (await ContactTenancies().ToListAsync()).ToLookup(t => t.PropertyId);
+
+            return Ok(properties.Select(p =>
+            {
+                var contact = TenantContactSummaryFormatter.Summarize(p.TenantContacts, contactTenancies[p.Id]);
+                return new PropertyDto
                 {
                     Id = p.Id,
                     Address = p.Address,
@@ -51,14 +56,19 @@ namespace InspectionApi.Controllers
                     IsActive = p.IsActive,
                     PropertyCondition = p.PropertyCondition,
                     BillingPolicy = p.BillingPolicy.ToString(),
-                    TenantContactCount = p.TenantContacts.Count(c => !c.IsFormer),
-                    TenantContactSummary = TenantContactSummaryFormatter.FormatFirst(p.TenantContacts),
+                    TenantContactCount = contact.Count,
+                    TenantContactSummary = contact.Text,
                     LeaseEnds = tenancies[p.Id].Where(t => t.EndDate != null).Select(t => ApiDate.FormatDay(t.EndDate)!).ToList(),
                     ActiveTenancies = tenancies[p.Id].ToList(),
                     BuildingName = buildingNames.GetValueOrDefault(p.Id),
                     NextInspectionAt = nextVisits.GetValueOrDefault(p.Id)?.ToString("O")
-                }));
+                };
+            }));
         }
+
+        /// <summary>The tenancies that say whose contact it is.</summary>
+        private IQueryable<Tenancy> ContactTenancies() => _context.Tenancies.AsNoTracking()
+            .Where(t => _context.TenantContacts.Any(c => c.PropertyId == t.PropertyId && c.TenancyId != null));
 
         // GET: api/properties/5
         [HttpGet("{id}")]
@@ -72,6 +82,8 @@ namespace InspectionApi.Controllers
             if (property == null)
                 return NotFound(new { message = $"未找到ID为{id}的物业" });
 
+            var contact = TenantContactSummaryFormatter.Summarize(
+                property.TenantContacts, await ContactTenancies().Where(t => t.PropertyId == id).ToListAsync());
             return Ok(new PropertyDto
             {
                 Id = property.Id,
@@ -80,8 +92,8 @@ namespace InspectionApi.Controllers
                 IsActive = property.IsActive,
                 PropertyCondition = property.PropertyCondition,
                 BillingPolicy = property.BillingPolicy.ToString(),
-                TenantContactCount = property.TenantContacts.Count(c => !c.IsFormer),
-                TenantContactSummary = TenantContactSummaryFormatter.FormatFirst(property.TenantContacts)
+                TenantContactCount = contact.Count,
+                TenantContactSummary = contact.Text
             });
         }
 

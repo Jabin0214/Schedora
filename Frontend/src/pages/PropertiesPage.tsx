@@ -115,8 +115,8 @@ const PropertiesPage: React.FC = () => {
             : isActive && dueDates.has(property.id) ? `Due ${formatDay(dueDates.get(property.id)!)}` : '–'}</div>
         </div>
         <div className="property-row-contact">
-          {property.tenantContactCount
-            ? <>{property.tenantContactSummary}{property.tenantContactCount > 1 && ` +${property.tenantContactCount - 1}`}</>
+          {property.tenantContactSummary
+            ? <>{property.tenantContactSummary}{(property.tenantContactCount ?? 0) > 1 && ` +${property.tenantContactCount! - 1}`}</>
             : 'No tenant contact'}
         </div>
         <div className="task-actions">
