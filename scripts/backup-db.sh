@@ -14,8 +14,9 @@ KEEP_MONTHLY="${SCHEDORA_KEEP_MONTHLY:-12}"
 export PATH="/opt/homebrew/opt/libpq/bin:/usr/local/opt/libpq/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 REQUIRED_TABLES="Properties TenantContacts InspectionTasks InspectionRecords Workflows WorkflowChecklistItems TaskTypes TemplateInspectionTypes GeneralTemplates SystemSettings"
-# Databases last started by an older version do not have these yet. Once one exists, all have to be there.
-NEWER_TABLES="Buildings PropertyDetails Tenancies"
+# Databases last started by an older version do not have these yet. In the order they were added, those added
+# together joined by a comma: once one exists, the others of its group and all earlier groups have to be there.
+NEWER_TABLES="Buildings,PropertyDetails,Tenancies Records"
 
 usage() {
   cat <<'EOF'
@@ -88,11 +89,14 @@ use_live_database() {
 }
 
 check_file() {
-  local file="$1" contents table tables="$REQUIRED_TABLES"
+  local file="$1" contents group table tables="$REQUIRED_TABLES" newer=""
   [[ -s "$file" ]] || { echo "Error: $file is missing or empty." >&2; return 1; }
   contents="$(pg_restore --list "$file")" || return 1
-  for table in $NEWER_TABLES; do
-    if grep -q " TABLE public $table " <<<"$contents"; then tables="$REQUIRED_TABLES $NEWER_TABLES"; fi
+  for group in $NEWER_TABLES; do
+    newer="$newer ${group//,/ }"
+    for table in ${group//,/ }; do
+      if grep -q " TABLE public $table " <<<"$contents"; then tables="$REQUIRED_TABLES$newer"; fi
+    done
   done
   for table in $tables; do
     grep -q "TABLE DATA public $table " <<<"$contents" \
@@ -162,7 +166,7 @@ run_restore() {
     --single-transaction --exit-on-error "$file" || fail "The restore failed. Nothing was changed in the target database."
 
   echo "Restored $file into $PGDATABASE on $PGHOST. Rows:"
-  for table in $REQUIRED_TABLES $NEWER_TABLES; do
+  for table in $REQUIRED_TABLES ${NEWER_TABLES//,/ }; do
     [[ -n "$(psql -XAtc "select to_regclass('public.\"$table\"')")" ]] || continue
     printf '  %-26s %s\n' "$table" "$(psql -XAtc "select count(*) from public.\"$table\"")"
   done

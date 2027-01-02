@@ -101,7 +101,7 @@ public sealed class SchedoraMcpTools
     }
 
     [McpServerTool(Name = "get_property", Title = "Get property details", ReadOnly = true, OpenWorld = false)]
-    [Description("Full information page for one property: billing policy, condition notes, room details (keys, access, utilities, building), current tenancies, tenant contacts, open inspection tasks and recent inspection history. Past tenancies are in list_tenancies.")]
+    [Description("Full information page for one property: billing policy, condition notes, room details (keys, access, utilities, building), current tenancies, tenant contacts, open inspection tasks and recent inspection history. Past tenancies are in list_tenancies; building rules and notes that apply are found with search_records and its propertyId.")]
     public async Task<object> GetProperty(
         [Description("Property id from search_properties.")] int propertyId,
         [Description("How many recent inspection records to include (default 10).")] int historyLimit = 10,

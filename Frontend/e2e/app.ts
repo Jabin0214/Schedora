@@ -5,7 +5,7 @@ import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone.js';
 import utc from 'dayjs/plugin/utc.js';
 import type { InspectionRecordDto, InspectionTaskDto, TenantContact } from '../src/types/api';
-import type { Building, BuildingCreate, ExpiringTenancy, PropertyDetails, PropertyDetailsUpdate, Tenancy, TenancyInput } from '../src/types/propertyHub';
+import type { Building, BuildingCreate, ExpiringTenancy, HubRecord, HubRecordInput, PropertyDetails, PropertyDetailsUpdate, Tenancy, TenancyInput } from '../src/types/propertyHub';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -80,6 +80,8 @@ export class Api {
 
   addTenancy = (propertyId: number, values: TenancyInput) =>
     this.send<Tenancy>('POST', `properties/${propertyId}/tenancies`, { status: 'Active', ...values });
+
+  addRecord = (values: HubRecordInput) => this.send<HubRecord>('POST', 'records', { body: 'Text', ...values });
 
   async addContact(address: string, phone: string) {
     const csv = `Property Address Full,Tenant Group Phone 1,Tenant Group Email,Tenant Group Lease Date Ended\r\n"${address}","${phone}","",""`;

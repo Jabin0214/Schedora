@@ -1,8 +1,8 @@
 import dayjs from 'dayjs';
 import type { PropertyHubImportConflict, PropertyHubImportProblem } from '../../types/propertyHub';
 
-export const IMPORT_LISTS: ['buildings' | 'propertyDetails' | 'tenancies', string][] = [
-  ['buildings', 'Buildings'], ['propertyDetails', 'Room details'], ['tenancies', 'Tenancies'],
+export const IMPORT_LISTS: ['buildings' | 'propertyDetails' | 'tenancies' | 'records', string][] = [
+  ['buildings', 'Buildings'], ['propertyDetails', 'Room details'], ['tenancies', 'Tenancies'], ['records', 'Notes & rules'],
 ];
 
 /** "Tenancies, row 3: 1A/10 Example Street". */
@@ -14,6 +14,16 @@ export const fieldLabel = (field: string) => {
   const words = field.replace(/([A-Z])/g, ' $1').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
+
+/** A long text from a little before the place where it differs from the other one. */
+export function differingPart(value: unknown, other: unknown): string {
+  const [text, otherText] = [String(value), String(other)];
+  if (Math.max(text.length, otherText.length) <= 200) return text;
+  let same = 0;
+  while (same < text.length && text[same] === otherText[same]) same++;
+  const start = same > 60 ? same - 40 : 0;
+  return `${start > 0 ? '…' : ''}${text.slice(start, start + 200)}${start + 200 < text.length ? '…' : ''}`;
+}
 
 /** "520 · Agreement list · checked 2 Jan 2027". */
 export const valueText = (value: unknown, source: string | null, verifiedOn: string | null) =>

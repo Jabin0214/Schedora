@@ -45,8 +45,8 @@ namespace InspectionApi.Controllers
                 var result = await imports.RunAsync(stream, save, chosen);
                 if (save)
                     logger.LogInformation(
-                        "Property hub import: {Buildings} buildings, {Details} room details and {Tenancies} tenancies added, {Taken} values replaced, {Problems} problems, {Conflicts} conflicts",
-                        result.Buildings.New, result.PropertyDetails.New, result.Tenancies.New, result.Taken, result.Problems.Count, result.Conflicts.Count);
+                        "Property hub import: {Buildings} buildings, {Details} room details, {Tenancies} tenancies and {Records} records added, {Taken} values replaced, {Problems} problems, {Conflicts} conflicts",
+                        result.Buildings.New, result.PropertyDetails.New, result.Tenancies.New, result.Records.New, result.Taken, result.Problems.Count, result.Conflicts.Count);
                 return Ok(result);
             }
             catch (InvalidDataException ex)

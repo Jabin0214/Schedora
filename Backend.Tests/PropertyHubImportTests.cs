@@ -97,6 +97,7 @@ public class PropertyHubImportTests
             Buildings = await db.Buildings.AsNoTracking().OrderBy(b => b.Id).ToListAsync(),
             Details = await db.PropertyDetails.AsNoTracking().OrderBy(d => d.PropertyId).ToListAsync(),
             Tenancies = await db.Tenancies.AsNoTracking().OrderBy(t => t.Id).ToListAsync(),
+            Records = await db.Records.AsNoTracking().OrderBy(r => r.Id).ToListAsync(),
         });
     }
 
@@ -296,6 +297,70 @@ public class PropertyHubImportTests
         Assert.Equal(expected, counts.New == 1 ? "new" : counts.Filled == 1 ? "filled" : counts.Skipped == 1 ? "skipped" : "unchanged");
     }
 
+    private const string RecordsFile = """
+        {"version":1,"records":[
+          {"sourceKey":"a","category":"Rules","title":"Office","body":"# One\n\n两行 <b>x</b>","source":"Handbook"},
+          {"sourceKey":"b","buildingStreetAddress":"10 Example St","category":"Access","title":"Tower","body":"Fob","verifiedOn":"2027-01-01"},
+          {"sourceKey":"c","propertyAddress":"1A/10 Example Street","category":"Condition","title":"Room","body":"Old carpet"},
+          {"sourceKey":"d","propertyAddress":"1A/10 Example Street","tenancyStartDate":"2026-04-05","title":"Lease","body":"Pays monthly"},
+          {"sourceKey":"e","propertyAddress":"5 Sample Road","tenancySubUnit":"unit 1","tenancyStartDate":"none","title":"No date","body":"x"},
+          {"sourceKey":"f","propertyAddress":"5 Sample Road","title":"House","body":"y"}
+        ]}
+        """;
+
+    [Fact]
+    public async Task RecordsAreImportedOnceAndDifferencesAreOnlyTakenWhenChosen()
+    {
+        await SeedProperties();
+        await Run(FullFile);
+        await Run(RecordsFile);
+        await using (var db = Db())
+        {
+            Assert.Equal("10 Example St", (await db.Records.Include(r => r.Building).SingleAsync(r => r.SourceKey == "b")).Building!.StreetAddress);
+            Assert.Equal("Tenant A", (await db.Records.Include(r => r.Tenancy).SingleAsync(r => r.SourceKey == "d")).Tenancy!.TenantNames);
+            Assert.Equal("Tenant C", (await db.Records.Include(r => r.Tenancy).SingleAsync(r => r.SourceKey == "e")).Tenancy!.TenantNames);
+        }
+        var before = await Snapshot();
+        Assert.Equal("0 new, 0 filled, 6 unchanged, 0 skipped", Counts((await Run(RecordsFile)).Records));
+        Assert.Equal(before, await Snapshot());
+
+        var newer = RecordsFile.Replace("Old carpet", "New carpet").Replace("\"propertyAddress\":\"5 Sample Road\",\"title\":\"House\"", "\"buildingStreetAddress\":\"10 Example St\",\"title\":\"House\"");
+        var preview = await Run(newer, save: false);
+        Assert.Equal(new[] { "belongsTo: 5 Sample Road / 10 Example St", "body: Old carpet / New carpet" },
+            preview.Conflicts.Select(c => $"{c.Field}: {c.Saved} / {c.InFile}").Order());
+        await Run(newer);
+        Assert.Equal(before, await Snapshot());
+
+        Assert.Equal(2, (await Run(newer, take: preview.Conflicts)).Taken);
+        await using (var db = Db())
+        {
+            Assert.Equal("New carpet", (await db.Records.SingleAsync(r => r.SourceKey == "c")).Body);
+            var moved = await db.Records.Include(r => r.Building).SingleAsync(r => r.SourceKey == "f");
+            Assert.Equal(("10 Example St", null), (moved.Building!.StreetAddress, moved.PropertyId));
+        }
+        Assert.Empty((await Run(newer)).Conflicts);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(""","sourceKey":"k","buildingStreetAddress":"99 Nowhere Street" """)]
+    [InlineData(""","sourceKey":"k","buildingStreetAddress":12 """)]
+    [InlineData(""","sourceKey":"k","propertyAddress":"99 Nowhere Street" """)]
+    [InlineData(""","sourceKey":"k","propertyAddress":"5 Sample Road","buildingStreetAddress":"10 Example Street" """)]
+    [InlineData(""","sourceKey":"k","propertyAddress":"5 Sample Road","tenancyStartDate":"2020-01-01" """)]
+    [InlineData(""","sourceKey":"k","propertyAddress":"5 Sample Road","tenancySubUnit":"Unit 1" """)]
+    [InlineData(""","sourceKey":"k","tenancyStartDate":"none" """)]
+    [InlineData(""","sourceKey":"k","category":"Birthdays" """)]
+    public async Task RecordWithoutAClearPlaceIsSkippedAndListed(string rest)
+    {
+        await SeedProperties();
+        await Run(FullFile);
+        var result = await Run($$"""{"version":1,"records":[{"title":"x","body":"y"{{rest}}}]}""");
+        Assert.Equal(("0 new, 0 filled, 0 unchanged, 1 skipped", 1), (Counts(result.Records), result.Problems.Count));
+        await using var db = Db();
+        Assert.False(await db.Records.AnyAsync());
+    }
+
     private async Task<string> Export()
     {
         await using var db = Db();
@@ -307,6 +372,7 @@ public class PropertyHubImportTests
     {
         await SeedProperties();
         await Run(FullFile);
+        Assert.Equal("6 new, 0 filled, 0 unchanged, 0 skipped", Counts((await Run(RecordsFile)).Records));
         await using (var db = Db())
         {
             db.Buildings.Add(new Building { StreetAddress = "2 Ānother Street", Notes = "两行\n<b>\"text\"</b> & more" });
@@ -325,7 +391,7 @@ public class PropertyHubImportTests
         // In another order, so that nothing depends on the ids.
         await other.Seed(new Property { Address = "5 Sample Road" }, new Property { Address = "1A/10 Example Street" });
         var result = await other.Run(file);
-        Assert.Equal((2, 2, 4, 0), (result.Buildings.New, result.PropertyDetails.New, result.Tenancies.New, result.Problems.Count));
+        Assert.Equal((2, 2, 4, 6, 0), (result.Buildings.New, result.PropertyDetails.New, result.Tenancies.New, result.Records.New, result.Problems.Count));
         Assert.Equal(file, await other.Export());
     }
 

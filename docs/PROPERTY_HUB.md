@@ -1,6 +1,6 @@
 # Property hub
 
-Buildings, room details and tenancies, next to the inspection features. This is the contract shared by the API, the web pages, the MCP tools and the import.
+Buildings, room details, tenancies, and notes and rules, next to the inspection features. This is the contract shared by the API, the web pages, the MCP tools and the import.
 
 The code that holds it:
 
@@ -15,7 +15,7 @@ The code that holds it:
 - No birthdays and no identity document numbers, and no fields for them.
 - Tests, examples and pull requests use made-up data only, such as `1A/10 Example Street`.
 - Do not log tenant names, addresses or notes.
-- There are no delete endpoints. A tenancy ends through its status.
+- There are no delete endpoints. A tenancy ends through its status, a record is archived.
 
 ## Tables
 
@@ -72,6 +72,21 @@ A property can have several `Active` tenancies at once: let in parts, or an old 
 | `DocumentPath` | 500 | Relative path |
 | `Notes` | text | |
 
+### Records
+
+Notes, rules and explanations: one topic, one row.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `Id` | integer | |
+| `BuildingId`, `PropertyId`, `TenancyId` | integer | What it belongs to: at most one of them. None means the whole company. What has records cannot be deleted |
+| `Category` | 50, by name | `Rules`, `Notes`, `Payment`, `History`, `Utilities`, `Condition`, `Tenancy` or `Access` |
+| `Title` | 200 | Required |
+| `Body` | text | Required. Markdown, at most 100,000 characters. HTML in it is never run |
+| `SourceKey` | 500 | Unique. Recognises the record in an import. A record written in Schedora gets `schedora:` and a random key |
+| `IsArchived` | boolean | In place of deleting. Archived records are left out of lists and searches unless asked for |
+| `CreatedAt` | timestamp | |
+
 ## API
 
 All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the English names above; numbers are rejected.
@@ -89,6 +104,12 @@ All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the Engli
 | PUT | `/api/tenancies/{id}` | `TenancyUpdateDto` | `TenancyDto` |
 | GET | `/api/tenancies/expiring?days=90` | | `ExpiringTenancyDto[]`: `Active` tenancies of managed properties that have passed their end date or reach it within that many days. `nextTenancyStart` is the start of the active tenancy that follows, or null |
 | GET | `/api/tenancies/unrecorded-renewals` | | `ExpiringTenancyDto[]`: `Renewed` tenancies of managed properties with an end date, but no tenancy that follows |
+| GET | `/api/records?query=&category=&buildingId=&propertyId=&tenancyId=&companyWide=&includeArchived=` | | `RecordSummaryDto[]`: title and a snippet of about 200 characters, never the whole text |
+| GET | `/api/records/{id}` | | `RecordDto` |
+| POST | `/api/records` | `RecordInputDto` | `RecordDto` |
+| PUT | `/api/records/{id}` | `RecordUpdateDto` | `RecordDto` |
+
+Every word of `query` has to be in the title, the text or the category; those with a word in the title come first. `propertyId` gives the records of the property, of its tenancies and of its building; `buildingId` only those of the building itself. To move a record, set the old link to `null` in the same `PUT`.
 
 In a `PUT`, a field that is left out keeps its saved value and `null` clears it. The input DTOs use `Optional<T>` for this: `entity.Notes = input.Notes.Or(entity.Notes)`. After applying an input, validate the entity, because lengths and ranges are declared there only.
 
@@ -96,7 +117,7 @@ The update DTOs are the input DTOs with one more optional field, `expectedUpdate
 
 The pages always send it. A form reads the record again before saving and stops when a field that was edited has also been changed by someone else; changes to other fields stay. It then sends the `updatedAt` of what it just read. The renewal choice on the lease expiry page sends the one from the list.
 
-`BuildingsController`, `PropertyDetailsController` and `TenanciesController` are thin; the rules are in `Backend/Services/PropertyHub/`, shared with the MCP tools. Invalid input is answered with 400 and a `message` that never repeats the submitted values. Blank text is saved as null, and `updatedAt` only moves when something changed, always to a later time. A null character in a text is invalid input.
+`BuildingsController`, `PropertyDetailsController`, `TenanciesController` and `RecordsController` are thin; the rules are in `Backend/Services/PropertyHub/`, shared with the MCP tools. Invalid input is answered with 400 and a `message` that never repeats the submitted values. Blank text is saved as null, and `updatedAt` only moves when something changed, always to a later time. A null character in a text is invalid input.
 
 A tenancy follows another one when it is for the same `subUnit`, or one of the two has none, and it starts later, at most 31 days before the other ends. A renewal stays unrecorded until such a tenancy exists; setting the old one to `Ended` says that none is needed.
 
@@ -126,15 +147,19 @@ On the Config page, "Import file" shows the preview first and imports after a se
   ],
   "tenancies": [
     { "propertyAddress": "1A/10 Example Street", "subUnit": "Unit 1", "startDate": "2026-04-05", "endDate": "2027-04-04", "status": "Active", "weeklyRent": 500.5 }
+  ],
+  "records": [
+    { "sourceKey": "rules/example-tower.md#moving", "buildingStreetAddress": "10 Example Street", "category": "Rules", "title": "Moving in and out", "body": "Book the lift **two days** ahead." }
   ]
 }
 ```
 
 - Any other `version` is refused. Each list may be missing. The dates at the top are only repeated in the answer.
-- The other fields are the columns above in camelCase, without `id`, `propertyId`, `buildingId`, `streetAddressKey` and `updatedAt`. Dates are `yyyy-MM-dd`, enums their English names. A field that is missing, null or blank means "not provided" and never clears anything. Unknown fields are reported and left out.
+- The other fields are the columns above in camelCase, without `id`, `propertyId`, `buildingId`, `tenancyId`, `streetAddressKey`, `createdAt` and `updatedAt`. Dates are `yyyy-MM-dd`, enums their English names. A field that is missing, null or blank means "not provided" and never clears anything. Unknown fields are reported and left out.
 - Addresses have to be the same after `NormalizeAddress`. Nothing is guessed. When two properties have the address, the managed one is used if there is exactly one.
 - A building is recognised by `streetAddress`. `buildingStreetAddress` is optional; a stand-alone house has none.
 - A tenancy is recognised by the property, `subUnit` and `startDate`. Without a start date it only counts as the same when exactly one saved tenancy of that property and `subUnit` has no start date either. If there are only others, it is left for checking by hand.
+- A record is recognised by `sourceKey`, which is required. It belongs to `buildingStreetAddress` or `propertyAddress`, or to the whole company when neither is given. For a tenancy, `propertyAddress` comes with `tenancyStartDate` (`"none"` when it has no start date) and, when let in parts, `tenancySubUnit`. What it names has to be saved already or be in the same file; otherwise the record is left out and listed, never saved for the whole company. When a saved record belongs to something else, that is a conflict with the field `belongsTo`.
 - Only empty fields of saved records are filled. A different saved value is kept and listed under `conflicts`, with the source and `verifiedOn` of both sides. `unitType`, `status` and `renewalStatus` always have a value, so on a saved record a difference is a conflict.
 - To save the value in the file instead, send the conflict back with the import: the form field `choices` is a JSON list of `{ list, row, field, inFile, updatedAt }`, copied from the preview. The page has a checkbox for each conflict and for each field. The file's `source` and `verifiedOn`, when given, are saved with it. When the record has another `updatedAt` by then, or the file another value, the saved value stays and the conflict has `changedSincePreview`. `taken` counts the replaced values. Without `choices` nothing is replaced.
 - Entries that name the same thing twice in one file are all left out.
@@ -149,13 +174,15 @@ In the answer each list has `total`, `new`, `filled`, `unchanged` and `skipped`.
 - Importing the file into the same database changes nothing. Importing it into another one that has the same properties gives the same data; properties themselves are not part of it.
 - Empty fields are left out. The order of entries and fields is fixed, with one field on each line, so a plain text comparison of two exports shows what changed.
 - When a managed property and a former one have the same address, the import takes the address for the managed one. Entries of the former one are therefore not in the lists, but named under `leftOut` at the end.
-- Tenancies of one property with the same `subUnit` and `startDate` are all in the file, but the import cannot tell them apart and leaves them for checking by hand.
+- Tenancies of one property with the same `subUnit` and `startDate` are all in the file, but the import cannot tell them apart and leaves them for checking by hand. Records of such a tenancy are under `leftOut`.
 
 Files hold private information: keep them out of every repository.
 
 ## MCP tools
 
 `Backend/Mcp/PropertyHubMcpTools.cs` uses the same services. Assistants often send null for a parameter they do not use, so there null means "left out", and emptying a field takes its name in `clearFields`. Updates return the changed fields with their values before and after. There is no delete tool.
+
+`search_records` gives titles and snippets, `get_record` one full text. `get_property` does not include records.
 
 ## Trial site
 

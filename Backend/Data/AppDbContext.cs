@@ -18,6 +18,7 @@ namespace InspectionApi.Data
         public DbSet<Building> Buildings { get; set; }
         public DbSet<PropertyDetails> PropertyDetails { get; set; }
         public DbSet<Tenancy> Tenancies { get; set; }
+        public DbSet<Record> Records { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -139,6 +140,20 @@ namespace InspectionApi.Data
                 entity.Property(t => t.RentInAdvance).HasPrecision(10, 2);
                 entity.HasIndex(t => t.PropertyId);
                 entity.HasIndex(t => t.EndDate);
+            });
+
+            modelBuilder.Entity<Record>(entity =>
+            {
+                // Without what it belongs to, a record would count as one for the whole company.
+                entity.HasOne(r => r.Building).WithMany().HasForeignKey(r => r.BuildingId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(r => r.Property).WithMany().HasForeignKey(r => r.PropertyId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(r => r.Tenancy).WithMany().HasForeignKey(r => r.TenancyId).OnDelete(DeleteBehavior.Restrict);
+                entity.Property(r => r.UpdatedAt).IsConcurrencyToken();
+                entity.Property(r => r.Category).HasConversion<string>().HasMaxLength(50);
+                entity.HasIndex(r => r.SourceKey).IsUnique();
+                entity.HasIndex(r => r.BuildingId);
+                entity.HasIndex(r => r.PropertyId);
+                entity.HasIndex(r => r.TenancyId);
             });
         }
     }

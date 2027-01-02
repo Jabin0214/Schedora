@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, request, test } from '@playwright/test';
-import type { PropertyHubImportResult } from '../src/types/propertyHub';
+import type { HubRecordSummary, PropertyHubImportResult } from '../src/types/propertyHub';
 import { Api, choose, inspectCard, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
 
 let api: Api;
@@ -514,6 +514,36 @@ test('a program with the MCP key can read the export and nothing else', async ()
   await Promise.all([program.dispose(), stranger.dispose()]);
 });
 
+test('records are searched, kept with what they belong to, and come back unchanged from an export', async () => {
+  const [property, other] = [await api.addProperty('Records'), await api.addProperty('Records')];
+  const building = await api.addBuilding();
+  await api.updateDetails(property.id, { buildingId: building.id });
+  const tenancy = await api.addTenancy(property.id, { startDate: day(-10) });
+  const word = `w${Math.random().toString(36).slice(2)}`;
+  const long = `${'x'.repeat(3000)} ${word} 100%_sure`;
+  await api.addRecord({ title: 'Tower', body: long, buildingId: building.id, category: 'Access' });
+  await api.addRecord({ title: 'Lease', body: word, tenancyId: tenancy.id });
+  await api.addRecord({ title: `Room ${word}`, propertyId: property.id, category: 'Notes' });
+  await api.addRecord({ title: 'Office', body: word, category: 'Rules' });
+  const found = async (query: string) => (await api.send<HubRecordSummary[]>('GET', `records?${query}`)).map(r => r.title);
+  expect(await found(`query=${word.toUpperCase()}`)).toEqual([`Room ${word}`, 'Office', 'Tower', 'Lease']);
+  expect(await found(`query=${word}%20100%25_sure%20access`)).toEqual(['Tower']);
+  expect(await found(`propertyId=${property.id}`)).toEqual([`Room ${word}`, 'Tower', 'Lease']);
+  expect(await found(`companyWide=true&query=${word}`)).toEqual(['Office']);
+  expect((await api.send<HubRecordSummary[]>('GET', `records?buildingId=${building.id}`))[0].snippet.length).toBeLessThan(250);
+
+  const file = await api.send<{ records: object[] }>('GET', 'property-hub/export');
+  expect(file.records).toContainEqual(expect.objectContaining({ title: 'Lease', propertyAddress: property.address, tenancyStartDate: day(-10) }));
+  const own = await api.importHub<PropertyHubImportResult>('import', file);
+  expect([own.records.new, own.records.filled, own.conflicts.length]).toEqual([0, 0, 0]);
+
+  // Two imports of the same new record at once: one adds it, the other finds it.
+  const record = { sourceKey: `key-${word}`, title: 'Imported', body: 'x', propertyAddress: other.address };
+  const results = await Promise.all([1, 2].map(() => api.importHub<PropertyHubImportResult>('import', { version: 1, records: [record] })));
+  expect(results.map(r => r.records.new).sort()).toEqual([0, 1]);
+  expect(await api.status('DELETE', `properties/${other.id}`)).toBe(400);
+});
+
 test('a property with a tenancy cannot be deleted', async () => {
   const property = await api.addProperty('Delete');
   await api.addTenancy(property.id, { tenantNames: 'Tenant A', status: 'Ended' });
@@ -527,6 +557,7 @@ test('every property hub endpoint needs a signed-in user', async () => {
     ['GET', 'properties/1/details'], ['PUT', 'properties/1/details'],
     ['GET', 'properties/1/tenancies'], ['POST', 'properties/1/tenancies'], ['PUT', 'tenancies/1'], ['GET', 'tenancies/expiring'],
     ['GET', 'tenancies/unrecorded-renewals'],
+    ['GET', 'records'], ['GET', 'records/1'], ['POST', 'records'], ['PUT', 'records/1'],
     ['POST', 'property-hub/preview'], ['POST', 'property-hub/import'], ['GET', 'property-hub/export'],
   ];
   for (const [method, path] of endpoints) {

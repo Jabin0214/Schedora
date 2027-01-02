@@ -17,6 +17,7 @@ public class PropertyHubModelTests
     [InlineData(typeof(Building))]
     [InlineData(typeof(PropertyDetails))]
     [InlineData(typeof(Tenancy))]
+    [InlineData(typeof(InspectionApi.Models.Record))]
     public void StartupSqlCreatesEveryColumnOfTheModel(Type type)
     {
         using var db = NpgsqlContext();

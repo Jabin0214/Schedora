@@ -186,4 +186,74 @@ namespace InspectionApi.Models.DTOs
         /// <summary>Start of the active tenancy that follows this one, when it is recorded already.</summary>
         public DateOnly? NextTenancyStart { get; set; }
     }
+
+    public class RecordFilter
+    {
+        /// <summary>Words that all have to be in the title, the text or the category.</summary>
+        public string? Query { get; set; }
+        public RecordCategory? Category { get; set; }
+        /// <summary>Only records of the building itself.</summary>
+        public int? BuildingId { get; set; }
+        /// <summary>Records of the property, of its tenancies and of its building.</summary>
+        public int? PropertyId { get; set; }
+        public int? TenancyId { get; set; }
+        /// <summary>Only records that belong to no building, property or tenancy.</summary>
+        public bool CompanyWide { get; set; }
+        public bool IncludeArchived { get; set; }
+    }
+
+    public class RecordSummaryDto
+    {
+        public int Id { get; set; }
+        public int? BuildingId { get; set; }
+        public int? PropertyId { get; set; }
+        public int? TenancyId { get; set; }
+        /// <summary>The name or address of the building or property; null for the whole company.</summary>
+        public string? BelongsTo { get; set; }
+        public RecordCategory? Category { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Snippet { get; set; } = string.Empty;
+        public DateOnly? VerifiedOn { get; set; }
+        public bool IsArchived { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; }
+    }
+
+    public class RecordDto
+    {
+        public int Id { get; set; }
+        public int? BuildingId { get; set; }
+        public int? PropertyId { get; set; }
+        public int? TenancyId { get; set; }
+        public RecordCategory? Category { get; set; }
+        public string Title { get; set; } = string.Empty;
+        /// <summary>Markdown.</summary>
+        public string Body { get; set; } = string.Empty;
+        public string? Source { get; set; }
+        public string? SourceKey { get; set; }
+        public DateOnly? VerifiedOn { get; set; }
+        public bool IsArchived { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; }
+    }
+
+    /// <summary>For both creating and updating. Title and Body are required when creating.</summary>
+    public class RecordInputDto : IPropertyHubInput
+    {
+        public Optional<int?> BuildingId { get; set; }
+        public Optional<int?> PropertyId { get; set; }
+        public Optional<int?> TenancyId { get; set; }
+        public Optional<RecordCategory?> Category { get; set; }
+        public Optional<string?> Title { get; set; }
+        public Optional<string?> Body { get; set; }
+        public Optional<string?> Source { get; set; }
+        /// <summary>When empty, the record gets a key of its own.</summary>
+        public Optional<string?> SourceKey { get; set; }
+        public Optional<DateOnly?> VerifiedOn { get; set; }
+        public Optional<bool> IsArchived { get; set; }
+    }
+
+    public class RecordUpdateDto : RecordInputDto
+    {
+        public Optional<DateTimeOffset?> ExpectedUpdatedAt { get; set; }
+    }
 }
