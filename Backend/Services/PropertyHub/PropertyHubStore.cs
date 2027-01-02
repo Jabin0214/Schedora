@@ -24,12 +24,12 @@ namespace InspectionApi.Services.PropertyHub
         internal static bool IsRelativePath(string path) =>
             path.Length > 0 && path[0] is not ('/' or '\\' or '~') && !path.Contains(':') && !path.Split('/', '\\').Contains("..");
 
-        /// <summary>Active tenancies by property, the first to end first and those without an end date last.</summary>
+        /// <summary>Active tenancies by property, the first to end first and those without an end date last. A periodic one has none.</summary>
         public static async Task<ILookup<int, ActiveTenancyDto>> ActiveTenanciesAsync(
             IQueryable<Tenancy> tenancies, CancellationToken cancellationToken = default) =>
             (await tenancies
                 .Where(t => t.Status == TenancyStatus.Active)
-                .Select(t => new { t.Id, t.PropertyId, t.SubUnit, t.TenantNames, t.EndDate })
+                .Select(t => new { t.Id, t.PropertyId, t.SubUnit, t.TenantNames, EndDate = t.IsPeriodic == true ? null : t.EndDate })
                 .ToListAsync(cancellationToken))
             .OrderBy(t => t.EndDate ?? DateOnly.MaxValue)
             .ThenBy(t => t.Id)

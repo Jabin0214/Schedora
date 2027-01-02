@@ -90,7 +90,7 @@ namespace InspectionApi.Services.PropertyHub
             Expression<Func<Tenancy, bool>> filter, CancellationToken cancellationToken)
         {
             var today = PropertyHubStore.NzToday(_clock);
-            var found = context.Tenancies.AsNoTracking().Where(t => t.EndDate != null && t.Property!.IsActive).Where(filter);
+            var found = context.Tenancies.AsNoTracking().Where(t => t.EndDate != null && t.IsPeriodic != true && t.Property!.IsActive).Where(filter);
             var tenancies = await found.Select(t => new { Tenancy = t, t.Property!.Address }).ToListAsync(cancellationToken);
             var others = (await context.Tenancies
                     .AsNoTracking()
@@ -134,6 +134,7 @@ namespace InspectionApi.Services.PropertyHub
             tenancy.TenantNames = PropertyHubStore.Text(input.TenantNames, tenancy.TenantNames);
             tenancy.StartDate = input.StartDate.Or(tenancy.StartDate);
             tenancy.EndDate = input.EndDate.Or(tenancy.EndDate);
+            tenancy.IsPeriodic = input.IsPeriodic.Or(tenancy.IsPeriodic);
             tenancy.Weeks = input.Weeks.Or(tenancy.Weeks);
             tenancy.WeeklyRent = input.WeeklyRent.Or(tenancy.WeeklyRent);
             tenancy.Bond = input.Bond.Or(tenancy.Bond);
@@ -144,6 +145,7 @@ namespace InspectionApi.Services.PropertyHub
             tenancy.Notes = PropertyHubStore.Text(input.Notes, tenancy.Notes);
             tenancy.Source = PropertyHubStore.Text(input.Source, tenancy.Source);
             tenancy.VerifiedOn = input.VerifiedOn.Or(tenancy.VerifiedOn);
+            tenancy.NotApplicable = PropertyHubStore.Text(input.NotApplicable, tenancy.NotApplicable);
 
             await PropertyHubStore.SaveAsync(context, tenancy, _clock,
                 "Someone else saved this tenancy at the same moment. Try again.", Check, expectedUpdatedAt, cancellationToken);
@@ -169,6 +171,7 @@ namespace InspectionApi.Services.PropertyHub
             dto.TenantNames = tenancy.TenantNames;
             dto.StartDate = tenancy.StartDate;
             dto.EndDate = tenancy.EndDate;
+            dto.IsPeriodic = tenancy.IsPeriodic;
             dto.Weeks = tenancy.Weeks;
             dto.WeeklyRent = tenancy.WeeklyRent;
             dto.Bond = tenancy.Bond;
@@ -179,6 +182,7 @@ namespace InspectionApi.Services.PropertyHub
             dto.Notes = tenancy.Notes;
             dto.Source = tenancy.Source;
             dto.VerifiedOn = tenancy.VerifiedOn;
+            dto.NotApplicable = tenancy.NotApplicable;
             dto.UpdatedAt = tenancy.UpdatedAt;
             return dto;
         }

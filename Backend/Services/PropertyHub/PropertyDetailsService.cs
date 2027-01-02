@@ -73,6 +73,7 @@ namespace InspectionApi.Services.PropertyHub
             details.PaymentReference = PropertyHubStore.Text(input.PaymentReference, details.PaymentReference);
             details.Source = PropertyHubStore.Text(input.Source, details.Source);
             details.VerifiedOn = input.VerifiedOn.Or(details.VerifiedOn);
+            details.NotApplicable = PropertyHubStore.Text(input.NotApplicable, details.NotApplicable);
 
             await PropertyHubStore.SaveAsync(context, details, _clock,
                 "Someone else saved this property at the same moment. Try again.", null, expectedUpdatedAt, cancellationToken);
@@ -99,6 +100,7 @@ namespace InspectionApi.Services.PropertyHub
             dto.PaymentReference = details.PaymentReference;
             dto.Source = details.Source;
             dto.VerifiedOn = details.VerifiedOn;
+            dto.NotApplicable = details.NotApplicable;
             dto.UpdatedAt = details.UpdatedAt;
             if (details.Building != null)
                 dto.Building = BuildingService.ToDto(details.Building, await context.PropertyDetails

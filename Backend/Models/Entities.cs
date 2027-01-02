@@ -162,6 +162,19 @@ namespace InspectionApi.Models
         Tenancy? Tenancy { get; set; }
     }
 
+    /// <summary>A text of field names separated by commas. These are also the fields that count as missing when empty.</summary>
+    public sealed class FieldNamesAttribute(params string[] names) : ValidationAttribute
+    {
+        public IReadOnlyList<string> Names => names;
+
+        public override bool IsValid(object? value) => Split((string?)value).All(names.Contains);
+
+        public override string FormatErrorMessage(string name) => $"{name} can only name these fields: {string.Join(", ", names)}.";
+
+        public static string[] Split(string? value) =>
+            (value ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+    }
+
     /// <summary>Reads and writes enum names only; numbers are rejected.</summary>
     public sealed class EnumNameConverter<TEnum>() : JsonStringEnumConverter<TEnum>(null, allowIntegerValues: false)
         where TEnum : struct, Enum;
@@ -244,6 +257,12 @@ namespace InspectionApi.Models
         public string? Source { get; set; }
 
         public DateOnly? VerifiedOn { get; set; }
+
+        /// <summary>Important fields that are empty on purpose, separated by commas. They do not count as missing.</summary>
+        [StringLength(200)]
+        [FieldNames("coldWater", "hotWater", "power", "paymentReferenceCode")]
+        public string? NotApplicable { get; set; }
+
         public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
         public ICollection<PropertyDetails> Units { get; set; } = new List<PropertyDetails>();
@@ -300,6 +319,12 @@ namespace InspectionApi.Models
         public string? Source { get; set; }
 
         public DateOnly? VerifiedOn { get; set; }
+
+        /// <summary>Important fields that are empty on purpose, separated by commas. They do not count as missing.</summary>
+        [StringLength(200)]
+        [FieldNames("buildingId", "doorKeys")]
+        public string? NotApplicable { get; set; }
+
         public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     }
 
@@ -322,6 +347,9 @@ namespace InspectionApi.Models
 
         public DateOnly? StartDate { get; set; }
         public DateOnly? EndDate { get; set; }
+
+        /// <summary>Goes on without an end date. Null when nobody has said so.</summary>
+        public bool? IsPeriodic { get; set; }
 
         [Range(0, 10000)]
         public int? Weeks { get; set; }
@@ -348,6 +376,12 @@ namespace InspectionApi.Models
         public string? Source { get; set; }
 
         public DateOnly? VerifiedOn { get; set; }
+
+        /// <summary>Important fields that are empty on purpose, separated by commas. They do not count as missing.</summary>
+        [StringLength(200)]
+        [FieldNames("tenantNames", "weeklyRent", "bond", "endDate")]
+        public string? NotApplicable { get; set; }
+
         public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     }
 

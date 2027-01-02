@@ -550,6 +550,49 @@ test('write, read, edit and archive a note of a building @phone', async ({ page 
   await expect(row).toBeVisible();
 });
 
+test('fill in what is missing, one after the other @phone', async ({ page }) => {
+  const [first, second, third] = [await api.addProperty('Missing'), await api.addProperty('Missing'), await api.addProperty('Missing')];
+  const names = { tenantNames: 'Missing Tenant', bond: 1000 };
+  const tenancies = [
+    await api.addTenancy(first.id, { ...names, endDate: day(200) }),
+    await api.addTenancy(second.id, { ...names, endDate: day(20) }),
+    await api.addTenancy(third.id, { ...names, weeklyRent: 400 }),
+  ];
+  const entry = (address: string) => page.locator('.missing-entry').filter({ hasText: address }).filter({ hasText: 'Missing Tenant' });
+  const dialog = page.getByRole('dialog');
+  const [earlier, later] = [first, second].sort((a, b) => a.address.localeCompare(b.address, 'en', { numeric: true }));
+
+  await openPage(page, '/missing-info');
+  await page.getByRole('button', { name: /^Weekly rent \d/ }).click();
+  await expect(entry(third.address)).toBeHidden();
+  await entry(earlier.address).click();
+  await dialog.getByLabel('Weekly rent').fill('512.5');
+  await dialog.getByRole('button', { name: 'Save & next' }).click();
+  await expect(dialog.getByText(earlier.address)).toBeHidden();
+  // Other tests have tenancies without a rent too.
+  while (!await dialog.getByText(later.address).isVisible()) await dialog.getByRole('button', { name: 'Skip' }).click();
+  await dialog.getByLabel('Not applicable').check();
+  await dialog.getByRole('button', { name: 'Save & next' }).click();
+  await expect(dialog.getByText(later.address)).toBeHidden();
+  if (await dialog.isVisible()) await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(entry(earlier.address)).toBeHidden();
+  await expect(entry(later.address)).toBeHidden();
+  const saved = async (property: { id: number }) => (await api.tenancies(property.id))[0];
+  expect(await saved(earlier)).toMatchObject({ weeklyRent: 512.5, notApplicable: null });
+  expect(await saved(later)).toMatchObject({ weeklyRent: null, notApplicable: 'weeklyRent' });
+
+  await page.getByRole('button', { name: /^End date \d/ }).click();
+  await entry(third.address).click();
+  await dialog.getByLabel('Periodic, no end date').check();
+  await dialog.getByRole('button', { name: 'Save & next' }).click();
+  await expect.poll(async () => (await saved(third)).isPeriodic).toBe(true);
+  expect(tenancies).toHaveLength(3);
+
+  // A periodic tenancy is not on the lease expiry page, whatever end date it had.
+  await api.send('PUT', `tenancies/${(await saved(second)).id}`, { isPeriodic: true });
+  expect((await api.send<{ propertyId: number }[]>('GET', 'tenancies/expiring')).filter(t => t.propertyId === second.id)).toEqual([]);
+});
+
 test('files of a property and its building are listed with a path to copy @phone', async ({ page, context }) => {
   const [property, other] = [await api.addProperty('Files'), await api.addProperty('Files')];
   const building = await api.addBuilding();
@@ -635,7 +678,7 @@ test('every property hub endpoint needs a signed-in user', async () => {
     ['GET', 'properties/1/details'], ['PUT', 'properties/1/details'],
     ['GET', 'properties/1/tenancies'], ['POST', 'properties/1/tenancies'], ['PUT', 'tenancies/1'], ['GET', 'tenancies/expiring'],
     ['GET', 'tenancies/unrecorded-renewals'],
-    ['GET', 'documents'], ['GET', 'records'], ['GET', 'records/1'], ['POST', 'records'], ['PUT', 'records/1'],
+    ['GET', 'documents'], ['GET', 'missing-info'], ['GET', 'records'], ['GET', 'records/1'], ['POST', 'records'], ['PUT', 'records/1'],
     ['POST', 'property-hub/preview'], ['POST', 'property-hub/import'], ['GET', 'property-hub/export'],
   ];
   for (const [method, path] of endpoints) {

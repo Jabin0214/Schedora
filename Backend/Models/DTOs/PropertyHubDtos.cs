@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 namespace InspectionApi.Models.DTOs
 {
     // Dates are yyyy-MM-dd and enums are their English names. Lengths and ranges are declared once, on
@@ -23,6 +24,8 @@ namespace InspectionApi.Models.DTOs
         public string? Notes { get; set; }
         public string? Source { get; set; }
         public DateOnly? VerifiedOn { get; set; }
+        /// <summary>Names of fields that are empty on purpose, separated by commas.</summary>
+        public string? NotApplicable { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }
         public int UnitCount { get; set; }
     }
@@ -76,6 +79,7 @@ namespace InspectionApi.Models.DTOs
         public Optional<string?> Notes { get; set; }
         public Optional<string?> Source { get; set; }
         public Optional<DateOnly?> VerifiedOn { get; set; }
+        public Optional<string?> NotApplicable { get; set; }
     }
 
     /// <summary>A PUT can name the updatedAt the change is based on, null for room details not recorded yet.</summary>
@@ -104,6 +108,8 @@ namespace InspectionApi.Models.DTOs
         public string? PaymentReference { get; set; }
         public string? Source { get; set; }
         public DateOnly? VerifiedOn { get; set; }
+        /// <summary>Names of fields that are empty on purpose, separated by commas.</summary>
+        public string? NotApplicable { get; set; }
         public DateTimeOffset? UpdatedAt { get; set; }
         public BuildingDto? Building { get; set; }
     }
@@ -126,6 +132,7 @@ namespace InspectionApi.Models.DTOs
         public Optional<string?> PaymentReference { get; set; }
         public Optional<string?> Source { get; set; }
         public Optional<DateOnly?> VerifiedOn { get; set; }
+        public Optional<string?> NotApplicable { get; set; }
     }
 
     public class PropertyDetailsUpdateDto : PropertyDetailsInputDto
@@ -141,6 +148,7 @@ namespace InspectionApi.Models.DTOs
         public string? TenantNames { get; set; }
         public DateOnly? StartDate { get; set; }
         public DateOnly? EndDate { get; set; }
+        public bool? IsPeriodic { get; set; }
         public int? Weeks { get; set; }
         public decimal? WeeklyRent { get; set; }
         public decimal? Bond { get; set; }
@@ -151,6 +159,8 @@ namespace InspectionApi.Models.DTOs
         public string? Notes { get; set; }
         public string? Source { get; set; }
         public DateOnly? VerifiedOn { get; set; }
+        /// <summary>Names of fields that are empty on purpose, separated by commas.</summary>
+        public string? NotApplicable { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }
     }
 
@@ -161,6 +171,7 @@ namespace InspectionApi.Models.DTOs
         public Optional<string?> TenantNames { get; set; }
         public Optional<DateOnly?> StartDate { get; set; }
         public Optional<DateOnly?> EndDate { get; set; }
+        public Optional<bool?> IsPeriodic { get; set; }
         public Optional<int?> Weeks { get; set; }
         public Optional<decimal?> WeeklyRent { get; set; }
         public Optional<decimal?> Bond { get; set; }
@@ -171,6 +182,7 @@ namespace InspectionApi.Models.DTOs
         public Optional<string?> Notes { get; set; }
         public Optional<string?> Source { get; set; }
         public Optional<DateOnly?> VerifiedOn { get; set; }
+        public Optional<string?> NotApplicable { get; set; }
     }
 
     public class TenancyUpdateDto : TenancyInputDto
@@ -295,5 +307,27 @@ namespace InspectionApi.Models.DTOs
         public Optional<DateOnly?> DocumentDate { get; set; }
         public Optional<string?> Source { get; set; }
         public Optional<DateOnly?> VerifiedOn { get; set; }
+    }
+
+    [JsonConverter(typeof(EnumNameConverter<MissingInfoKind>))]
+    public enum MissingInfoKind { Building, Property, Tenancy }
+
+    /// <summary>A record of a managed property with important fields that are empty.</summary>
+    public class MissingInfoDto
+    {
+        public MissingInfoKind Kind { get; set; }
+        /// <summary>Of the building, property or tenancy, by kind.</summary>
+        public int Id { get; set; }
+        /// <summary>Null for a building.</summary>
+        public int? PropertyId { get; set; }
+        /// <summary>The address, or the name of the building.</summary>
+        public string Title { get; set; } = string.Empty;
+        /// <summary>For a tenancy: the part of the property, the tenants and the start date.</summary>
+        public string? Detail { get; set; }
+        public List<string> Missing { get; set; } = new();
+        /// <summary>Empty too, but marked as not applicable.</summary>
+        public List<string> NotApplicable { get; set; } = new();
+        /// <summary>Null for a property without any room details.</summary>
+        public DateTimeOffset? UpdatedAt { get; set; }
     }
 }

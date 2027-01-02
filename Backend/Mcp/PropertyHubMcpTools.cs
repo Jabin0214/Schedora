@@ -58,6 +58,7 @@ public sealed class PropertyHubMcpTools(
         [Description("Notes.")] string? notes = null,
         [Description("Where this information comes from.")] string? source = null,
         [Description("Day the information was checked, yyyy-MM-dd.")] string? verifiedOn = null,
+        [Description("Fields that are empty on purpose, so that they no longer count as missing, separated by commas: coldWater, hotWater, power, paymentReferenceCode. Replaces the saved list.")] string? notApplicable = null,
         [Description("Names of fields to empty, e.g. ['notes']. Fields that are neither given nor listed here keep their value.")] string[]? clearFields = null,
         CancellationToken cancellationToken = default)
     {
@@ -69,7 +70,7 @@ public sealed class PropertyHubMcpTools(
             [nameof(managerEmail)] = managerEmail, [nameof(coldWater)] = coldWater, [nameof(hotWater)] = hotWater,
             [nameof(power)] = power, [nameof(internet)] = internet,
             [nameof(paymentReferenceCode)] = paymentReferenceCode, [nameof(accessNotes)] = accessNotes,
-            [nameof(notes)] = notes, [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn,
+            [nameof(notes)] = notes, [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn, [nameof(notApplicable)] = notApplicable,
         }, clearFields);
         var before = await buildings.GetAsync(buildingId, cancellationToken) ?? throw BuildingNotFound(buildingId);
         var after = await Save(() => buildings.UpdateAsync(buildingId, input, cancellationToken: cancellationToken)) ?? throw BuildingNotFound(buildingId);
@@ -98,6 +99,7 @@ public sealed class PropertyHubMcpTools(
         [Description("Payment reference. Leave unset when it is the unit number and the building code.")] string? paymentReference = null,
         [Description("Where this information comes from.")] string? source = null,
         [Description("Day the information was checked, yyyy-MM-dd.")] string? verifiedOn = null,
+        [Description("Fields that are empty on purpose, so that they no longer count as missing, separated by commas: buildingId, doorKeys. Replaces the saved list.")] string? notApplicable = null,
         [Description("Names of fields to empty, e.g. ['notes']. Fields that are neither given nor listed here keep their value.")] string[]? clearFields = null,
         CancellationToken cancellationToken = default)
     {
@@ -108,7 +110,7 @@ public sealed class PropertyHubMcpTools(
             [nameof(doorKeys)] = doorKeys, [nameof(accessTag)] = accessTag, [nameof(letterbox)] = letterbox,
             [nameof(carpark)] = carpark, [nameof(carparkRemote)] = carparkRemote, [nameof(chattels)] = chattels,
             [nameof(utilityOverrides)] = utilityOverrides, [nameof(paymentReference)] = paymentReference,
-            [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn,
+            [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn, [nameof(notApplicable)] = notApplicable,
         }, clearFields);
         var before = await propertyDetails.GetAsync(propertyId, cancellationToken) ?? throw PropertyNotFound(propertyId);
         var after = await Save(() => propertyDetails.UpdateAsync(propertyId, input, cancellationToken: cancellationToken)) ?? throw PropertyNotFound(propertyId);
@@ -146,6 +148,7 @@ public sealed class PropertyHubMcpTools(
         [Description("Names of the tenants.")] string? tenantNames = null,
         [Description("First day, yyyy-MM-dd.")] string? startDate = null,
         [Description("Last day, yyyy-MM-dd.")] string? endDate = null,
+        [Description("True for a periodic tenancy, which goes on without an end date.")] bool? isPeriodic = null,
         [Description("Length in weeks.")] int? weeks = null,
         [Description("Weekly rent in NZD.")] decimal? weeklyRent = null,
         [Description("Bond in NZD.")] decimal? bond = null,
@@ -156,6 +159,7 @@ public sealed class PropertyHubMcpTools(
         [Description("Notes.")] string? notes = null,
         [Description("Where this information comes from.")] string? source = null,
         [Description("Day the information was checked, yyyy-MM-dd.")] string? verifiedOn = null,
+        [Description("Fields that are empty on purpose, so that they no longer count as missing, separated by commas: tenantNames, weeklyRent, bond, endDate. Replaces the saved list.")] string? notApplicable = null,
         CancellationToken cancellationToken = default)
     {
         var input = ToInput<TenancyInputDto>(new()
@@ -164,7 +168,7 @@ public sealed class PropertyHubMcpTools(
             [nameof(endDate)] = endDate, [nameof(weeks)] = weeks, [nameof(weeklyRent)] = weeklyRent,
             [nameof(bond)] = bond, [nameof(rentInAdvance)] = rentInAdvance, [nameof(status)] = status,
             [nameof(renewalStatus)] = renewalStatus, [nameof(documentPath)] = documentPath, [nameof(notes)] = notes,
-            [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn,
+            [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn, [nameof(notApplicable)] = notApplicable, [nameof(isPeriodic)] = isPeriodic,
         });
         return await Save(() => tenancies.CreateAsync(propertyId, input, cancellationToken)) ?? throw PropertyNotFound(propertyId);
     }
@@ -177,6 +181,7 @@ public sealed class PropertyHubMcpTools(
         [Description("Names of the tenants.")] string? tenantNames = null,
         [Description("First day, yyyy-MM-dd.")] string? startDate = null,
         [Description("Last day, yyyy-MM-dd.")] string? endDate = null,
+        [Description("True for a periodic tenancy, which goes on without an end date.")] bool? isPeriodic = null,
         [Description("Length in weeks.")] int? weeks = null,
         [Description("Weekly rent in NZD.")] decimal? weeklyRent = null,
         [Description("Bond in NZD.")] decimal? bond = null,
@@ -187,6 +192,7 @@ public sealed class PropertyHubMcpTools(
         [Description("Notes.")] string? notes = null,
         [Description("Where this information comes from.")] string? source = null,
         [Description("Day the information was checked, yyyy-MM-dd.")] string? verifiedOn = null,
+        [Description("Fields that are empty on purpose, so that they no longer count as missing, separated by commas: tenantNames, weeklyRent, bond, endDate. Replaces the saved list.")] string? notApplicable = null,
         [Description("Names of fields to empty, e.g. ['notes']. Fields that are neither given nor listed here keep their value.")] string[]? clearFields = null,
         CancellationToken cancellationToken = default)
     {
@@ -196,7 +202,7 @@ public sealed class PropertyHubMcpTools(
             [nameof(endDate)] = endDate, [nameof(weeks)] = weeks, [nameof(weeklyRent)] = weeklyRent,
             [nameof(bond)] = bond, [nameof(rentInAdvance)] = rentInAdvance, [nameof(status)] = status,
             [nameof(renewalStatus)] = renewalStatus, [nameof(documentPath)] = documentPath, [nameof(notes)] = notes,
-            [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn,
+            [nameof(source)] = source, [nameof(verifiedOn)] = verifiedOn, [nameof(notApplicable)] = notApplicable, [nameof(isPeriodic)] = isPeriodic,
         }, clearFields);
         var before = await tenancies.GetAsync(tenancyId, cancellationToken) ?? throw TenancyNotFound(tenancyId);
         var after = await Save(() => tenancies.UpdateAsync(tenancyId, input, cancellationToken: cancellationToken)) ?? throw TenancyNotFound(tenancyId);

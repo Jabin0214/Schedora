@@ -21,6 +21,14 @@ The code that holds it:
 
 Every field is optional unless marked required. Each table also has `Source` (300, where the information came from), `VerifiedOn` (date) and `UpdatedAt`.
 
+Buildings, room details and tenancies have `NotApplicable` (200) as well: the names of important fields that are empty on purpose, as in `"hotWater, power"`. The fields that can be named are the ones that count as missing when they are empty:
+
+- buildings: `coldWater`, `hotWater`, `power`, `paymentReferenceCode`
+- room details: `buildingId`, `doorKeys` (only for a `Room`)
+- tenancies: `tenantNames`, `weeklyRent`, `bond`, `endDate` (not for a periodic one)
+
+They are declared once, with the attribute `FieldNames` in `Entities.cs`.
+
 ### Buildings
 
 | Field | Type | Notes |
@@ -65,6 +73,7 @@ A property can have several `Active` tenancies at once: let in parts, or an old 
 | `SubUnit` | 50 | When let in parts, for example `Unit 1` |
 | `TenantNames` | 500 | |
 | `StartDate`, `EndDate` | date | |
+| `IsPeriodic` | boolean | True when it goes on without an end date. It is then not on the lease expiry page and its end date does not count. Null when nobody has said so |
 | `Weeks` | integer | |
 | `WeeklyRent`, `Bond`, `RentInAdvance` | numeric(10,2) | |
 | `Status` | enum | `Draft` (0, default), `Active` (1), `Renewed` (2), `Ended` (3) |
@@ -122,6 +131,7 @@ All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the Engli
 | POST | `/api/records` | `RecordInputDto` | `RecordDto` |
 | PUT | `/api/records/{id}` | `RecordUpdateDto` | `RecordDto` |
 | GET | `/api/documents?query=&kind=&buildingId=&propertyId=&tenancyId=` | | `DocumentDto[]`, the newest first. `query` looks in the title and the path; `propertyId` works as for records. Entries are only added and changed by the import |
+| GET | `/api/missing-info` | | `MissingInfoDto[]`: buildings, room details and active tenancies of managed properties with an important field that is empty. `missing` names these fields, `notApplicable` those that are marked |
 
 Every word of `query` has to be in the title, the text or the category; those with a word in the title come first. `propertyId` gives the records of the property, of its tenancies and of its building; `buildingId` only those of the building itself. To move a record, set the old link to `null` in the same `PUT`.
 

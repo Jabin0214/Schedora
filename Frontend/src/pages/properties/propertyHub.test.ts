@@ -6,7 +6,7 @@ import { continuedTenancy, formatMoney, leaseEndNotice, needsDecision, noticeDea
 
 const tenancy = (values: Partial<Tenancy>): Tenancy => ({
   id: 1, propertyId: 1, subUnit: null, tenantNames: 'Tenant A', startDate: '2026-04-05', endDate: '2027-04-04', weeks: 52,
-  weeklyRent: 500.5, bond: 2000, rentInAdvance: null, status: 'Active', renewalStatus: 'NotAsked', documentPath: null,
+  weeklyRent: 500.5, bond: 2000, rentInAdvance: null, status: 'Active', renewalStatus: 'NotAsked', documentPath: null, isPeriodic: null, notApplicable: null,
   notes: null, source: null, verifiedOn: null, updatedAt: '2027-01-01T00:00:00Z', ...values,
 });
 

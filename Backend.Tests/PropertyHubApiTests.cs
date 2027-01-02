@@ -68,6 +68,7 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
         builder.Services.AddScoped<IBuildingService, BuildingService>();
         builder.Services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
         builder.Services.AddScoped<ITenancyService, TenancyService>();
+        builder.Services.AddScoped<IMissingInfoService, MissingInfoService>();
         builder.Services.AddScoped<IRecordService, RecordService>();
         builder.Services.AddScoped<IDocumentService, DocumentService>();
         builder.Services.AddScoped<IPropertyHubImportService, PropertyHubImportService>();
@@ -133,6 +134,7 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
     [InlineData("PUT", "/api/tenancies/1")]
     [InlineData("GET", "/api/tenancies/expiring")]
     [InlineData("GET", "/api/documents")]
+    [InlineData("GET", "/api/missing-info")]
     [InlineData("GET", "/api/records")]
     [InlineData("GET", "/api/records/1")]
     [InlineData("POST", "/api/records")]
@@ -690,5 +692,57 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
         var snippet = (await Get("/api/records?query=FOB"))[0].GetProperty("snippet").GetString()!;
         Assert.Contains("spare fob", snippet);
         Assert.InRange(snippet.Length, 100, 210);
+    }
+
+    // ─── Missing information ───
+
+    private async Task<string> Missing()
+    {
+        var found = await Get("/api/missing-info");
+        static string Names(JsonElement e, string name) => string.Join(",", e.GetProperty(name).EnumerateArray().Select(n => n.GetString()));
+        return string.Join("\n", found.EnumerateArray().Select(e =>
+            $"{e.GetProperty("kind").GetString()} {e.GetProperty("title").GetString()}: {Names(e, "missing")} / {Names(e, "notApplicable")}"));
+    }
+
+    [Fact]
+    public async Task MissingFieldsAreListedUntilFilledOrMarked()
+    {
+        var unmanaged = await AddProperty("9 Former Road", isActive: false);
+        await Post($"/api/properties/{unmanaged}/tenancies", """{"status":"Active"}""");
+        await Post("/api/buildings", """{"streetAddress":"77 Empty Street"}""");
+        Assert.Equal("Property 1A/10 Example Street: buildingId,doorKeys / ", await Missing());
+
+        var building = (await Post("/api/buildings", """{"streetAddress":"10 Example Street","hotWater":"Gas"}""")).GetProperty("id").GetInt32();
+        await Put($"/api/properties/{_propertyId}/details", $$"""{"buildingId":{{building}},"doorKeys":"2 keys"}""");
+        await Post($"/api/properties/{_propertyId}/tenancies", """{"status":"Ended"}""");
+        var tenancy = (await Post($"/api/properties/{_propertyId}/tenancies", """{"status":"Active","tenantNames":"Tenant A","weeklyRent":0}""")).GetProperty("id").GetInt32();
+        Assert.Equal("Building 10 Example Street: coldWater,power,paymentReferenceCode / \nTenancy 1A/10 Example Street: bond,endDate / ", await Missing());
+
+        await Put($"/api/buildings/{building}", """{"coldWater":"Included","notApplicable":"power, paymentReferenceCode"}""");
+        await Put($"/api/tenancies/{tenancy}", """{"isPeriodic":true,"bond":2000}""");
+        Assert.Equal("Building 10 Example Street:  / power,paymentReferenceCode", await Missing());
+
+        // A value wins over the mark, and the mark can be taken off.
+        await Put($"/api/buildings/{building}", """{"power":"Own meter"}""");
+        Assert.Equal("Building 10 Example Street:  / paymentReferenceCode", await Missing());
+        await Put($"/api/buildings/{building}", """{"notApplicable":null}""");
+        Assert.Equal("Building 10 Example Street: paymentReferenceCode / ", await Missing());
+        await Put($"/api/buildings/{building}", """{"notApplicable":"streetAddress"}""", HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task CarparkNeedsNoDoorKeys()
+    {
+        await Put($"/api/properties/{_propertyId}/details", """{"unitType":"Carpark"}""");
+        Assert.Equal("Property 1A/10 Example Street: buildingId / ", await Missing());
+    }
+
+    [Fact]
+    public async Task PeriodicTenancyDoesNotExpire()
+    {
+        var id = await AddTenancy(_propertyId, "2027-01-20");
+        Assert.Equal(1, (await Get("/api/tenancies/expiring")).GetArrayLength());
+        await Put($"/api/tenancies/{id}", """{"isPeriodic":true}""");
+        Assert.Equal(0, (await Get("/api/tenancies/expiring")).GetArrayLength());
     }
 }

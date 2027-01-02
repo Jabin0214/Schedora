@@ -1,9 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Button, Form, Input, InputNumber, Modal, Select, message } from 'antd';
+import { Button, Form, Modal, message } from 'antd';
 import { isAxiosError } from '../../api';
-import { DateTimePicker } from '../../components/DateTimePicker';
 import { modalStyles } from '../../components/modalStyles';
 import { handleApiError } from '../../utils/errorHandler';
+import { hubInput } from './hubInput';
 import { changedFields, conflictingFields, toFormValues } from './hubFields';
 import type { HubField, HubValue } from './hubFields';
 
@@ -24,17 +24,6 @@ interface HubFormModalProps<K extends string> {
   onClose: () => void;
   onSaved: () => void;
 }
-
-const renderInput = ({ kind, max, options, clearable }: HubField) => {
-  switch (kind) {
-    case 'area': return <Input.TextArea autoSize={{ minRows: 2, maxRows: 10 }} />;
-    case 'number': return <InputNumber min={0} max={1000} precision={0} style={{ width: '100%' }} />;
-    case 'money': return <InputNumber min={0} max={99999999} precision={2} prefix="$" inputMode="decimal" style={{ width: '100%' }} />;
-    case 'day': return <DateTimePicker showTime={false} format={['D MMM YYYY', 'D/M/YYYY', 'YYYY-MM-DD']} style={{ width: '100%' }} />;
-    case 'select': return <Select options={options} allowClear={clearable} showSearch={clearable ? { optionFilterProp: 'label' } : false} />;
-    default: return <Input maxLength={max} />;
-  }
-};
 
 // When a request fails at once, as it does offline, a spinner shown without delay can stay on the button.
 const SHOW_BUSY_AFTER = { delay: 200 };
@@ -95,12 +84,13 @@ export function HubFormModal<K extends string>({
           <Form.Item
             key={field.name}
             name={field.name as string}
-            label={field.label}
+            label={field.kind === 'check' ? undefined : field.label}
+            valuePropName={field.kind === 'check' ? 'checked' : undefined}
             extra={field.extra}
             className={field.kind === 'text' || field.kind === 'area' || field.clearable ? 'hub-form-wide' : undefined}
             rules={field.required ? [{ required: true, whitespace: true, message: `${field.label} is required` }] : undefined}
           >
-            {renderInput(field)}
+            {hubInput(field)}
           </Form.Item>
         ))}
       </Form>

@@ -818,6 +818,36 @@
   border-bottom: 1px solid var(--n-border);
 }
 
+.missing-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.missing-list {
+  margin-top: 16px;
+}
+
+.missing-entry {
+  border-bottom: 1px solid var(--n-border);
+}
+
+.missing-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.missing-field {
+  margin-bottom: 20px;
+}
+
+.missing-field .ant-form-item {
+  margin-bottom: 4px;
+}
+
 .hub-document {
   padding: 10px 0;
   border-bottom: 1px solid var(--n-border);

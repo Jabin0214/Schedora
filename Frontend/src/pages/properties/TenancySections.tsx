@@ -13,7 +13,7 @@ interface TenancySectionProps {
 }
 
 const TenancyCard: React.FC<{ tenancy: Tenancy; onEdit: () => void }> = ({ tenancy, onEdit }) => {
-  const notice = tenancy.status === 'Active' ? leaseEndNotice(tenancy.endDate) : null;
+  const notice = tenancy.status === 'Active' && !tenancy.isPeriodic ? leaseEndNotice(tenancy.endDate) : null;
   const name = tenancy.tenantNames ?? 'Tenant not recorded';
   return (
     <div className="tenancy-card">
@@ -22,6 +22,7 @@ const TenancyCard: React.FC<{ tenancy: Tenancy; onEdit: () => void }> = ({ tenan
           <strong>{tenancy.subUnit && `${tenancy.subUnit} · `}{name}</strong>
           <div className="due-meta">{tenancyPeriod(tenancy)}</div>
           {tenancy.status !== 'Active' && <Tag>{TENANCY_STATUSES[tenancy.status]}</Tag>}
+          {tenancy.isPeriodic && <Tag>Periodic</Tag>}
           {notice && <Tag color={notice.overdue ? 'red' : 'orange'}>{notice.text}</Tag>}
           {tenancy.renewalStatus !== 'NotAsked' && <Tag color="blue">{RENEWAL_STATUSES[tenancy.renewalStatus]}</Tag>}
         </div>
