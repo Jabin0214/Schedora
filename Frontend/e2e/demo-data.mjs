@@ -90,7 +90,7 @@ const addTenancy = ({ address, index }, endsIn, more = {}) => tenancies.push({
   propertyAddress: address, tenantNames: `Sample Tenant ${index + 1}`, startDate: day(endsIn - 364), endDate: day(endsIn), weeks: 52,
   weeklyRent: 450 + index * 10, bond: (450 + index * 10) * 4, rentInAdvance: (450 + index * 10) * 2, status: 'Active', source: 'Made-up trial data', ...more,
 });
-const endings = { 0: 7, 1: 20, 2: 45, 5: 75, 6: 89, 7: -3, 10: -15 };
+const endings = { 0: 7, 1: 20, 2: 45, 3: 30, 5: 75, 6: 89, 7: -3, 10: -15 };
 const answers = { 1: 'Waiting', 2: 'Renewing', 5: 'NotRenewing' };
 for (const unit of units) {
   const { index } = unit;
@@ -118,14 +118,22 @@ const records = [
   { category: 'Rules', title: 'Keys', body: '# Lending keys\n\n- Write down **who** has the key and since when\n- Ask for it back after two days\n\n| Key | Kept in |\n| --- | --- |\n| Spare | Cabinet A |\n| Master | Safe |' },
   { category: 'Payment', title: 'Payment references', body: 'Use the unit number followed by the code of the building.' },
   { category: 'Notes', title: 'After a storm', body: 'Call the managers of all buildings with a flat roof.' },
+  { category: 'Rules', title: 'Smoke alarms', body: 'Test every alarm at each inspection and write the result in the report.\n\n- Battery alarms: take a spare battery\n- Wired alarms: tell the manager **before** testing' },
+  { category: 'Notes', title: 'Repairs outside office hours', body: 'Sample Plumbing, 09 000 0100\n\nSample Electrical, 09 000 0200' },
+  { buildingStreetAddress: buildings[1].streetAddress, category: 'Access', title: 'Key safe', body: 'In the bin room. Ask the manager for the code.' },
+  { buildingStreetAddress: buildings[2].streetAddress, category: 'Rules', title: 'Balconies', body: 'No drying racks on the street side.' },
   { buildingStreetAddress: buildings[0].streetAddress, category: 'Rules', title: 'Moving in and out', body: 'Book the lift **two days** ahead with the manager.\n\n1. Weekdays only\n2. Between 9 am and 4 pm' },
   { buildingStreetAddress: buildings[0].streetAddress, category: 'Access', title: 'Visitor parking', body: 'Two spaces next to the ramp, at most two hours.' },
   { propertyAddress: propertyDetails[0].propertyAddress, category: 'Condition', title: 'Balcony door', body: 'Sticks in winter. Lift it a little while closing.' },
+  { propertyAddress: propertyDetails[0].propertyAddress, category: 'Notes', title: 'Before the next visit', body: 'Look at the shower seal again.' },
 ].map((record, index) => ({ ...record, sourceKey: `demo-${index}`, source: 'Made-up trial data', verifiedOn: day(-20) }));
 const documents = [
   { buildingStreetAddress: buildings[0].streetAddress, kind: 'Rules', title: 'House rules 2026', path: 'Buildings/Example Tower/House rules #2026.pdf' },
   { propertyAddress: propertyDetails[0].propertyAddress, kind: 'Tenancy', title: 'Agreement 2026', path: 'Agreements/2A Example Street/租约 2026.pdf', documentDate: day(-300) },
   { propertyAddress: propertyDetails[0].propertyAddress, kind: 'Bond', title: 'Bond receipt', path: 'Agreements/2A Example Street/Bond receipt.pdf', documentDate: day(-298) },
+  { propertyAddress: propertyDetails[0].propertyAddress, kind: 'Report', title: 'Condition report at move-in', path: 'Agreements/2A Example Street/Condition report.pdf', documentDate: day(-297) },
+  { buildingStreetAddress: buildings[0].streetAddress, kind: 'Other', title: 'Lift booking form', path: 'Buildings/Example Tower/Lift booking form.pdf' },
+  { buildingStreetAddress: buildings[2].streetAddress, kind: 'Rules', title: 'House rules 2025', path: 'Buildings/The Specimen/House rules 2025.pdf' },
 ].map(document => ({ ...document, source: 'Made-up trial data' }));
 const result = await upload('property-hub/import', 'demo.json', JSON.stringify({ version: 1, generatedOn: day(0), buildings, propertyDetails, tenancies, records, documents }));
 if (result.problems.length || result.conflicts.length) throw new Error(`The trial data does not fit: ${JSON.stringify([result.problems, result.conflicts])}`);
@@ -133,9 +141,13 @@ if (result.problems.length || result.conflicts.length) throw new Error(`The tria
 // ── Tenant contacts, past inspections and open tasks ──
 
 const contacts = units.filter(({ isActive, index }) => isActive && index !== 23 && index !== 24);
+const contactRow = (address, number, name) => `"${address}","${name}","021 000 ${100 + number}","tenant${number}@example.com",""`;
 await upload('tenantcontacts/import', 'demo.csv', [
-  'Property Address Full,Tenant Group Phone 1,Tenant Group Email,Tenant Group Lease Date Ended',
-  ...contacts.map(({ address, index }) => `"${address}","021 000 ${String(100 + index)}","tenant${index + 1}@example.com",""`),
+  'Property Address Full,Tenant Full Name,Tenant Group Phone 1,Tenant Group Email,Tenant Group Lease Date Ended',
+  // For some, nobody knows whose number it is.
+  ...contacts.map(({ address, index }) => contactRow(address, index + 1, index % 8 === 4 ? '' : `Sample Tenant ${index + 1}`)),
+  contactRow(units[11].address, 32, 'Sample Tenant 32'),
+  contactRow(units[25].address, 31, 'Sample Tenant 31'),
 ].join('\r\n'));
 
 for (const { id, index, isActive } of units) {
