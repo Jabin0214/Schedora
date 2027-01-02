@@ -1106,6 +1106,43 @@ div.lease-row-renewal {
   overflow-wrap: anywhere;
 }
 
+/* Holds the popups of its fields, see popupContainer.ts. */
+.ant-drawer-body {
+  position: relative;
+}
+
+/* Windows, lists, calendars and menus fade in where they stay. By default they grow for 0.2 seconds, so an
+   option or button that is clicked quickly moves away under the pointer and the click is lost. */
+@keyframes popup-appear {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+.ant-slide-up-enter-active,
+.ant-slide-up-appear-active,
+.ant-slide-down-enter-active,
+.ant-slide-down-appear-active,
+.ant-zoom-enter-active,
+.ant-zoom-appear-active,
+.ant-zoom-big-enter-active,
+.ant-zoom-big-appear-active,
+.ant-zoom-big-fast-enter-active,
+.ant-zoom-big-fast-appear-active {
+  animation-name: popup-appear !important;
+}
+
+/* They also start at size 0 for one moment, when a click would go to what is behind them. */
+.ant-slide-up-enter,
+.ant-slide-up-appear,
+.ant-slide-down-enter,
+.ant-slide-down-appear,
+.ant-zoom-big-enter,
+.ant-zoom-big-appear,
+.ant-zoom-big-fast-enter,
+.ant-zoom-big-fast-appear {
+  transform: none !important;
+}
+
 .contact-tenant {
   display: flex;
   align-items: center;

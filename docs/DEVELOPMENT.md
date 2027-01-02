@@ -59,6 +59,7 @@ Notes:
 
 - `scripts/e2e.sh` walks through the daily work (add, schedule, report, finish, history, delete, tenant import) in a browser, against a real backend and a real PostgreSQL database that it creates in a temporary folder and removes afterwards. It needs PostgreSQL's server programs (`brew install postgresql@16`) and a browser (`npx playwright install chromium`, once). It never reads `appsettings.local.json` or contacts the live database, Google or the AI provider.
 - The page layout is known only to `Frontend/e2e/app.ts` and the labels used in the tests. After a redesign, fix those rather than the checks on saved data.
+- A list, calendar or window must not move while it can be clicked: a click that starts on one place and ends on another is lost, and the form then saves without the choice. `popupContainer.ts` keeps lists inside their window, `popup-appear` in `App.css` lets them fade in without growing, and `e2e/forms.e2e.ts` checks both.
 - `npm run build` updates `Backend/wwwroot`.
 - Vite may warn that the main chunk is larger than 500 kB. That is currently expected and does not fail the build.
 

@@ -6,6 +6,7 @@ import { API_ENDPOINTS } from '../../config/api';
 import type { CombinedTask, Property } from '../../types/api';
 import { normalizeBillingPolicy } from '../../utils/billingPolicy';
 import { handleApiError } from '../../utils/errorHandler';
+import { sayNoChanges } from '../../utils/sayNoChanges';
 import { bySchedule } from '../../utils/taskOrder';
 import { DeactivatePropertyModal } from './DeactivatePropertyModal';
 
@@ -49,6 +50,11 @@ export const PropertyFormModal: React.FC<PropertyFormModalProps> = ({ property, 
   const handleOk = async () => {
     try {
       const values = await form.validateFields();
+      if (property && !form.isFieldsTouched()) {
+        sayNoChanges();
+        onClose();
+        return;
+      }
       setSubmitting(true);
       if (property && property.isActive !== false && values.isActive === false) {
         const res = await api.get<CombinedTask[]>(API_ENDPOINTS.inspectionTasks, { params: { includeInactive: true } });

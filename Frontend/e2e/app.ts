@@ -150,9 +150,13 @@ export async function typeTime(field: Locator, text: string) {
   await field.fill(text);
 }
 
+/** Opens the list of a select. On a phone its value lies over its input, so the click goes to the field around it. */
+export const openList = (field: Locator) =>
+  field.locator('xpath=ancestor-or-self::div[contains(concat(" ", @class, " "), " ant-select ")][1]').click();
+
 /** Picks an option of a dropdown by typing part of its name, or by its exact name. */
 export async function choose(page: Page, field: Locator, option: string, search = false) {
-  await field.click();
+  await openList(field);
   if (search) await field.fill(option);
   await page.locator('.ant-select-item-option').filter({ hasText: option }).click();
 }

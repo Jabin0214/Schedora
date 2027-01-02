@@ -9,6 +9,7 @@ import { API_ENDPOINTS } from '../../config/api';
 import type { TenantContact } from '../../types/api';
 import type { Tenancy } from '../../types/propertyHub';
 import { handleApiError } from '../../utils/errorHandler';
+import { sayNoChanges } from '../../utils/sayNoChanges';
 import { TENANCY_STATUSES } from '../properties/hubFields';
 import { splitTenancies, tenancyPeriod } from '../properties/tenancyText';
 
@@ -51,6 +52,11 @@ const ContactTenantModal: React.FC<ContactTenantProps & { onClose: () => void }>
   }, [contact.propertyId]);
 
   const save = async ({ tenancyId, tenantName }: Values) => {
+    if ((tenancyId ?? null) === contact.tenancyId && (tenantName || null) === contact.tenantName) {
+      sayNoChanges();
+      onClose();
+      return;
+    }
     setSaving(true);
     try {
       await api.put(`${API_ENDPOINTS.tenantContacts}/${contact.id}/tenant`, { tenancyId: tenancyId ?? null, tenantName: tenantName || null });

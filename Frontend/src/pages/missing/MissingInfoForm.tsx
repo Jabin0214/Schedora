@@ -6,6 +6,7 @@ import { propertyHub } from '../../api/propertyHub';
 import { modalStyles } from '../../components/modalStyles';
 import type { Building, BuildingUpdate, MissingInfo, PropertyDetailsUpdate, TenancyInput } from '../../types/propertyHub';
 import { handleApiError } from '../../utils/errorHandler';
+import { sayNoChanges } from '../../utils/sayNoChanges';
 import { toSaved } from '../properties/hubFields';
 import { hubInput } from '../properties/hubInput';
 import { fieldsOf, missingChanges } from './missingInfo';
@@ -49,6 +50,8 @@ export const MissingInfoForm: React.FC<MissingInfoFormProps> = ({ entry, field, 
         await save(entry, changes);
         message.success('Saved');
         onSaved();
+      } else {
+        sayNoChanges();
       }
       onNext();
     } catch (error) {
