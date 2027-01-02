@@ -104,7 +104,7 @@ export const ImportPropertyHubModal: React.FC<{ onClose: () => void }> = ({ onCl
           {result.saved ? <Button type="primary" onClick={onClose}>Close</Button> : (
             <>
               <Button type="text" className="modal-footer-start" onClick={reset} disabled={busy}>Choose another file</Button>
-              <Button type="primary" onClick={save} loading={busy} disabled={changes === 0}>{changes === 0 ? 'Nothing to import' : 'Import'}</Button>
+              <Button type="primary" onClick={save} disabled={busy || changes === 0}>{changes === 0 ? 'Nothing to import' : 'Import'}</Button>
             </>
           )}
         </div>
