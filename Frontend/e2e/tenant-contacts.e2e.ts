@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { Api, checkContactsCsv, chooseTaskAction, openPage } from './app';
+import { Api, checkContactsCsv, chooseTaskAction, nzTime, openPage, taskRow } from './app';
 
 let api: Api;
 test.beforeEach(async () => { api = await Api.open(); });
@@ -119,4 +119,27 @@ test('a number is shown with the tenant it belongs to, and an import keeps what 
   const left = page.locator('.property-contact').filter({ hasText: '+64 21 000 702' });
   await expect(left).toContainText('Former tenant');
   await expect(left).not.toContainText(bob);
+});
+
+test('the contact in lists has the name of the tenant, until the tenancy has ended @phone', async ({ page }) => {
+  const property = await api.addProperty('Summary');
+  const street = property.address.split(',')[0];
+  const tenancy = await api.addTenancy(property.id, { tenantNames: 'Ann Summary' });
+  await api.addContact(property.address, '021 000 731');
+  const [contact] = await api.contacts(property.id);
+  await api.send('PUT', `tenantcontacts/${contact.id}/tenant`, { tenancyId: tenancy.id });
+  await api.addTask(property.id, { scheduledAt: nzTime(0, '14:00').toISOString() });
+
+  const check = async (text: string) => {
+    await page.goto('/properties');
+    await page.getByPlaceholder(/Search/).first().fill(street);
+    await expect(page.locator('.property-row').filter({ hasText: street }).locator('.property-row-contact')).toHaveText(text);
+    await page.goto('/tasks');
+    await taskRow(page, property.address).locator('.task-street').click();
+    await expect(page.locator('.task-tenant')).toContainText(text);
+  };
+  await openPage(page, '/tasks');
+  await check('Ann Summary · 021 000 731');
+  await api.updateTenancy(tenancy.id, { status: 'Ended' });
+  await check('Former tenant');
 });

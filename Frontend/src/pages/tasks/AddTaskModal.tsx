@@ -204,9 +204,9 @@ export const AddTaskModal: React.FC<AddTaskModalProps> = ({
               {selectedProperty?.tenantContactSummary ? (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <Space size={8} wrap>
-                    <Tag color="blue" style={tagStyle}>
-                      {selectedProperty.tenantContactCount ?? 1}
-                    </Tag>
+                    {!!selectedProperty.tenantContactCount && (
+                      <Tag color="blue" style={tagStyle}>{selectedProperty.tenantContactCount}</Tag>
+                    )}
                     <span style={{ color: '#37352F', fontSize: '13px', fontWeight: 500 }}>
                       {selectedProperty.tenantContactSummary}
                     </span>
