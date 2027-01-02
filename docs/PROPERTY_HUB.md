@@ -97,6 +97,40 @@ In a `PUT`, a field that is left out keeps its saved value and `null` clears it.
 
 `GET /api/properties` also returns `leaseEnds`, the end dates of all active tenancies, earliest first, and `nextInspectionAt`, the earliest scheduled open task.
 
+## Import
+
+`POST /api/property-hub/preview` and `POST /api/property-hub/import` take one JSON file as the form field `file` and answer with the same summary. The preview stores nothing. The import works everything out again and stores it in one transaction: all or nothing.
+
+```json
+{
+  "version": 1,
+  "generatedOn": "2027-01-02",
+  "palaceListDate": "2026-12-20",
+  "palaceContactsDate": "2026-12-20",
+  "buildings": [
+    { "streetAddress": "10 Example Street", "name": "Example Tower", "hotWater": "Gas", "source": "Example file" }
+  ],
+  "propertyDetails": [
+    { "propertyAddress": "1A/10 Example Street", "buildingStreetAddress": "10 Example Street", "unitNumber": "1A", "chattels": "Oven\nFridge" }
+  ],
+  "tenancies": [
+    { "propertyAddress": "1A/10 Example Street", "subUnit": "Unit 1", "startDate": "2026-04-05", "endDate": "2027-04-04", "status": "Active", "weeklyRent": 500.5 }
+  ]
+}
+```
+
+- Any other `version` is refused. Each list may be missing. The dates at the top are only repeated in the answer.
+- The other fields are the columns above in camelCase, without `id`, `propertyId`, `buildingId`, `streetAddressKey` and `updatedAt`. Dates are `yyyy-MM-dd`, enums their English names. A field that is missing, null or blank means "not provided" and never clears anything. Unknown fields are reported and left out.
+- Addresses have to be the same after `NormalizeAddress`. Nothing is guessed. When two properties have the address, the managed one is used if there is exactly one.
+- A building is recognised by `streetAddress`. `buildingStreetAddress` is optional; a stand-alone house has none.
+- A tenancy is recognised by the property, `subUnit` and `startDate`. Without a start date it only counts as the same when exactly one saved tenancy of that property and `subUnit` has no start date either. If there are only others, it is left for checking by hand.
+- Only empty fields of saved records are filled. A different saved value is kept and listed under `conflicts`. `unitType`, `status` and `renewalStatus` always have a value, so on a saved record a difference is a conflict.
+- Entries that name the same thing twice in one file are all left out.
+
+In the answer each list has `total`, `new`, `filled`, `unchanged` and `skipped`. `problems` names the list, the row (from 1), the address and the reason; `rowSkipped` is false when only a part of the row was left out. Importing the same file again changes nothing.
+
+Files hold private information: keep them out of every repository.
+
 ## MCP tools
 
 `Backend/Mcp/PropertyHubMcpTools.cs` uses the same services. Assistants often send null for a parameter they do not use, so there null means "left out", and emptying a field takes its name in `clearFields`. Updates return the changed fields with their values before and after. There is no delete tool.

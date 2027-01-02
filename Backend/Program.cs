@@ -35,6 +35,7 @@ builder.Services.AddHttpClient<IAiTaskDraftExtractor, AiTaskDraftExtractor>();
 builder.Services.AddScoped<IBuildingService, BuildingService>();
 builder.Services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
 builder.Services.AddScoped<ITenancyService, TenancyService>();
+builder.Services.AddScoped<IPropertyHubImportService, PropertyHubImportService>();
 builder.Services.AddHostedService<DailySyncBackgroundService>();
 
 // 3. 允许跨域 (CORS) - 允许前端访问
