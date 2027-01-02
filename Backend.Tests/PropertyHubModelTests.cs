@@ -89,12 +89,12 @@ public class PropertyHubModelTests
     }
 
     [Theory]
-    [InlineData("""{"status":null}""")]
-    [InlineData("""{"status":1}""")]
-    [InlineData("""{"status":"Unknown"}""")]
-    [InlineData("""{"endDate":"04/04/2027"}""")]
-    public void InputRejectsInvalidValues(string json) =>
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<TenancyInputDto>(json, Web));
+    [InlineData("""{"status":null}""", "$.status")]
+    [InlineData("""{"status":1}""", "$.status")]
+    [InlineData("""{"status":"Unknown"}""", "$.status")]
+    [InlineData("""{"endDate":"04/04/2027"}""", "$.endDate")]
+    public void InputRejectsInvalidValuesAndNamesTheField(string json, string path) =>
+        Assert.Equal(path, Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<TenancyInputDto>(json, Web)).Path);
 
     [Fact]
     public void OutputUsesEnumNamesAndPlainDates()

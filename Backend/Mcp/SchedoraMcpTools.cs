@@ -5,6 +5,7 @@ using InspectionApi.Data;
 using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
 using InspectionApi.Services;
+using InspectionApi.Services.PropertyHub;
 using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -26,17 +27,23 @@ public sealed class SchedoraMcpTools
     private readonly IInspectionTaskService _tasks;
     private readonly IReportService _reports;
     private readonly IAiInspectionService _ai;
+    private readonly IPropertyDetailsService _details;
+    private readonly ITenancyService _tenancies;
 
     public SchedoraMcpTools(
         AppDbContext db,
         IInspectionTaskService tasks,
         IReportService reports,
-        IAiInspectionService ai)
+        IAiInspectionService ai,
+        IPropertyDetailsService details,
+        ITenancyService tenancies)
     {
         _db = db;
         _tasks = tasks;
         _reports = reports;
         _ai = ai;
+        _details = details;
+        _tenancies = tenancies;
     }
 
     // ─── Properties ─────────────────────────────────────────────
@@ -94,7 +101,7 @@ public sealed class SchedoraMcpTools
     }
 
     [McpServerTool(Name = "get_property", Title = "Get property details", ReadOnly = true, OpenWorld = false)]
-    [Description("Full information page for one property: billing policy, condition notes, tenant contacts, open inspection tasks and recent inspection history.")]
+    [Description("Full information page for one property: billing policy, condition notes, room details (keys, access, utilities, building), current tenancies, tenant contacts, open inspection tasks and recent inspection history. Past tenancies are in list_tenancies.")]
     public async Task<object> GetProperty(
         [Description("Property id from search_properties.")] int propertyId,
         [Description("How many recent inspection records to include (default 10).")] int historyLimit = 10,
@@ -121,6 +128,8 @@ public sealed class SchedoraMcpTools
             .Take(ClampLimit(historyLimit))
             .ToListAsync(cancellationToken);
 
+        var tenancies = await _tenancies.GetForPropertyAsync(propertyId, cancellationToken) ?? [];
+
         return new
         {
             property.Id,
@@ -130,6 +139,9 @@ public sealed class SchedoraMcpTools
             property.PropertyCondition,
             BillingPolicy = property.BillingPolicy.ToString(),
             BillingPolicyDescription = DescribeBillingPolicy(property.BillingPolicy),
+            // UpdatedAt is null when nothing has been recorded yet.
+            Details = await _details.GetAsync(propertyId, cancellationToken),
+            CurrentTenancies = tenancies.Where(t => t.Status == TenancyStatus.Active),
             TenantContacts = property.TenantContacts
                 .OrderBy(c => c.IsFormer)
                 .ThenBy(c => c.Id)

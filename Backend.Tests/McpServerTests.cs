@@ -1,13 +1,16 @@
 using InspectionApi.Data;
 using InspectionApi.Mcp;
 using InspectionApi.Models;
+using InspectionApi.Models.DTOs;
 using InspectionApi.Services;
+using InspectionApi.Services.PropertyHub;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
+using ModelContextProtocol.Server;
 using System.Text.Json;
 
 namespace Backend.Tests;
@@ -249,6 +252,148 @@ public class McpServerTests
         await Assert.ThrowsAsync<McpException>(() => tools.UpdateTask(id, waitUntil: "next week"));
     }
 
+    private static Dictionary<string, McpServerTool> RegisteredTools()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMcpServer().WithTools<SchedoraMcpTools>().WithTools<PropertyHubMcpTools>();
+        return services.BuildServiceProvider().GetServices<McpServerTool>().ToDictionary(t => t.ProtocolTool.Name);
+    }
+
+    private static string Parameters(McpServerTool tool) =>
+        string.Join(",", tool.ProtocolTool.InputSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name));
+
+    [Fact]
+    public void OriginalToolsKeepTheirNamesAndParameters()
+    {
+        var tools = RegisteredTools();
+        var expected = new Dictionary<string, string>
+        {
+            ["search_properties"] = "query,limit,includeInactive",
+            ["get_property"] = "propertyId,historyLimit",
+            ["list_task_types"] = "",
+            ["list_tasks"] = "fromDate,toDate,propertyId,includeUnscheduled",
+            ["create_task"] = "propertyId,typeId,scheduledAt,isBillable,notes,waitUntil",
+            ["update_task"] = "taskId,scheduledAt,clearSchedule,typeId,isBillable,notes,propertyId,waitUntil",
+            ["complete_task"] = "taskId,executionDate,parkingFee",
+            ["delete_task"] = "taskId",
+            ["list_inspection_history"] = "fromDate,toDate,propertyId,addressQuery,limit",
+            ["get_payroll_report"] = "fromDate,toDate",
+            ["search_tenant_contacts"] = "query,limit",
+            ["polish_inspection_notes"] = "notes,address,inspectionType,isBillable,outputMode",
+        };
+
+        foreach (var (name, parameters) in expected)
+            Assert.Equal(parameters, Parameters(tools[name]));
+    }
+
+    [Fact]
+    public void PropertyHubToolsSayWhetherTheyWriteAndNoneDeletes()
+    {
+        var readOnly = new[] { "search_buildings", "get_building", "list_tenancies", "list_expiring_tenancies" };
+        var writing = new[] { "update_building", "update_property_details", "create_tenancy", "update_tenancy" };
+        var tools = RegisteredTools();
+
+        Assert.Equal(12 + readOnly.Length + writing.Length, tools.Count);
+        Assert.All(readOnly, name => Assert.True(tools[name].ProtocolTool.Annotations!.ReadOnlyHint));
+        Assert.All(writing, name => Assert.NotEqual(true, tools[name].ProtocolTool.Annotations!.ReadOnlyHint));
+        Assert.Equal(new[] { "delete_task" }, tools.Keys.Where(name => name.Contains("delete") || name.Contains("remove")));
+    }
+
+    [Theory]
+    [InlineData("update_building", typeof(BuildingInputDto))]
+    [InlineData("update_property_details", typeof(PropertyDetailsInputDto))]
+    [InlineData("update_tenancy", typeof(TenancyInputDto))]
+    [InlineData("create_tenancy", typeof(TenancyInputDto))]
+    public void WritingToolsCoverEveryField(string tool, Type input)
+    {
+        var parameters = Parameters(RegisteredTools()[tool]).Split(',');
+        Assert.All(input.GetProperties(), p => Assert.Contains(JsonNamingPolicy.CamelCase.ConvertName(p.Name), parameters));
+    }
+
+    [Fact]
+    public async Task UpdatesChangeOnlyGivenFieldsAndReturnBeforeAndAfter()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var property = new Property { Address = "1A/10 Example Street" };
+        var building = new Building { StreetAddress = "10 Example Street", HotWater = "Gas", Notes = "Old" };
+        db.AddRange(property, building);
+        await db.SaveChangesAsync();
+        var tools = provider.GetRequiredService<PropertyHubMcpTools>();
+
+        var result = Serialize(await tools.UpdateBuilding(building.Id, hotWater: "Electric", clearFields: ["notes"]));
+        Assert.Equal(
+            """[{"Field":"hotWater","Before":"Gas","After":"Electric"},{"Field":"notes","Before":"Old","After":null}]""",
+            result.GetProperty("Changes").GetRawText());
+        Assert.Equal("10 Example Street", building.StreetAddress);
+
+        result = Serialize(await tools.UpdatePropertyDetails(property.Id, buildingId: building.Id, unitType: "Carpark"));
+        Assert.Equal(
+            $$"""[{"Field":"buildingId","Before":null,"After":{{building.Id}}},{"Field":"unitType","Before":"Room","After":"Carpark"}]""",
+            result.GetProperty("Changes").GetRawText());
+
+        var tenancy = Assert.IsType<TenancyDto>(await tools.CreateTenancy(
+            property.Id, tenantNames: "Tenant A", endDate: "2027-04-04", weeklyRent: 500.5m, status: "Active"));
+        result = Serialize(await tools.UpdateTenancy(tenancy.Id, renewalStatus: "Waiting"));
+        Assert.Equal("""[{"Field":"renewalStatus","Before":"NotAsked","After":"Waiting"}]""", result.GetProperty("Changes").GetRawText());
+        Assert.Equal(0, Serialize(await tools.UpdateTenancy(tenancy.Id)).GetProperty("Changes").GetArrayLength());
+        var saved = await db.Tenancies.AsNoTracking().SingleAsync();
+        Assert.Equal(("Tenant A", new DateOnly(2027, 4, 4), 500.5m), (saved.TenantNames, saved.EndDate!.Value, saved.WeeklyRent!.Value));
+    }
+
+    [Fact]
+    public async Task PropertyHubToolsExplainWrongInput()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var property = new Property { Address = "1A/10 Example Street" };
+        db.Properties.Add(property);
+        await db.SaveChangesAsync();
+        var tools = provider.GetRequiredService<PropertyHubMcpTools>();
+        async Task Fails(string message, Func<Task> call) =>
+            Assert.Contains(message, (await Assert.ThrowsAsync<McpException>(call)).Message);
+
+        await Fails("status", () => tools.CreateTenancy(property.Id, status: "Finished"));
+        await Fails("endDate", () => tools.CreateTenancy(property.Id, endDate: "4/4/2027"));
+        await Fails("before the start", () => tools.CreateTenancy(property.Id, startDate: "2027-04-04", endDate: "2027-04-03"));
+        await Fails("Property 999", () => tools.CreateTenancy(999));
+        await Fails("Property 999", () => tools.ListTenancies(999));
+        await Fails("Building 999", () => tools.GetBuilding(999));
+        await Fails("Tenancy 999", () => tools.UpdateTenancy(999, notes: "x"));
+        await Fails("not a field", () => tools.UpdatePropertyDetails(property.Id, clearFields: ["propertyId"]));
+        await Fails("both", () => tools.UpdatePropertyDetails(property.Id, carpark: "12", clearFields: ["carpark"]));
+        await Fails("unitType", () => tools.UpdatePropertyDetails(property.Id, clearFields: ["unitType"]));
+        await Fails("days", () => tools.ListExpiringTenancies(-1));
+        Assert.Empty(db.Tenancies);
+        Assert.Empty(db.PropertyDetails);
+    }
+
+    [Fact]
+    public async Task GetPropertyIncludesDetailsAndEveryActiveTenancy()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var property = new Property { Address = "1A/10 Example Street" };
+        db.Properties.Add(property);
+        await db.SaveChangesAsync();
+        db.AddRange(
+            new PropertyDetails { PropertyId = property.Id, DoorKeys = "2 keys", Building = new Building { StreetAddress = "10 Example Street", Power = "Own meter" } },
+            new Tenancy { PropertyId = property.Id, TenantNames = "Tenant A", Status = TenancyStatus.Active },
+            new Tenancy { PropertyId = property.Id, TenantNames = "Tenant B", Status = TenancyStatus.Active },
+            new Tenancy { PropertyId = property.Id, TenantNames = "Tenant Z", Status = TenancyStatus.Ended });
+        await db.SaveChangesAsync();
+
+        var result = Serialize(await provider.GetRequiredService<SchedoraMcpTools>().GetProperty(property.Id));
+        Assert.Equal("2 keys", result.GetProperty("Details").GetProperty("DoorKeys").GetString());
+        Assert.Equal("Own meter", result.GetProperty("Details").GetProperty("Building").GetProperty("Power").GetString());
+        Assert.Equal(2, result.GetProperty("CurrentTenancies").GetArrayLength());
+
+        var hub = provider.GetRequiredService<PropertyHubMcpTools>();
+        Assert.Equal(3, Serialize(await hub.ListTenancies(property.Id)).GetProperty("Count").GetInt32());
+        Assert.Equal(1, Serialize(await hub.SearchBuildings("example st")).GetProperty("Total").GetInt32());
+    }
+
     private static IConfiguration Config(Dictionary<string, string?> values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
@@ -264,7 +409,11 @@ public class McpServerTests
         services.AddScoped<IInspectionTaskService, InspectionTaskService>();
         services.AddScoped<IReportService, ReportService>();
         services.AddSingleton<IAiInspectionService, UnavailableAiService>();
+        services.AddScoped<IBuildingService, BuildingService>();
+        services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
+        services.AddScoped<ITenancyService, TenancyService>();
         services.AddScoped<SchedoraMcpTools>();
+        services.AddScoped<PropertyHubMcpTools>();
         return services.BuildServiceProvider();
     }
 

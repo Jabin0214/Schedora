@@ -96,3 +96,7 @@ In a `PUT`, a field that is left out keeps its saved value and `null` clears it.
 "Today" is the calendar day in `Pacific/Auckland`. `days` is 0 to 366; a tenancy ending today has `daysLeft` 0.
 
 `GET /api/properties` also returns `leaseEnds`, the end dates of all active tenancies, earliest first, and `nextInspectionAt`, the earliest scheduled open task.
+
+## MCP tools
+
+`Backend/Mcp/PropertyHubMcpTools.cs` uses the same services. Assistants often send null for a parameter they do not use, so there null means "left out", and emptying a field takes its name in `clearFields`. Updates return the changed fields with their values before and after. There is no delete tool.

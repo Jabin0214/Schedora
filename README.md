@@ -423,7 +423,7 @@ bearer_token_env_var = "SCHEDORA_MCP_KEY"
 | Tool | What it does |
 | --- | --- |
 | `search_properties` | Find properties by address fragment; returns ids, billing policy, open task count, last inspection |
-| `get_property` | One property's details, tenant contacts, open tasks and recent inspections |
+| `get_property` | One property's details, keys, utilities, building, current tenancies, tenant contacts, open tasks and recent inspections |
 | `list_task_types` | Task type ids (Move In, Move Out, Routine, ...) |
 | `list_tasks` | Open inspection tasks, filtered by NZ date range and/or property |
 | `create_task` | Schedule an inspection (synced to Google Calendar like the web app) |
@@ -434,6 +434,14 @@ bearer_token_env_var = "SCHEDORA_MCP_KEY"
 | `get_payroll_report` | Charged inspections, work units and parking fees for a period |
 | `search_tenant_contacts` | Tenant phone, email and lease end by address, phone or email |
 | `polish_inspection_notes` | Turn rough notes into the standard NZ inspection wording |
+| `search_buildings` | Find buildings by name, address, suburb or body corporate number |
+| `get_building` | One building with its utilities, access, manager and units |
+| `update_building` | Change building information; only the fields passed change |
+| `update_property_details` | Change keys, access, unit details, chattels or the building of a property |
+| `list_tenancies` | All tenancies of a property, including past ones |
+| `create_tenancy` | Add a tenancy to a property |
+| `update_tenancy` | Change a tenancy, such as its renewal answer or status |
+| `list_expiring_tenancies` | Active tenancies that end soon or have passed their end date |
 
 Dates and times without an offset are treated as New Zealand local time (`Pacific/Auckland`), and all returned times are in NZ time. Writes go through the same services as the web app, so validation and Google sync behave the same.
 
