@@ -1,5 +1,5 @@
 import dayjs, { type Dayjs } from 'dayjs';
-import type { ActiveTenancy, PropertyDetails, Tenancy, TenancyInput } from '../../types/propertyHub';
+import type { ActiveTenancy, ExpiringTenancy, PropertyDetails, Tenancy, TenancyInput } from '../../types/propertyHub';
 
 export const formatDay = (date: string) => dayjs(date).format('D MMM YYYY');
 
@@ -44,6 +44,32 @@ export function leaseEndNotice(endDate: string | null, now: Dayjs = dayjs()): { 
   if (!endDate) return null;
   const days = dayjs(endDate).diff(now.startOf('day'), 'day');
   return days > 90 ? null : { text: daysLeftText(days), overdue: days < 0 };
+}
+
+/**
+ * When notice that a fixed term will not be renewed is given: between 90 and 21 days before it ends.
+ * A reminder of how the office works, not legal advice.
+ */
+export const NOTICE_DAYS = { earliest: 90, latest: 21 };
+
+/**
+ * The last day to give notice, and how many days are left for it: negative once it has passed.
+ * Null without a start date, for a term under 90 days, and when the next tenancy is recorded already.
+ */
+export function noticeDeadline(
+  { startDate, endDate, daysLeft, nextTenancyStart }: Pick<ExpiringTenancy, 'startDate' | 'endDate' | 'daysLeft' | 'nextTenancyStart'>,
+): { date: string; daysLeft: number } | null {
+  if (!startDate || !endDate || nextTenancyStart) return null;
+  // Both the first and the last day belong to the term.
+  if (dayjs(endDate).diff(dayjs(startDate), 'day') + 1 < NOTICE_DAYS.earliest) return null;
+  return { date: dayjs(endDate).subtract(NOTICE_DAYS.latest, 'day').format('YYYY-MM-DD'), daysLeft: daysLeft - NOTICE_DAYS.latest };
+}
+
+/** Notice can still be given, and nobody has decided yet whether to renew. */
+export function needsDecision(tenancy: ExpiringTenancy): boolean {
+  const deadline = noticeDeadline(tenancy);
+  return !!deadline && deadline.daysLeft >= 0 && tenancy.daysLeft <= NOTICE_DAYS.earliest
+    && (tenancy.renewalStatus === 'NotAsked' || tenancy.renewalStatus === 'Waiting');
 }
 
 export const formatMoney = (amount: number) =>

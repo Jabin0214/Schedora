@@ -1,8 +1,8 @@
 import dayjs from 'dayjs';
-import { describe, expect, it } from 'vitest';
-import type { PropertyDetails, Tenancy } from '../../types/propertyHub';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ExpiringTenancy, PropertyDetails, Tenancy } from '../../types/propertyHub';
 import { BUILDING_FIELDS, changedFields, conflictingFields, TENANCY_FIELDS, toFormValues } from './hubFields';
-import { continuedTenancy, formatMoney, leaseEndNotice, paymentReference, splitTenancies, tenancyPeriod } from './tenancyText';
+import { continuedTenancy, formatMoney, leaseEndNotice, needsDecision, noticeDeadline, paymentReference, splitTenancies, tenancyPeriod } from './tenancyText';
 
 const tenancy = (values: Partial<Tenancy>): Tenancy => ({
   id: 1, propertyId: 1, subUnit: null, tenantNames: 'Tenant A', startDate: '2026-04-05', endDate: '2027-04-04', weeks: 52,
@@ -47,6 +47,40 @@ describe('continuedTenancy', () => {
       tenantNames: 'Tenant A', subUnit: 'Unit 1', weeklyRent: 500.5, startDate: '2027-03-01', status: 'Active', renewalStatus: 'NotAsked',
     });
     expect(continuedTenancy(tenancy({ endDate: null })).startDate).toBeNull();
+  });
+});
+
+describe('notice that a tenancy will not be renewed', () => {
+  const expiring = (values: Partial<ExpiringTenancy> = {}): ExpiringTenancy =>
+    ({ ...tenancy({}), propertyAddress: '1 Example Street', daysLeft: 60, nextTenancyStart: null, ...values });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['Pacific/Auckland', 'UTC', 'America/Los_Angeles'])('is due 21 calendar days before the end, also across daylight saving (%s)', zone => {
+    vi.stubEnv('TZ', zone);
+    expect(new Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
+    const due = (endDate: string) => noticeDeadline(expiring({ endDate }))?.date;
+    // New Zealand changes its clocks on 4 April and 26 September 2027.
+    expect(['2027-04-03', '2027-04-04', '2027-04-05', '2027-04-25', '2027-09-26', '2027-10-17'].map(due))
+      .toEqual(['2027-03-13', '2027-03-14', '2027-03-15', '2027-04-04', '2027-09-05', '2027-09-26']);
+    const term = (startDate: string, endDate: string) => noticeDeadline(expiring({ startDate, endDate })) !== null;
+    expect([term('2027-02-01', '2027-05-01'), term('2027-02-01', '2027-04-30')], '90 and 89 days, over the end').toEqual([true, false]);
+    expect([term('2027-08-01', '2027-10-29'), term('2027-08-01', '2027-10-28')], '90 and 89 days, over the start').toEqual([true, false]);
+  });
+
+  it('counts the days left for it', () => {
+    expect([28, 21, 20].map(daysLeft => noticeDeadline(expiring({ daysLeft }))?.daysLeft)).toEqual([7, 0, -1]);
+  });
+
+  it('is not shown without a start date or when the next tenancy is recorded', () => {
+    expect(noticeDeadline(expiring({ startDate: null }))).toBeNull();
+    expect(noticeDeadline(expiring({ nextTenancyStart: '2027-04-06' }))).toBeNull();
+  });
+
+  it('needs a decision only inside the period and while the renewal is open', () => {
+    expect([91, 90, 21, 20, -1].map(daysLeft => needsDecision(expiring({ daysLeft })))).toEqual([false, true, true, false, false]);
+    expect((['NotAsked', 'Waiting', 'Renewing', 'NotRenewing'] as const).map(renewalStatus => needsDecision(expiring({ renewalStatus }))))
+      .toEqual([true, true, false, false]);
+    expect(needsDecision(expiring({ nextTenancyStart: '2027-04-06' }))).toBe(false);
   });
 });
 

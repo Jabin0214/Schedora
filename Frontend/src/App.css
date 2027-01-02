@@ -1276,6 +1276,11 @@ div.lease-row-renewal {
     grid-area: 1 / 2;
   }
 
+  /* So that the last of four choices still fits next to the page margin. */
+  .list-filters .ant-segmented-item-label {
+    padding-inline: 8px;
+  }
+
   .lease-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

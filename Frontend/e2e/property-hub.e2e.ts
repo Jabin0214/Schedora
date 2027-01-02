@@ -195,6 +195,30 @@ test('a renewal without a new tenancy can be taken off the list', async ({ page 
   expect(await api.tenancies(property.id)).toMatchObject([{ id: old.id, status: 'Ended' }]);
 });
 
+test('the lease expiry page says by when to give notice and what needs a decision @phone', async ({ page }) => {
+  const property = await api.addProperty('Deadline');
+  const add = (name: string, daysLeft: number, more = {}) =>
+    api.addTenancy(property.id, { tenantNames: `${name} ${property.id}`, subUnit: name, startDate: day(-300), endDate: day(daysLeft), ...more });
+  await add('Calm', 60);
+  await add('Urgent', 28, { renewalStatus: 'Waiting' });
+  await add('Missed', 20);
+  await add('Decided', 40, { renewalStatus: 'NotRenewing' });
+  await add('Short', 50, { startDate: day(-20) });
+  const row = (name: string) => leaseRow(page, `${name} ${property.id}`);
+
+  await openPage(page, '/lease-expiry');
+  await expect(row('Calm')).toContainText(`Notice by ${shown(39)}`);
+  await expect(row('Urgent').locator('.ant-tag-orange')).toHaveText([`Ends in 28 days`, `Notice by ${shown(7)}`]);
+  await expect(row('Missed')).toContainText('Notice period passed');
+  await expect(row('Decided')).toContainText(`Notice by ${shown(19)}`);
+  await expect(row('Short')).not.toContainText('Notice');
+
+  await page.getByText('Needs a decision', { exact: true }).click();
+  await expect(leaseRow(page, property.address).locator('.task-area')).toHaveText(['Urgent', 'Calm']);
+  await choose(page, row('Calm').getByRole('combobox'), 'Not renewing');
+  await expect(row('Calm')).toHaveCount(0);
+});
+
 test('the lease expiry page shows every tenant phone and the next tenant', async ({ page }) => {
   const property = await api.addProperty('Handover');
   await api.addContact(property.address, '021 000 711 / 021 000 712');
