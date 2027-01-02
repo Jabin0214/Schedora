@@ -16,7 +16,7 @@ export PATH="/opt/homebrew/opt/libpq/bin:/usr/local/opt/libpq/bin:/opt/homebrew/
 REQUIRED_TABLES="Properties TenantContacts InspectionTasks InspectionRecords Workflows WorkflowChecklistItems TaskTypes TemplateInspectionTypes GeneralTemplates SystemSettings"
 # Databases last started by an older version do not have these yet. In the order they were added, those added
 # together joined by a comma: once one exists, the others of its group and all earlier groups have to be there.
-NEWER_TABLES="Buildings,PropertyDetails,Tenancies Records"
+NEWER_TABLES="Buildings,PropertyDetails,Tenancies Records Documents"
 
 usage() {
   cat <<'EOF'

@@ -290,7 +290,7 @@ public class McpServerTests
     [Fact]
     public void PropertyHubToolsSayWhetherTheyWriteAndNoneDeletes()
     {
-        var readOnly = new[] { "search_buildings", "get_building", "list_tenancies", "list_expiring_tenancies", "search_records", "get_record" };
+        var readOnly = new[] { "search_buildings", "get_building", "list_tenancies", "list_expiring_tenancies", "search_records", "get_record", "search_documents" };
         var writing = new[] { "update_building", "update_property_details", "create_tenancy", "update_tenancy", "save_record" };
         var tools = RegisteredTools();
 
@@ -442,6 +442,7 @@ public class McpServerTests
         services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
         services.AddScoped<ITenancyService, TenancyService>();
         services.AddScoped<IRecordService, RecordService>();
+        services.AddScoped<IDocumentService, DocumentService>();
         services.AddScoped<SchedoraMcpTools>();
         services.AddScoped<PropertyHubMcpTools>();
         return services.BuildServiceProvider();

@@ -256,4 +256,44 @@ namespace InspectionApi.Models.DTOs
     {
         public Optional<DateTimeOffset?> ExpectedUpdatedAt { get; set; }
     }
+
+    public class DocumentFilter
+    {
+        /// <summary>Words that all have to be in the title or the path.</summary>
+        public string? Query { get; set; }
+        public DocumentKind? Kind { get; set; }
+        /// <summary>Only documents of the building itself.</summary>
+        public int? BuildingId { get; set; }
+        /// <summary>Documents of the property, of its tenancies and of its building.</summary>
+        public int? PropertyId { get; set; }
+        public int? TenancyId { get; set; }
+    }
+
+    /// <summary>Where a file is kept. The file itself is not in Schedora.</summary>
+    public class DocumentDto
+    {
+        public int Id { get; set; }
+        public int? BuildingId { get; set; }
+        public int? PropertyId { get; set; }
+        public int? TenancyId { get; set; }
+        /// <summary>The name or address of the building or property.</summary>
+        public string? BelongsTo { get; set; }
+        public DocumentKind Kind { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string FilePath { get; set; } = string.Empty;
+        public DateOnly? DocumentDate { get; set; }
+        public string? Source { get; set; }
+        public DateOnly? VerifiedOn { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; }
+    }
+
+    /// <summary>An entry of an import, next to its path and what it belongs to.</summary>
+    public class DocumentInputDto : IPropertyHubInput
+    {
+        public Optional<DocumentKind> Kind { get; set; }
+        public Optional<string?> Title { get; set; }
+        public Optional<DateOnly?> DocumentDate { get; set; }
+        public Optional<string?> Source { get; set; }
+        public Optional<DateOnly?> VerifiedOn { get; set; }
+    }
 }

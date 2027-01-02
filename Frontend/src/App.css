@@ -818,6 +818,16 @@
   border-bottom: 1px solid var(--n-border);
 }
 
+.hub-document {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--n-border);
+  overflow-wrap: anywhere;
+}
+
+.hub-document .due-address {
+  margin-right: 8px;
+}
+
 .hub-record-head {
   display: block;
   width: 100%;
@@ -1413,9 +1423,15 @@ div.lease-row-renewal {
   }
 
   .detail-action .ant-btn,
+  .hub-record-actions .ant-btn,
   .tenancy-head .ant-btn {
     min-height: 40px;
     min-width: 56px;
+  }
+
+  .hub-document .ant-typography-copy {
+    padding: 10px 14px;
+    margin: -10px 0;
   }
 
   .property-columns {

@@ -13,6 +13,7 @@ namespace InspectionApi.Models.DTOs
         public PropertyHubImportCountsDto PropertyDetails { get; set; } = new();
         public PropertyHubImportCountsDto Tenancies { get; set; } = new();
         public PropertyHubImportCountsDto Records { get; set; } = new();
+        public PropertyHubImportCountsDto Documents { get; set; } = new();
         public List<PropertyHubImportProblemDto> Problems { get; set; } = new();
         /// <summary>Saved values that were replaced because they were chosen.</summary>
         public int Taken { get; set; }
@@ -33,7 +34,7 @@ namespace InspectionApi.Models.DTOs
 
     public class PropertyHubImportProblemDto
     {
-        /// <summary>buildings, propertyDetails, tenancies or records.</summary>
+        /// <summary>buildings, propertyDetails, tenancies, records or documents.</summary>
         public string List { get; set; } = string.Empty;
         /// <summary>Position in that list, from 1.</summary>
         public int Row { get; set; }

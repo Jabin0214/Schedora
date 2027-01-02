@@ -1,6 +1,6 @@
 # Property hub
 
-Buildings, room details, tenancies, and notes and rules, next to the inspection features. This is the contract shared by the API, the web pages, the MCP tools and the import.
+Buildings, room details, tenancies, notes and rules, and a catalogue of files, next to the inspection features. This is the contract shared by the API, the web pages, the MCP tools and the import.
 
 The code that holds it:
 
@@ -87,6 +87,19 @@ Notes, rules and explanations: one topic, one row.
 | `IsArchived` | boolean | In place of deleting. Archived records are left out of lists and searches unless asked for |
 | `CreatedAt` | timestamp | |
 
+### Documents
+
+A catalogue of agreements and other files: where each one is kept. The files and their contents are never stored here, because they hold birthdays and identity document numbers.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `Id` | integer | |
+| `BuildingId`, `PropertyId`, `TenancyId` | integer | What it belongs to: exactly one of them. What has documents cannot be deleted |
+| `Kind` | 50, by name | `Tenancy`, `Renewal`, `Bond`, `Rules`, `Registration`, `Report`, `Letter` or `Other` (default) |
+| `Title` | 300 | Required |
+| `FilePath` | 500 | Required, unique. Relative path, with the same rule as `DocumentPath`. Kept as it is, with Chinese characters, spaces and `#` |
+| `DocumentDate` | date | |
+
 ## API
 
 All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the English names above; numbers are rejected.
@@ -108,6 +121,7 @@ All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the Engli
 | GET | `/api/records/{id}` | | `RecordDto` |
 | POST | `/api/records` | `RecordInputDto` | `RecordDto` |
 | PUT | `/api/records/{id}` | `RecordUpdateDto` | `RecordDto` |
+| GET | `/api/documents?query=&kind=&buildingId=&propertyId=&tenancyId=` | | `DocumentDto[]`, the newest first. `query` looks in the title and the path; `propertyId` works as for records. Entries are only added and changed by the import |
 
 Every word of `query` has to be in the title, the text or the category; those with a word in the title come first. `propertyId` gives the records of the property, of its tenancies and of its building; `buildingId` only those of the building itself. To move a record, set the old link to `null` in the same `PUT`.
 
@@ -150,6 +164,9 @@ On the Config page, "Import file" shows the preview first and imports after a se
   ],
   "records": [
     { "sourceKey": "rules/example-tower.md#moving", "buildingStreetAddress": "10 Example Street", "category": "Rules", "title": "Moving in and out", "body": "Book the lift **two days** ahead." }
+  ],
+  "documents": [
+    { "path": "Agreements/1A Example Street/Agreement 2026.pdf", "propertyAddress": "1A/10 Example Street", "kind": "Tenancy", "title": "Agreement 2026", "documentDate": "2026-04-01" }
   ]
 }
 ```
@@ -160,6 +177,7 @@ On the Config page, "Import file" shows the preview first and imports after a se
 - A building is recognised by `streetAddress`. `buildingStreetAddress` is optional; a stand-alone house has none.
 - A tenancy is recognised by the property, `subUnit` and `startDate`. Without a start date it only counts as the same when exactly one saved tenancy of that property and `subUnit` has no start date either. If there are only others, it is left for checking by hand.
 - A record is recognised by `sourceKey`, which is required. It belongs to `buildingStreetAddress` or `propertyAddress`, or to the whole company when neither is given. For a tenancy, `propertyAddress` comes with `tenancyStartDate` (`"none"` when it has no start date) and, when let in parts, `tenancySubUnit`. What it names has to be saved already or be in the same file; otherwise the record is left out and listed, never saved for the whole company. When a saved record belongs to something else, that is a conflict with the field `belongsTo`.
+- A document is recognised by `path`, which is the column `FilePath`. It names what it belongs to in the same way, but always has to name something.
 - Only empty fields of saved records are filled. A different saved value is kept and listed under `conflicts`, with the source and `verifiedOn` of both sides. `unitType`, `status` and `renewalStatus` always have a value, so on a saved record a difference is a conflict.
 - To save the value in the file instead, send the conflict back with the import: the form field `choices` is a JSON list of `{ list, row, field, inFile, updatedAt }`, copied from the preview. The page has a checkbox for each conflict and for each field. The file's `source` and `verifiedOn`, when given, are saved with it. When the record has another `updatedAt` by then, or the file another value, the saved value stays and the conflict has `changedSincePreview`. `taken` counts the replaced values. Without `choices` nothing is replaced.
 - Entries that name the same thing twice in one file are all left out.
@@ -174,7 +192,7 @@ In the answer each list has `total`, `new`, `filled`, `unchanged` and `skipped`.
 - Importing the file into the same database changes nothing. Importing it into another one that has the same properties gives the same data; properties themselves are not part of it.
 - Empty fields are left out. The order of entries and fields is fixed, with one field on each line, so a plain text comparison of two exports shows what changed.
 - When a managed property and a former one have the same address, the import takes the address for the managed one. Entries of the former one are therefore not in the lists, but named under `leftOut` at the end.
-- Tenancies of one property with the same `subUnit` and `startDate` are all in the file, but the import cannot tell them apart and leaves them for checking by hand. Records of such a tenancy are under `leftOut`.
+- Tenancies of one property with the same `subUnit` and `startDate` are all in the file, but the import cannot tell them apart and leaves them for checking by hand. Records and documents of such a tenancy are under `leftOut`.
 
 Files hold private information: keep them out of every repository.
 
@@ -182,7 +200,7 @@ Files hold private information: keep them out of every repository.
 
 `Backend/Mcp/PropertyHubMcpTools.cs` uses the same services. Assistants often send null for a parameter they do not use, so there null means "left out", and emptying a field takes its name in `clearFields`. Updates return the changed fields with their values before and after. There is no delete tool.
 
-`search_records` gives titles and snippets, `get_record` one full text. `get_property` does not include records.
+`search_records` gives titles and snippets, `get_record` one full text. `get_property` does not include records. `search_documents` gives the path of a file, never the file.
 
 ## Trial site
 

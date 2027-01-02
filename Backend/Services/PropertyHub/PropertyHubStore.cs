@@ -17,6 +17,13 @@ namespace InspectionApi.Services.PropertyHub
         public static DateOnly NzToday(TimeProvider clock) =>
             DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), AiTaskDraftService.NzTimeZone).DateTime);
 
+        /// <summary>The words of a search, in lower case. A null character would fail in the database, and is in no text.</summary>
+        internal static string[] Words(string? query) =>
+            (query ?? string.Empty).Replace('\0', ' ').ToLower().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+        internal static bool IsRelativePath(string path) =>
+            path.Length > 0 && path[0] is not ('/' or '\\' or '~') && !path.Contains(':') && !path.Split('/', '\\').Contains("..");
+
         /// <summary>Active tenancies by property, the first to end first and those without an end date last.</summary>
         public static async Task<ILookup<int, ActiveTenancyDto>> ActiveTenanciesAsync(
             IQueryable<Tenancy> tenancies, CancellationToken cancellationToken = default) =>

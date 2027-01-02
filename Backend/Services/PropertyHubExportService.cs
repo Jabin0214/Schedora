@@ -15,7 +15,7 @@ namespace InspectionApi.Services
     }
 
     /// <summary>The file, its date in New Zealand and how many entries it has.</summary>
-    public sealed record PropertyHubExport(byte[] Content, DateOnly Date, int Buildings, int PropertyDetails, int Tenancies, int Records, int LeftOut);
+    public sealed record PropertyHubExport(byte[] Content, DateOnly Date, int Buildings, int PropertyDetails, int Tenancies, int Records, int Documents, int LeftOut);
 
     public class PropertyHubExportService(AppDbContext context, TimeProvider? clock = null) : IPropertyHubExportService
     {
@@ -43,6 +43,7 @@ namespace InspectionApi.Services
             var details = await context.PropertyDetails.AsNoTracking().ToListAsync(cancellationToken);
             var tenancies = await context.Tenancies.AsNoTracking().ToListAsync(cancellationToken);
             var records = await context.Records.AsNoTracking().ToListAsync(cancellationToken);
+            var documents = await context.Documents.AsNoTracking().ToListAsync(cancellationToken);
 
             var streetAddresses = buildings.ToDictionary(b => b.Id, b => b.StreetAddress);
             var byAddress = properties.Values.ToLookup(p => Key(p.Address));
@@ -74,30 +75,40 @@ namespace InspectionApi.Services
             static (int, string, DateOnly?) TenancyKey(Tenancy t) => (t.PropertyId, (t.SubUnit ?? "").Trim().ToLowerInvariant(), t.StartDate);
             var tenanciesById = tenancies.ToDictionary(t => t.Id);
             var tenancyKeys = tenancies.CountBy(TenancyKey).ToDictionary();
-            var recordEntries = new List<Dictionary<string, object>>();
-            foreach (var record in records.OrderBy(r => r.SourceKey, StringComparer.Ordinal).ThenBy(r => r.Id))
+            // Their place is named in the same way as in the import. False, with the reason, when it cannot be.
+            bool TryEntry<TInput>(string list, IPlacedRecord record, string title, string keyName, string? key, out Dictionary<string, object> entry)
             {
+                entry = [];
                 var tenancy = record.TenancyId is { } tenancyId ? tenanciesById.GetValueOrDefault(tenancyId) : null;
-                var reason = record.SourceKey == null ? "It has no source key."
+                var reason = key == null ? "It has no source key."
                     : record.PropertyId is { } id && IsSomeoneElses(id) ? FormerProperty
                     : record.TenancyId != null && tenancy == null ? FormerProperty
                     : tenancy != null && tenancyKeys[TenancyKey(tenancy)] > 1 ? "Its tenancy cannot be told from another one with the same start date."
                     : null;
                 if (reason != null)
                 {
-                    leftOut.Add(new { List = PropertyHubImportService.RecordList, record.Title, Reason = reason });
-                    continue;
+                    leftOut.Add(new { List = list, Title = title, Reason = reason });
+                    return false;
                 }
                 var propertyId = record.PropertyId ?? tenancy?.PropertyId;
-                recordEntries.Add(Entry<RecordInputDto>(record, new()
+                entry = Entry<TInput>(record, new()
                 {
-                    ["sourceKey"] = record.SourceKey,
+                    [keyName] = key,
                     ["buildingStreetAddress"] = record.BuildingId is { } buildingId ? streetAddresses[buildingId] : null,
                     ["propertyAddress"] = propertyId is { } property ? properties[property].Address : null,
                     ["tenancySubUnit"] = tenancy?.SubUnit,
                     ["tenancyStartDate"] = tenancy == null ? null : (object?)tenancy.StartDate ?? PropertyHubImportService.NoStartDate,
-                }));
+                });
+                return true;
             }
+            var recordEntries = new List<Dictionary<string, object>>();
+            foreach (var record in records.OrderBy(r => r.SourceKey, StringComparer.Ordinal).ThenBy(r => r.Id))
+                if (TryEntry<RecordInputDto>(PropertyHubImportService.RecordList, record, record.Title, "sourceKey", record.SourceKey, out var entry))
+                    recordEntries.Add(entry);
+            var documentEntries = new List<Dictionary<string, object>>();
+            foreach (var document in documents.OrderBy(d => d.FilePath, StringComparer.Ordinal))
+                if (TryEntry<DocumentInputDto>(PropertyHubImportService.DocumentList, document, document.Title, "path", document.FilePath, out var entry))
+                    documentEntries.Add(entry);
 
             var today = PropertyHubStore.NzToday(_clock);
             var file = new Dictionary<string, object>
@@ -115,9 +126,10 @@ namespace InspectionApi.Services
                     ["propertyAddress"] = properties[t.PropertyId].Address,
                 })).ToList(),
                 [PropertyHubImportService.RecordList] = recordEntries,
+                [PropertyHubImportService.DocumentList] = documentEntries,
             };
             if (leftOut.Count > 0) file["leftOut"] = leftOut;
-            return new(JsonSerializer.SerializeToUtf8Bytes(file, Json), today, buildings.Count, details.Count, tenancies.Count, recordEntries.Count, leftOut.Count);
+            return new(JsonSerializer.SerializeToUtf8Bytes(file, Json), today, buildings.Count, details.Count, tenancies.Count, recordEntries.Count, documentEntries.Count, leftOut.Count);
         }
 
         private static string Key(string address) => TenantContactImportService.NormalizeAddress(address);

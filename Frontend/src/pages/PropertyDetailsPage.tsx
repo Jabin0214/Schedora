@@ -26,6 +26,7 @@ import { PropertyFormModal } from './properties/PropertyFormModal';
 import { CurrentTenancySection, PastTenanciesSection } from './properties/TenancySections';
 import { formatDay } from './properties/tenancyText';
 import { usePropertyHub } from './properties/usePropertyHub';
+import { DocumentsSection } from './records/DocumentsSection';
 import { RecordsSection } from './records/RecordsSection';
 import { formatPlannedTime } from './tasks/agenda';
 import { TenantEmailModal } from './tasks/TenantEmailModal';
@@ -139,6 +140,8 @@ const PropertyDetailsPage: React.FC = () => {
                 </DetailSection>
 
                 <RecordsSection propertyId={propertyId} pageData={property} />
+
+                <DocumentsSection propertyId={propertyId} pageData={property} />
 
                 <DetailSection title="Past inspections" count={records.length}>
                   {records.length === 0 && <div className="tasks-empty">No inspection records</div>}

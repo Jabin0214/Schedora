@@ -6,7 +6,7 @@ The steps to put the `property-hub` branch on the live site, and to go back. Do 
 
 ## What changes in the database
 
-The new version adds four tables at startup: `Buildings`, `PropertyDetails`, `Tenancies` and `Records`. It changes nothing in the tables that exist. The previous version ignores the new tables, so going back does not need a restored database.
+The new version adds five tables at startup: `Buildings`, `PropertyDetails`, `Tenancies`, `Records` and `Documents`. It changes nothing in the tables that exist. The previous version ignores the new tables, so going back does not need a restored database.
 
 ## Settle first
 
@@ -98,7 +98,7 @@ Compare the numbers it prints with `~/before.txt`, then remove the copy with `dr
 diff ~/before.txt ~/after.txt
 ```
 
-The only differences should be four new lines, `Buildings`, `PropertyDetails`, `Records` and `Tenancies`, each 0. **Go back if** any other number went down. A number that went up means someone used the site.
+The only differences should be five new lines, `Buildings`, `Documents`, `PropertyDetails`, `Records` and `Tenancies`, each 0. **Go back if** any other number went down. A number that went up means someone used the site.
 
 Then import, on the site itself: Config, "Import file", and choose the file. This shows a preview and saves nothing yet.
 

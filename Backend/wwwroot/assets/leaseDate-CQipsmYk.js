@@ -1,0 +1,1 @@
+import{o as s,af as o}from"./antd-DfCCFZvO.js";import{n as r}from"./nzDate-CqNzs01J.js";s.extend(o);const t=["D/M/YYYY","DD/MM/YYYY","YYYY-MM-DD","D MMM YYYY","DD MMM YYYY"];function n(Y,a=r()){const e=s(Y.trim(),t,!0);return`${e.isValid()&&e.isBefore(a,"day")?"Lease ended":"Lease ends"} ${Y}`}export{n as d};

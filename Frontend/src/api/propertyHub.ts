@@ -3,7 +3,7 @@ import api from '../api';
 import { API_BASE_URL } from '../config/api';
 import type {
   Building, BuildingCreate, BuildingUpdate, BuildingWithUnits, ExpiringTenancy,
-  HubRecord, HubRecordInput, HubRecordSummary, RecordCategory,
+  HubDocument, HubRecord, HubRecordInput, HubRecordSummary, RecordCategory,
   PropertyDetails, PropertyDetailsUpdate, PropertyHubImportConflict, PropertyHubImportResult, Tenancy, TenancyInput,
 } from '../types/propertyHub';
 
@@ -59,6 +59,10 @@ export const propertyHub = {
   addRecord: async (values: HubRecordInput) => (await api.post<HubRecord>(RECORDS, values)).data,
   updateRecord: async (id: number, changes: HubRecordInput, expectedUpdatedAt: Expected) =>
     (await api.put<HubRecord>(`${RECORDS}/${id}`, { ...changes, expectedUpdatedAt })).data,
+
+  /** Those of the building itself; or those of the property, of its tenancies and of its building. */
+  documents: async (params: { buildingId?: number; propertyId?: number }) =>
+    (await api.get<HubDocument[]>(`${API_BASE_URL}/documents`, { params })).data,
 
   /** Everything as a file for the import, and the number of entries it could not hold. */
   exportFile: async () => {

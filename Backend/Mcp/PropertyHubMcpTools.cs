@@ -10,12 +10,12 @@ using ModelContextProtocol.Server;
 namespace InspectionApi.Mcp;
 
 /// <summary>
-/// MCP tools for buildings, room details, tenancies and records. They use the same services as the web app, so
+/// MCP tools for buildings, room details, tenancies, records and documents. They use the same services as the web app, so
 /// validation is identical. There is no delete tool: a tenancy ends through its status, and a record is archived.
 /// </summary>
 [McpServerToolType]
 public sealed class PropertyHubMcpTools(
-    IBuildingService buildings, IPropertyDetailsService propertyDetails, ITenancyService tenancies, IRecordService records)
+    IBuildingService buildings, IPropertyDetailsService propertyDetails, ITenancyService tenancies, IRecordService records, IDocumentService documents)
 {
     // ─── Buildings ──────────────────────────────────────────────
 
@@ -269,6 +269,24 @@ public sealed class PropertyHubMcpTools(
         var after = await Save(() => records.UpdateAsync(id, input, cancellationToken: cancellationToken)) ?? throw RecordNotFound(id);
         // The text can be long, and the caller has just written it.
         return new { RecordId = id, Added = false, ChangedFields = Changes<RecordInputDto>(before, after).Select(c => c.Field) };
+    }
+
+    // ─── Documents ──────────────────────────────────────────────
+
+    [McpServerTool(Name = "search_documents", Title = "Find where a file is kept", ReadOnly = true, OpenWorld = false)]
+    [Description("The catalogue of agreements and other files: title, kind, date and the path inside the shared folder. The files themselves are not in Schedora and cannot be opened here.")]
+    public async Task<object> SearchDocuments(
+        [Description("Words that all have to be in the title or the path.")] string? query = null,
+        [Description("Tenancy, Renewal, Bond, Rules, Registration, Report, Letter or Other.")] DocumentKind? kind = null,
+        [Description("Documents of one property, of its tenancies and of its building. Id from search_properties.")] int? propertyId = null,
+        [Description("Only documents of this building. Id from search_buildings.")] int? buildingId = null,
+        [Description("Only documents of this tenancy.")] int? tenancyId = null,
+        [Description("Maximum results (1-200, default 20).")] int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await documents.SearchAsync(
+            new() { Query = query, Kind = kind, PropertyId = propertyId, BuildingId = buildingId, TenancyId = tenancyId }, cancellationToken);
+        return new { Total = found.Count, Documents = found.Take(Math.Clamp(limit, 1, 200)) };
     }
 
     // ─── Helpers ────────────────────────────────────────────────
