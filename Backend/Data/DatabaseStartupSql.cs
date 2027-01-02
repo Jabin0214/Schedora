@@ -134,7 +134,8 @@ namespace InspectionApi.Data
                         '""WorkflowChecklistItems""',
                         '""Buildings""',
                         '""Tenancies""',
-                        '""Records""'
+                        '""Records""',
+                        '""Documents""'
                     ] LOOP
                         seq := pg_get_serial_sequence(tbl, 'Id');
                         IF seq IS NOT NULL THEN
@@ -168,7 +169,7 @@ namespace InspectionApi.Data
                               'Properties', 'TenantContacts', 'InspectionTasks', 'InspectionRecords',
                               'Workflows', 'WorkflowChecklistItems', 'TaskTypes', 'TemplateInspectionTypes',
                               'GeneralTemplates', 'SystemSettings',
-                              'Buildings', 'PropertyDetails', 'Tenancies', 'Records', '__EFMigrationsHistory')
+                              'Buildings', 'PropertyDetails', 'Tenancies', 'Records', 'Documents', '__EFMigrationsHistory')
                     LOOP
                         EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', tbl);
                     END LOOP;

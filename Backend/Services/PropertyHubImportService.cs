@@ -24,8 +24,8 @@ namespace InspectionApi.Services
     public class PropertyHubImportService(AppDbContext context, TimeProvider? clock = null) : IPropertyHubImportService
     {
         internal const int SupportedVersion = 1;
-        internal const string BuildingList = "buildings", DetailsList = "propertyDetails", TenancyList = "tenancies", RecordList = "records";
-        /// <summary>In place of the date, for a record of a tenancy without a start date.</summary>
+        internal const string BuildingList = "buildings", DetailsList = "propertyDetails", TenancyList = "tenancies", RecordList = "records", DocumentList = "documents";
+        /// <summary>In place of the date, for what belongs to a tenancy without a start date.</summary>
         internal const string NoStartDate = "none";
 
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -50,8 +50,9 @@ namespace InspectionApi.Services
             var buildingRows = ReadRows<BuildingInputDto>(root, BuildingList, _result.Buildings, "streetAddress");
             var detailRows = ReadRows<PropertyDetailsInputDto>(root, DetailsList, _result.PropertyDetails, "propertyAddress", "buildingStreetAddress");
             var tenancyRows = ReadRows<TenancyInputDto>(root, TenancyList, _result.Tenancies, "propertyAddress");
-            var recordRows = ReadRows<RecordInputDto>(root, RecordList, _result.Records,
-                "sourceKey", "buildingStreetAddress", "propertyAddress", "tenancySubUnit", "tenancyStartDate");
+            string[] place = ["buildingStreetAddress", "propertyAddress", "tenancySubUnit", "tenancyStartDate"];
+            var recordRows = ReadRows<RecordInputDto>(root, RecordList, _result.Records, ["sourceKey", .. place]);
+            var documentRows = ReadRows<DocumentInputDto>(root, DocumentList, _result.Documents, ["path", .. place]);
 
             // Two imports at once would both find the same tenancies missing and add them twice, and a field that
             // someone fills in meanwhile would be overwritten. Others can still read; their changes wait.
@@ -59,7 +60,7 @@ namespace InspectionApi.Services
                 ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
             if (transaction != null)
                 await context.Database.ExecuteSqlRawAsync(
-                    @"LOCK TABLE ""Buildings"", ""PropertyDetails"", ""Tenancies"", ""Records"" IN SHARE ROW EXCLUSIVE MODE", cancellationToken);
+                    @"LOCK TABLE ""Buildings"", ""PropertyDetails"", ""Tenancies"", ""Records"", ""Documents"" IN SHARE ROW EXCLUSIVE MODE", cancellationToken);
 
             var properties = (await context.Properties.AsNoTracking()
                 .Select(p => new Property { Id = p.Id, Address = p.Address, IsActive = p.IsActive })
@@ -69,15 +70,19 @@ namespace InspectionApi.Services
             var details = await context.PropertyDetails.ToDictionaryAsync(d => d.PropertyId, cancellationToken);
             var tenancies = await context.Tenancies.ToListAsync(cancellationToken);
             var records = await context.Records.Where(r => r.SourceKey != null).ToDictionaryAsync(r => r.SourceKey!, cancellationToken);
+            var documents = await context.Documents.ToDictionaryAsync(d => d.FilePath, cancellationToken);
 
             ApplyBuildings(buildingRows, buildings);
             ApplyDetails(detailRows, properties, buildings, details);
             ApplyTenancies(tenancyRows, properties, tenancies);
-            ApplyRecords(recordRows, properties, buildings, tenancies, records);
+            ApplyPlaced(recordRows, "sourceKey", properties, buildings, tenancies, records, _result.Records, RecordService.Check,
+                key => new() { SourceKey = key, CreatedAt = PropertyHubStore.NextUpdatedAt(_clock, null) });
+            ApplyPlaced(documentRows, "path", properties, buildings, tenancies, documents, _result.Documents, DocumentService.Check,
+                path => new() { FilePath = path });
 
-            foreach (var counts in new[] { _result.Buildings, _result.PropertyDetails, _result.Tenancies, _result.Records })
+            foreach (var counts in new[] { _result.Buildings, _result.PropertyDetails, _result.Tenancies, _result.Records, _result.Documents })
                 counts.Skipped = counts.Total - counts.New - counts.Filled - counts.Unchanged;
-            _result.Problems = _result.Problems.OrderBy(p => p.List switch { BuildingList => 0, DetailsList => 1, TenancyList => 2, _ => 3 }).ThenBy(p => p.Row).ToList();
+            _result.Problems = _result.Problems.OrderBy(p => p.List switch { BuildingList => 0, DetailsList => 1, TenancyList => 2, RecordList => 3, _ => 4 }).ThenBy(p => p.Row).ToList();
 
             // Either everything is stored or nothing.
             if (save) await context.SaveChangesAsync(cancellationToken);
@@ -167,12 +172,14 @@ namespace InspectionApi.Services
 
         private static string SubUnit(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant();
 
-        /// <summary>What a record belongs to; nothing for the whole company.</summary>
+        /// <summary>What a record or document belongs to; nothing for the whole company.</summary>
         private sealed record Link(Building? Building = null, int? PropertyId = null, Tenancy? Tenancy = null);
 
-        private void ApplyRecords(
-            List<Row<RecordInputDto>> rows, ILookup<string, Property> properties, Dictionary<string, Building> buildings,
-            List<Tenancy> tenancies, Dictionary<string, Record> saved)
+        private void ApplyPlaced<TInput, TEntity>(
+            List<Row<TInput>> rows, string keyName, ILookup<string, Property> properties, Dictionary<string, Building> buildings,
+            List<Tenancy> tenancies, Dictionary<string, TEntity> saved, PropertyHubImportCountsDto counts,
+            Func<TEntity, string?> check, Func<string, TEntity> create)
+            where TInput : IPropertyHubInput where TEntity : class, IPlacedRecord
         {
             var addresses = properties.SelectMany(p => p).ToDictionary(p => p.Id, p => p.Address);
             string Describe(Link link) =>
@@ -180,21 +187,21 @@ namespace InspectionApi.Services
                 : link.PropertyId is { } id ? addresses[id]
                 : link.Tenancy is { } t ? string.Join(", ", new[] { addresses[t.PropertyId], t.SubUnit, $"tenancy from {t.StartDate?.ToString("yyyy-MM-dd") ?? "an unknown date"}" }.Where(x => x != null))
                 : "The whole company";
-            static void Set(Record record, Link link)
+            static void Set(TEntity record, Link link)
             {
                 (record.Building, record.BuildingId) = (link.Building, link.Building is { Id: > 0 } building ? building.Id : null);
                 record.PropertyId = link.PropertyId;
                 (record.Tenancy, record.TenancyId) = (link.Tenancy, link.Tenancy is { Id: > 0 } tenancy ? tenancy.Id : null);
             }
 
-            foreach (var row in WithoutDuplicates(rows, r => r.Keys["sourceKey"].Trim()))
+            foreach (var row in WithoutDuplicates(rows, r => r.Keys[keyName].Trim()))
             {
-                // Without what it belongs to, it would become a record for the whole company.
+                // Without what it names, a record would become one for the whole company.
                 if (FindLink(row, properties, buildings, tenancies) is not { } link) continue;
 
-                var key = row.Keys["sourceKey"].Trim();
+                var key = row.Keys[keyName].Trim();
                 var isNew = !saved.TryGetValue(key, out var record);
-                record ??= new Record { SourceKey = key, CreatedAt = PropertyHubStore.NextUpdatedAt(_clock, null) };
+                record ??= create(key);
                 // All buildings and tenancies are loaded, so these are set whenever there is one.
                 var savedLink = new Link(record.Building, record.PropertyId, record.Tenancy);
                 var conflict = !isNew && link != new Link() && link != savedLink
@@ -202,7 +209,7 @@ namespace InspectionApi.Services
                 var isTaken = conflict != null && IsTaken(conflict);
                 if (isNew || isTaken) Set(record, link);
 
-                if (!Apply(row, record, isNew, _result.Records, RecordService.Check, taken: isTaken))
+                if (!Apply(row, record, isNew, counts, check, taken: isTaken))
                 {
                     if (!isNew) Set(record, savedLink);
                 }
@@ -212,8 +219,8 @@ namespace InspectionApi.Services
         }
 
         /// <summary>Null, with the problem noted, when what the row names cannot be found.</summary>
-        private Link? FindLink(
-            Row<RecordInputDto> row, ILookup<string, Property> properties, Dictionary<string, Building> buildings, List<Tenancy> tenancies)
+        private Link? FindLink<TInput>(
+            Row<TInput> row, ILookup<string, Property> properties, Dictionary<string, Building> buildings, List<Tenancy> tenancies)
         {
             var (hasBuilding, hasProperty) = (row.Keys.ContainsKey("buildingStreetAddress"), row.Keys.ContainsKey("propertyAddress"));
             var startDate = row.Keys.GetValueOrDefault("tenancyStartDate")?.Trim();
@@ -371,7 +378,7 @@ namespace InspectionApi.Services
                 : !root.TryGetProperty("version", out var version) ? "The file has no version."
                 : version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) || number != SupportedVersion
                     ? $"This file has another version. Only version {SupportedVersion} can be imported."
-                : new[] { BuildingList, DetailsList, TenancyList }
+                : new[] { BuildingList, DetailsList, TenancyList, RecordList, DocumentList }
                     .Where(list => root.TryGetProperty(list, out var rows) && rows.ValueKind != JsonValueKind.Array)
                     .Select(list => $"'{list}' must be a list.").FirstOrDefault();
             if (error == null) return document;
@@ -382,6 +389,7 @@ namespace InspectionApi.Services
         private List<Row<TInput>> ReadRows<TInput>(JsonElement root, string list, PropertyHubImportCountsDto counts, params string[] keyNames)
         {
             var rows = new List<Row<TInput>>();
+            var isPlaced = list is RecordList or DocumentList;
             if (!root.TryGetProperty(list, out var items)) return rows;
 
             // What it belongs to is named by its address; an id means nothing outside this database.
@@ -391,14 +399,14 @@ namespace InspectionApi.Services
             {
                 var number = ++counts.Total;
                 var row = new Row<TInput>(list, number, item.ValueKind == JsonValueKind.Object ? Text(item, keyNames[0]) : null, new(), default!);
-                if (string.IsNullOrWhiteSpace(row.Address) || (list != RecordList && TenantContactImportService.NormalizeAddress(row.Address) == ""))
+                if (string.IsNullOrWhiteSpace(row.Address) || (!isPlaced && TenantContactImportService.NormalizeAddress(row.Address) == ""))
                 {
                     AddProblem(row, $"'{keyNames[0]}' is missing.");
                     continue;
                 }
 
                 // A record that loses what it belongs to would count for the whole company.
-                if (list == RecordList && keyNames.FirstOrDefault(name => item.TryGetProperty(name, out var key)
+                if (isPlaced && keyNames.FirstOrDefault(name => item.TryGetProperty(name, out var key)
                         && key.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)) is { } wrong)
                 {
                     AddProblem(row, $"'{wrong}' must be a text.");

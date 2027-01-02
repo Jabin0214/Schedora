@@ -69,6 +69,7 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
         builder.Services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
         builder.Services.AddScoped<ITenancyService, TenancyService>();
         builder.Services.AddScoped<IRecordService, RecordService>();
+        builder.Services.AddScoped<IDocumentService, DocumentService>();
         builder.Services.AddScoped<IPropertyHubImportService, PropertyHubImportService>();
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, HeaderAuth>("Test", _ => { });
         builder.Services.AddAuthorization();
@@ -131,6 +132,7 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
     [InlineData("POST", "/api/properties/1/tenancies")]
     [InlineData("PUT", "/api/tenancies/1")]
     [InlineData("GET", "/api/tenancies/expiring")]
+    [InlineData("GET", "/api/documents")]
     [InlineData("GET", "/api/records")]
     [InlineData("GET", "/api/records/1")]
     [InlineData("POST", "/api/records")]

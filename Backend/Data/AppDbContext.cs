@@ -19,6 +19,7 @@ namespace InspectionApi.Data
         public DbSet<PropertyDetails> PropertyDetails { get; set; }
         public DbSet<Tenancy> Tenancies { get; set; }
         public DbSet<Record> Records { get; set; }
+        public DbSet<Document> Documents { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -154,6 +155,19 @@ namespace InspectionApi.Data
                 entity.HasIndex(r => r.BuildingId);
                 entity.HasIndex(r => r.PropertyId);
                 entity.HasIndex(r => r.TenancyId);
+            });
+
+            modelBuilder.Entity<Document>(entity =>
+            {
+                entity.HasOne(d => d.Building).WithMany().HasForeignKey(d => d.BuildingId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(d => d.Property).WithMany().HasForeignKey(d => d.PropertyId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(d => d.Tenancy).WithMany().HasForeignKey(d => d.TenancyId).OnDelete(DeleteBehavior.Restrict);
+                entity.Property(d => d.UpdatedAt).IsConcurrencyToken();
+                entity.Property(d => d.Kind).HasConversion<string>().HasMaxLength(50);
+                entity.HasIndex(d => d.FilePath).IsUnique();
+                entity.HasIndex(d => d.BuildingId);
+                entity.HasIndex(d => d.PropertyId);
+                entity.HasIndex(d => d.TenancyId);
             });
         }
     }

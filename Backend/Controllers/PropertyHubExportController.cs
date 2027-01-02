@@ -18,8 +18,8 @@ namespace InspectionApi.Controllers
         {
             var export = await exports.RunAsync(cancellationToken);
             logger.LogInformation(
-                "Property hub export: {Buildings} buildings, {Details} room details, {Tenancies} tenancies and {Records} records, {LeftOut} left out",
-                export.Buildings, export.PropertyDetails, export.Tenancies, export.Records, export.LeftOut);
+                "Property hub export: {Buildings} buildings, {Details} room details, {Tenancies} tenancies, {Records} records and {Documents} documents, {LeftOut} left out",
+                export.Buildings, export.PropertyDetails, export.Tenancies, export.Records, export.Documents, export.LeftOut);
             return File(export.Content, "application/json",
                 $"property-hub-{export.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.json");
         }

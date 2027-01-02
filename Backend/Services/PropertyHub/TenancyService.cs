@@ -157,10 +157,8 @@ namespace InspectionApi.Services.PropertyHub
             // The database would round these without saying so.
             if (new[] { tenancy.WeeklyRent, tenancy.Bond, tenancy.RentInAdvance }.Any(a => a != null && decimal.Round(a.Value, 2) != a))
                 return "Amounts can have at most two decimals.";
-            if (tenancy.DocumentPath is { } path
-                && (path[0] is '/' or '\\' or '~' || path.Contains(':') || path.Split('/', '\\').Contains("..")))
-                return "The document path must be relative to the agreements folder.";
-            return null;
+            return tenancy.DocumentPath is { } path && !PropertyHubStore.IsRelativePath(path)
+                ? "The document path must be relative to the agreements folder." : null;
         }
 
         private static TDto Fill<TDto>(TDto dto, Tenancy tenancy) where TDto : TenancyDto

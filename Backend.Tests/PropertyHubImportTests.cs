@@ -98,6 +98,7 @@ public class PropertyHubImportTests
             Details = await db.PropertyDetails.AsNoTracking().OrderBy(d => d.PropertyId).ToListAsync(),
             Tenancies = await db.Tenancies.AsNoTracking().OrderBy(t => t.Id).ToListAsync(),
             Records = await db.Records.AsNoTracking().OrderBy(r => r.Id).ToListAsync(),
+            Documents = await db.Documents.AsNoTracking().OrderBy(d => d.Id).ToListAsync(),
         });
     }
 
@@ -361,6 +362,49 @@ public class PropertyHubImportTests
         Assert.False(await db.Records.AnyAsync());
     }
 
+    private const string DocumentsFile = """
+        {"version":1,"documents":[
+          {"path":"Agreements/5 Sample Road/租约 #2 (new).pdf","propertyAddress":"5 Sample Road","kind":"Tenancy","title":"Agreement","documentDate":"2026-04-01"},
+          {"path":"Buildings/Tower rules.pdf","buildingStreetAddress":"10 Example St","kind":"Rules","title":"Rules"},
+          {"path":"Bond.pdf","propertyAddress":"1A/10 Example Street","tenancyStartDate":"2026-04-05","title":"Bond"}
+        ]}
+        """;
+
+    [Fact]
+    public async Task DocumentsAreRecognisedByTheirPath()
+    {
+        await SeedProperties();
+        await Run(FullFile);
+        await Run(DocumentsFile);
+        await using (var db = Db())
+        {
+            Assert.Equal(new[] { DocumentKind.Tenancy, DocumentKind.Rules, DocumentKind.Other }, await db.Documents.OrderBy(d => d.Id).Select(d => d.Kind).ToListAsync());
+            Assert.True(await db.Documents.AnyAsync(d => d.FilePath == "Agreements/5 Sample Road/租约 #2 (new).pdf" && d.PropertyId != null));
+        }
+        var before = await Snapshot();
+        Assert.Equal("0 new, 0 filled, 3 unchanged, 0 skipped", Counts((await Run(DocumentsFile)).Documents));
+        Assert.Equal("title: Agreement / Lease", Assert.Single((await Run(DocumentsFile.Replace("\"Agreement\"", "\"Lease\""))).Conflicts.Select(c => $"{c.Field}: {c.Saved} / {c.InFile}")));
+        Assert.Equal(before, await Snapshot());
+    }
+
+    [Theory]
+    [InlineData(""" "path":"a.pdf" """)]
+    [InlineData(""" "propertyAddress":"5 Sample Road" """)]
+    [InlineData(""" "path":"/Users/x/a.pdf","propertyAddress":"5 Sample Road" """)]
+    [InlineData(""" "path":"../a.pdf","propertyAddress":"5 Sample Road" """)]
+    [InlineData(""" "path":"C:\\a.pdf","propertyAddress":"5 Sample Road" """)]
+    [InlineData(""" "path":"a.pdf","propertyAddress":"5 Sample Road","kind":"Passport" """)]
+    [InlineData(""" "path":"a.pdf","propertyAddress":"5 Sample Road","buildingStreetAddress":"10 Example Street" """)]
+    public async Task DocumentWithoutAUsablePathOrPlaceIsSkipped(string rest)
+    {
+        await SeedProperties();
+        await Run(FullFile);
+        var result = await Run($$"""{"version":1,"documents":[{"title":"x",{{rest}}}]}""");
+        Assert.Equal(("0 new, 0 filled, 0 unchanged, 1 skipped", 1), (Counts(result.Documents), result.Problems.Count));
+        await using var db = Db();
+        Assert.False(await db.Documents.AnyAsync());
+    }
+
     private async Task<string> Export()
     {
         await using var db = Db();
@@ -373,6 +417,7 @@ public class PropertyHubImportTests
         await SeedProperties();
         await Run(FullFile);
         Assert.Equal("6 new, 0 filled, 0 unchanged, 0 skipped", Counts((await Run(RecordsFile)).Records));
+        Assert.Equal("3 new, 0 filled, 0 unchanged, 0 skipped", Counts((await Run(DocumentsFile)).Documents));
         await using (var db = Db())
         {
             db.Buildings.Add(new Building { StreetAddress = "2 Ānother Street", Notes = "两行\n<b>\"text\"</b> & more" });
@@ -391,7 +436,7 @@ public class PropertyHubImportTests
         // In another order, so that nothing depends on the ids.
         await other.Seed(new Property { Address = "5 Sample Road" }, new Property { Address = "1A/10 Example Street" });
         var result = await other.Run(file);
-        Assert.Equal((2, 2, 4, 6, 0), (result.Buildings.New, result.PropertyDetails.New, result.Tenancies.New, result.Records.New, result.Problems.Count));
+        Assert.Equal((2, 2, 4, 6, 3, 0), (result.Buildings.New, result.PropertyDetails.New, result.Tenancies.New, result.Records.New, result.Documents.New, result.Problems.Count));
         Assert.Equal(file, await other.Export());
     }
 
@@ -417,6 +462,8 @@ public class PropertyHubImportTests
     [InlineData("""{"version":2}""")]
     [InlineData("""{"version":"1"}""")]
     [InlineData("""{"version":1,"tenancies":{}}""")]
+    [InlineData("""{"version":1,"records":{}}""")]
+    [InlineData("""{"version":1,"documents":"x"}""")]
     public async Task UnusableFileIsRefused(string json) =>
         await Assert.ThrowsAsync<InvalidDataException>(() => Run(json));
 

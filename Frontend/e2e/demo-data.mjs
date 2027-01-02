@@ -122,7 +122,12 @@ const records = [
   { buildingStreetAddress: buildings[0].streetAddress, category: 'Access', title: 'Visitor parking', body: 'Two spaces next to the ramp, at most two hours.' },
   { propertyAddress: propertyDetails[0].propertyAddress, category: 'Condition', title: 'Balcony door', body: 'Sticks in winter. Lift it a little while closing.' },
 ].map((record, index) => ({ ...record, sourceKey: `demo-${index}`, source: 'Made-up trial data', verifiedOn: day(-20) }));
-const result = await upload('property-hub/import', 'demo.json', JSON.stringify({ version: 1, generatedOn: day(0), buildings, propertyDetails, tenancies, records }));
+const documents = [
+  { buildingStreetAddress: buildings[0].streetAddress, kind: 'Rules', title: 'House rules 2026', path: 'Buildings/Example Tower/House rules #2026.pdf' },
+  { propertyAddress: propertyDetails[0].propertyAddress, kind: 'Tenancy', title: 'Agreement 2026', path: 'Agreements/2A Example Street/租约 2026.pdf', documentDate: day(-300) },
+  { propertyAddress: propertyDetails[0].propertyAddress, kind: 'Bond', title: 'Bond receipt', path: 'Agreements/2A Example Street/Bond receipt.pdf', documentDate: day(-298) },
+].map(document => ({ ...document, source: 'Made-up trial data' }));
+const result = await upload('property-hub/import', 'demo.json', JSON.stringify({ version: 1, generatedOn: day(0), buildings, propertyDetails, tenancies, records, documents }));
 if (result.problems.length || result.conflicts.length) throw new Error(`The trial data does not fit: ${JSON.stringify([result.problems, result.conflicts])}`);
 
 // ── Tenant contacts, past inspections and open tasks ──

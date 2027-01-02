@@ -143,13 +143,23 @@ namespace InspectionApi.Models
 
     // ─── Property hub: buildings, room details and tenancies (docs/PROPERTY_HUB.md) ───
 
-    /// <summary>A building, the details of a property, a tenancy or a record.</summary>
+    /// <summary>A building, the details of a property, a tenancy, a record or a document.</summary>
     public interface IPropertyHubRecord
     {
         /// <summary>Later after every change, so it also tells whether someone else has changed the record.</summary>
         DateTimeOffset UpdatedAt { get; set; }
         string? Source { get; }
         DateOnly? VerifiedOn { get; }
+    }
+
+    /// <summary>Belongs to one building, property or tenancy.</summary>
+    public interface IPlacedRecord : IPropertyHubRecord
+    {
+        int? BuildingId { get; set; }
+        Building? Building { get; set; }
+        int? PropertyId { get; set; }
+        int? TenancyId { get; set; }
+        Tenancy? Tenancy { get; set; }
     }
 
     /// <summary>Reads and writes enum names only; numbers are rejected.</summary>
@@ -169,6 +179,10 @@ namespace InspectionApi.Models
     // Stored by name.
     [JsonConverter(typeof(EnumNameConverter<RecordCategory>))]
     public enum RecordCategory { Rules, Notes, Payment, History, Utilities, Condition, Tenancy, Access }
+
+    // Stored by name.
+    [JsonConverter(typeof(EnumNameConverter<DocumentKind>))]
+    public enum DocumentKind { Tenancy, Renewal, Bond, Rules, Registration, Report, Letter, Other }
 
     public class Building : IPropertyHubRecord
     {
@@ -341,7 +355,7 @@ namespace InspectionApi.Models
     /// A note, rule or explanation in Markdown. It belongs to one building, property or tenancy, or to the
     /// whole company when none is set. Records are archived, not deleted.
     /// </summary>
-    public class Record : IPropertyHubRecord
+    public class Record : IPlacedRecord
     {
         public int Id { get; set; }
 
@@ -371,6 +385,41 @@ namespace InspectionApi.Models
         public DateOnly? VerifiedOn { get; set; }
         public bool IsArchived { get; set; }
         public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+        public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>
+    /// Where a file is kept: an entry of a catalogue, never the file itself or its contents. It belongs to
+    /// exactly one building, property or tenancy.
+    /// </summary>
+    public class Document : IPlacedRecord
+    {
+        public int Id { get; set; }
+
+        public int? BuildingId { get; set; }
+        public Building? Building { get; set; }
+        public int? PropertyId { get; set; }
+        public Property? Property { get; set; }
+        public int? TenancyId { get; set; }
+        public Tenancy? Tenancy { get; set; }
+
+        public DocumentKind Kind { get; set; } = DocumentKind.Other;
+
+        [Required]
+        [StringLength(300)]
+        public string Title { get; set; } = string.Empty;
+
+        /// <summary>Relative to the shared folder. Unique: it recognises the same document in an import.</summary>
+        [Required]
+        [StringLength(500)]
+        public string FilePath { get; set; } = string.Empty;
+
+        public DateOnly? DocumentDate { get; set; }
+
+        [StringLength(300)]
+        public string? Source { get; set; }
+
+        public DateOnly? VerifiedOn { get; set; }
         public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     }
 }

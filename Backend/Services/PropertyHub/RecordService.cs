@@ -39,9 +39,7 @@ namespace InspectionApi.Services.PropertyHub
             if (filter.TenancyId is { } tenancyId) records = records.Where(r => r.TenancyId == tenancyId);
             if (filter.Category is { } category) records = records.Where(r => r.Category == category);
 
-            // Every word has to be somewhere. A null character would fail in the database, and is in no text.
-            var words = (filter.Query ?? string.Empty).ToLower().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (words.Any(w => w.Contains('\0'))) return [];
+            var words = PropertyHubStore.Words(filter.Query);
             foreach (var word in words)
             {
                 var categories = Enum.GetValues<RecordCategory>().Where(c => c.ToString().Contains(word, StringComparison.OrdinalIgnoreCase))

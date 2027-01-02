@@ -550,6 +550,31 @@ test('write, read, edit and archive a note of a building @phone', async ({ page 
   await expect(row).toBeVisible();
 });
 
+test('files of a property and its building are listed with a path to copy @phone', async ({ page, context }) => {
+  const [property, other] = [await api.addProperty('Files'), await api.addProperty('Files')];
+  const building = await api.addBuilding();
+  await api.updateDetails(property.id, { buildingId: building.id });
+  const path = `Agreements/${property.address.replaceAll('/', ' ')}/租约 #1 2026.pdf`;
+  const file = { version: 1, documents: [
+    { path, propertyAddress: property.address, kind: 'Tenancy', title: 'Agreement 2026', documentDate: day(-100) },
+    { path: `Buildings/${building.streetAddress}/Rules.pdf`, buildingStreetAddress: building.streetAddress, kind: 'Rules', title: 'House rules' },
+    { path: `Agreements/${other.id}.pdf`, propertyAddress: other.address, title: 'Of another property' },
+  ] };
+  expect((await api.importHub<PropertyHubImportResult>('import', file)).documents.new).toBe(3);
+  expect((await api.importHub<PropertyHubImportResult>('import', file)).documents.unchanged).toBe(3);
+  expect(await api.send<object[]>('GET', `documents?query=${encodeURIComponent('租约 #1')}&propertyId=${property.id}&kind=Tenancy`)).toHaveLength(1);
+
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openPage(page, `/properties/${property.id}`);
+  const files = section(page, 'Files');
+  await expect(files.locator('.hub-document')).toHaveText([/Agreement 2026.*Tenancy/, /House rules.*Building/]);
+  await expect(files.getByRole('link')).toHaveCount(0);
+  await files.getByRole('button', { name: /copy/i }).first().click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(path);
+  await openPage(page, `/buildings/${building.id}`);
+  await expect(files.locator('.hub-document')).toHaveText([/House rules/]);
+});
+
 test('find a rule for the whole company @phone', async ({ page }) => {
   const word = `w${Math.random().toString(36).slice(2)}`;
   const property = await api.addProperty('Rules');
@@ -610,7 +635,7 @@ test('every property hub endpoint needs a signed-in user', async () => {
     ['GET', 'properties/1/details'], ['PUT', 'properties/1/details'],
     ['GET', 'properties/1/tenancies'], ['POST', 'properties/1/tenancies'], ['PUT', 'tenancies/1'], ['GET', 'tenancies/expiring'],
     ['GET', 'tenancies/unrecorded-renewals'],
-    ['GET', 'records'], ['GET', 'records/1'], ['POST', 'records'], ['PUT', 'records/1'],
+    ['GET', 'documents'], ['GET', 'records'], ['GET', 'records/1'], ['POST', 'records'], ['PUT', 'records/1'],
     ['POST', 'property-hub/preview'], ['POST', 'property-hub/import'], ['GET', 'property-hub/export'],
   ];
   for (const [method, path] of endpoints) {

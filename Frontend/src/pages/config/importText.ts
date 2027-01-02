@@ -1,8 +1,8 @@
 import dayjs from 'dayjs';
 import type { PropertyHubImportConflict, PropertyHubImportProblem } from '../../types/propertyHub';
 
-export const IMPORT_LISTS: ['buildings' | 'propertyDetails' | 'tenancies' | 'records', string][] = [
-  ['buildings', 'Buildings'], ['propertyDetails', 'Room details'], ['tenancies', 'Tenancies'], ['records', 'Notes & rules'],
+export const IMPORT_LISTS: ['buildings' | 'propertyDetails' | 'tenancies' | 'records' | 'documents', string][] = [
+  ['buildings', 'Buildings'], ['propertyDetails', 'Room details'], ['tenancies', 'Tenancies'], ['records', 'Notes & rules'], ['documents', 'Files'],
 ];
 
 /** "Tenancies, row 3: 1A/10 Example Street". */

@@ -152,6 +152,22 @@ export interface HubRecordSummary extends Omit<RecordFields, 'body' | 'source'> 
 
 export type HubRecordInput = Partial<RecordFields>;
 
+export type DocumentKind = 'Tenancy' | 'Renewal' | 'Bond' | 'Rules' | 'Registration' | 'Report' | 'Letter' | 'Other';
+
+/** Where a file is kept. The file itself is not in Schedora. Exactly one of the links is set. */
+export interface HubDocument extends RecordLink {
+  id: number;
+  belongsTo: string;
+  kind: DocumentKind;
+  title: string;
+  /** Inside the shared folder. */
+  filePath: string;
+  documentDate: string | null;
+  source: string | null;
+  verifiedOn: string | null;
+  updatedAt: string;
+}
+
 interface ImportCounts { total: number; new: number; filled: number; unchanged: number; skipped: number }
 
 export interface PropertyHubImportProblem {
@@ -189,6 +205,7 @@ export interface PropertyHubImportResult {
   propertyDetails: ImportCounts;
   tenancies: ImportCounts;
   records: ImportCounts;
+  documents: ImportCounts;
   /** Saved values that were replaced because they were chosen. */
   taken: number;
   problems: PropertyHubImportProblem[];
