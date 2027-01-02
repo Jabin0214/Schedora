@@ -85,6 +85,7 @@ AI_PID=$!
 APP_PORT="$(free_port)"
 export E2E_BASE_URL="http://127.0.0.1:$APP_PORT"
 export E2E_USERNAME="${E2E_USERNAME:-e2e}" E2E_PASSWORD="${E2E_PASSWORD:-e2e-password}"
+export E2E_MCP_KEY="only-for-the-end-to-end-tests-0123456789"
 cd "$APP_DIR"
 # Started from the published folder, where there are no local settings and no Google credentials.
 env \
@@ -96,7 +97,7 @@ env \
   Auth__Credentials__Username="$E2E_USERNAME" \
   Auth__Credentials__Password="$E2E_PASSWORD" \
   Google__CredentialsJson= Google__CredentialsPath=none Google__CalendarId= Google__SheetId= \
-  Mcp__ApiKey= \
+  Mcp__ApiKey="$E2E_MCP_KEY" \
   Ai__BaseUrl="http://127.0.0.1:$AI_PORT" Ai__ApiKey=e2e NO_PROXY=127.0.0.1 \
   dotnet InspectionApi.dll >"$WORK_DIR/backend.log" 2>&1 &
 APP_PID=$!

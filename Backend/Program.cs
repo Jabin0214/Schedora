@@ -36,6 +36,7 @@ builder.Services.AddScoped<IBuildingService, BuildingService>();
 builder.Services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
 builder.Services.AddScoped<ITenancyService, TenancyService>();
 builder.Services.AddScoped<IPropertyHubImportService, PropertyHubImportService>();
+builder.Services.AddScoped<IPropertyHubExportService, PropertyHubExportService>();
 builder.Services.AddHostedService<DailySyncBackgroundService>();
 
 // 3. 允许跨域 (CORS) - 允许前端访问
@@ -83,7 +84,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     })
     // MCP clients (AI assistants) authenticate with a long-lived API key instead of a login JWT.
     .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, McpApiKeyAuthenticationHandler>(
-        McpApiKeyAuthenticationHandler.SchemeName, _ => { });
+        McpApiKeyAuthenticationHandler.SchemeName, _ => { })
+    .AddPolicyScheme(McpApiKeyAuthenticationHandler.UserOrMcpSchemeName, null, options =>
+        options.ForwardDefaultSelector = context =>
+            context.RequestServices.GetRequiredService<McpSettings>() is { Enabled: true } mcp
+            && McpApiKeyAuthenticationHandler.ReadPresentedKey(context.Request) is { } key
+            && McpApiKeyAuthenticationHandler.KeysMatch(key, mcp.ApiKey)
+                ? McpApiKeyAuthenticationHandler.SchemeName : JwtBearerDefaults.AuthenticationScheme);
 
 // 3.6 MCP server — lets AI assistants read and manage Schedora data at /mcp
 var mcpSettings = McpSettings.Load(builder.Configuration);
