@@ -152,5 +152,7 @@ namespace InspectionApi.Models.DTOs
         public string PropertyAddress { get; set; } = string.Empty;
         /// <summary>Days from today in New Zealand until EndDate; negative once it has passed.</summary>
         public int DaysLeft { get; set; }
+        /// <summary>Start of the active tenancy that follows this one, when it is recorded already.</summary>
+        public DateOnly? NextTenancyStart { get; set; }
     }
 }

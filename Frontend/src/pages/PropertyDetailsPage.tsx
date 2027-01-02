@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Empty, Spin, Tag } from 'antd';
 import {
-  ArrowLeftOutlined, EditOutlined, EnvironmentOutlined, MailOutlined, MessageOutlined, PhoneOutlined, PlusOutlined,
+  ArrowLeftOutlined, EditOutlined, EnvironmentOutlined, MailOutlined, PlusOutlined,
 } from '@ant-design/icons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -9,6 +9,7 @@ import api, { isAxiosError } from '../api';
 import { API_ENDPOINTS } from '../config/api';
 import { LoadFailed } from '../components/LoadFailed';
 import { RefreshButton } from '../components/RefreshButton';
+import { TenantPhoneLinks } from '../components/TenantPhoneLinks';
 import { handleApiError } from '../utils/errorHandler';
 import { splitAddress } from '../utils/address';
 import { normalizeBillingPolicy } from '../utils/billingPolicy';
@@ -170,12 +171,7 @@ const PropertyDetailsPage: React.FC = () => {
                   {contacts.map(contact => (
                     <div className="property-contact" key={contact.id}>
                       {contact.isFormer && <Tag>Former tenant</Tag>}
-                      {getTenantPhones([contact]).map(phone => (
-                        <div className="property-contact-line" key={phone.dial}>
-                          <a href={`tel:${phone.dial}`}><PhoneOutlined /> {phone.label}</a>
-                          <Button size="small" type="text" icon={<MessageOutlined />} href={`sms:${phone.dial}`} aria-label={`Text ${phone.label}`} />
-                        </div>
-                      ))}
+                      <TenantPhoneLinks contacts={[contact]} />
                       {getTenantPhones([contact]).length === 0 && contact.phone && <div>{contact.phone}</div>}
                       {contact.email && <div>{contact.email}</div>}
                       {contact.leaseDateEnded && <div className="due-meta">{describeLeaseEnd(contact.leaseDateEnded)}</div>}
