@@ -8,6 +8,7 @@ using System.Text.Json;
 using InspectionApi.Controllers;
 using InspectionApi.Data;
 using InspectionApi.Models;
+using InspectionApi.Services;
 using InspectionApi.Services.PropertyHub;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -66,6 +67,7 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
         builder.Services.AddScoped<IBuildingService, BuildingService>();
         builder.Services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
         builder.Services.AddScoped<ITenancyService, TenancyService>();
+        builder.Services.AddScoped<IPropertyHubImportService, PropertyHubImportService>();
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, HeaderAuth>("Test", _ => { });
         builder.Services.AddAuthorization();
         builder.Services.AddControllers().AddApplicationPart(typeof(BuildingsController).Assembly);
@@ -126,6 +128,8 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
     [InlineData("POST", "/api/properties/1/tenancies")]
     [InlineData("PUT", "/api/tenancies/1")]
     [InlineData("GET", "/api/tenancies/expiring")]
+    [InlineData("POST", "/api/property-hub/preview")]
+    [InlineData("POST", "/api/property-hub/import")]
     public async Task RequiresSignIn(string method, string path)
     {
         _http.DefaultRequestHeaders.Remove("X-Test-User");
@@ -399,6 +403,37 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
     [InlineData("soon")]
     public async Task InvalidDaysAreRejected(string days) =>
         await Get($"/api/tenancies/expiring?days={days}", HttpStatusCode.BadRequest);
+
+    // ─── Import (the rules are tested in PropertyHubImportTests) ───
+
+    private async Task<(HttpStatusCode Status, JsonElement Body)> Upload(string action, string json)
+    {
+        using var form = new MultipartFormDataContent { { new StringContent(json), "file", "property-hub.json" } };
+        using var response = await _http.PostAsync($"/api/property-hub/{action}", form);
+        return (response.StatusCode, JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement);
+    }
+
+    [Fact]
+    public async Task ImportFileIsPreviewedThenSaved()
+    {
+        const string file = """{"version":1,"buildings":[{"streetAddress":"10 Example Street","managerName":"PRIVATE"}],"tenancies":[{"propertyAddress":"99 Unknown Road","tenantNames":"PRIVATE"}]}""";
+
+        var (status, preview) = await Upload("preview", file);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.False(preview.GetProperty("saved").GetBoolean());
+        Assert.Equal(1, preview.GetProperty("buildings").GetProperty("new").GetInt32());
+        Assert.Equal("99 Unknown Road", preview.GetProperty("problems")[0].GetProperty("address").GetString());
+        Assert.Equal(0, (await Get("/api/buildings")).GetArrayLength());
+
+        Assert.True((await Upload("import", file)).Body.GetProperty("saved").GetBoolean());
+        Assert.Equal(1, (await Get("/api/buildings")).GetArrayLength());
+        Assert.DoesNotContain(_logs.Lines, line => line.Contains("PRIVATE") || line.Contains("Unknown Road"));
+
+        (status, var error) = await Upload("import", """{"version":2}""");
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("version", error.GetProperty("message").GetString());
+        await Post("/api/property-hub/import", "{}", HttpStatusCode.BadRequest);
+    }
 
     // ─── Privacy ───
 

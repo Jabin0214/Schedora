@@ -16,6 +16,15 @@ namespace InspectionApi.Services.PropertyHub
         public static string? Text(Optional<string?> input, string? current) =>
             !input.HasValue ? current : string.IsNullOrWhiteSpace(input.Value) ? null : input.Value.Trim();
 
+        /// <summary>What is wrong with the values, without repeating them; null when they can be saved.</summary>
+        public static string? FindError<T>(T entity, Func<T, string?>? check = null) where T : class
+        {
+            var errors = new List<ValidationResult>();
+            return Validator.TryValidateObject(entity, new ValidationContext(entity), errors, validateAllProperties: true)
+                ? check?.Invoke(entity)
+                : errors[0].ErrorMessage;
+        }
+
         /// <summary>
         /// Validates and saves one entity. UpdatedAt only moves when something changed. After a failure the
         /// entity is no longer tracked, so a later save in the same request cannot store the rejected values.
@@ -26,10 +35,7 @@ namespace InspectionApi.Services.PropertyHub
             CancellationToken cancellationToken = default) where T : class
         {
             var entry = context.Entry(entity);
-            var errors = new List<ValidationResult>();
-            var error = Validator.TryValidateObject(entity, new ValidationContext(entity), errors, validateAllProperties: true)
-                ? check?.Invoke(entity)
-                : errors[0].ErrorMessage;
+            var error = FindError(entity, check);
             if (error != null)
             {
                 entry.State = EntityState.Detached;

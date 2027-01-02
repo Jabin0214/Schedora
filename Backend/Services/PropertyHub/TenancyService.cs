@@ -106,7 +106,7 @@ namespace InspectionApi.Services.PropertyHub
             return Fill(new TenancyDto(), tenancy);
         }
 
-        private static string? Check(Tenancy tenancy)
+        internal static string? Check(Tenancy tenancy)
         {
             if (tenancy.EndDate < tenancy.StartDate)
                 return "The end date is before the start date.";

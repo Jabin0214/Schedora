@@ -1,0 +1,227 @@
+using System.Text;
+using InspectionApi.Data;
+using InspectionApi.Models;
+using InspectionApi.Models.DTOs;
+using InspectionApi.Services;
+using Microsoft.EntityFrameworkCore;
+
+namespace Backend.Tests;
+
+public class PropertyHubImportTests
+{
+    private readonly DbContextOptions<AppDbContext> _options =
+        new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+
+    private AppDbContext Db() => new(_options);
+
+    private async Task<PropertyHubImportResultDto> Run(string json, bool save = true)
+    {
+        await using var db = Db();
+        return await new PropertyHubImportService(db).RunAsync(new MemoryStream(Encoding.UTF8.GetBytes(json)), save);
+    }
+
+    private async Task Seed(params object[] entities)
+    {
+        await using var db = Db();
+        db.AddRange(entities);
+        await db.SaveChangesAsync();
+    }
+
+    private static string Counts(PropertyHubImportCountsDto c) => $"{c.New} new, {c.Filled} filled, {c.Unchanged} unchanged, {c.Skipped} skipped";
+
+    private const string FullFile = """
+        {
+          "version": 1, "generatedOn": "2027-01-02", "palaceListDate": "2026-12-20", "palaceContactsDate": "2026-12-21",
+          "buildings": [{"streetAddress": "10 Example St", "name": "Example Tower", "hotWater": "Gas", "verifiedOn": "2027-01-01"}],
+          "propertyDetails": [
+            {"propertyAddress": "1a/10 Example Street", "buildingStreetAddress": "10 EXAMPLE STREET", "unitNumber": "1A", "unitType": "Room", "chattels": "Oven\nFridge"},
+            {"propertyAddress": "5 Sample Road", "bedrooms": 3}
+          ],
+          "tenancies": [
+            {"propertyAddress": "1A/10 Example Street", "startDate": "2026-04-05", "endDate": "2027-04-04", "tenantNames": "Tenant A", "weeklyRent": 500.5, "status": "Active"},
+            {"propertyAddress": "1A/10 Example Street", "startDate": "2027-04-10", "tenantNames": "Tenant B", "status": "Active"},
+            {"propertyAddress": "5 Sample Road", "subUnit": "Unit 1", "tenantNames": "Tenant C", "status": "Active"},
+            {"propertyAddress": "5 Sample Road", "subUnit": "Unit 2", "tenantNames": "Tenant D", "status": "Active"}
+          ]
+        }
+        """;
+
+    private Task SeedProperties() => Seed(new Property { Address = "1A/10 Example Street" }, new Property { Address = "5 Sample Road" });
+
+    [Fact]
+    public async Task PreviewCountsWithoutSaving()
+    {
+        await SeedProperties();
+        var result = await Run(FullFile, save: false);
+
+        Assert.False(result.Saved);
+        Assert.Equal(("2027-01-02", "2026-12-20", "2026-12-21"), (result.GeneratedOn, result.PalaceListDate, result.PalaceContactsDate));
+        Assert.Equal("1 new, 0 filled, 0 unchanged, 0 skipped", Counts(result.Buildings));
+        Assert.Equal("2 new, 0 filled, 0 unchanged, 0 skipped", Counts(result.PropertyDetails));
+        Assert.Equal("4 new, 0 filled, 0 unchanged, 0 skipped", Counts(result.Tenancies));
+        Assert.Empty(result.Problems);
+        await using var db = Db();
+        Assert.False(await db.Buildings.AnyAsync() || await db.PropertyDetails.AnyAsync() || await db.Tenancies.AnyAsync());
+    }
+
+    [Fact]
+    public async Task ImportingTheSameFileTwiceChangesNothing()
+    {
+        await SeedProperties();
+        Assert.True((await Run(FullFile)).Saved);
+        await using (var db = Db())
+        {
+            var details = await db.PropertyDetails.Include(d => d.Building).SingleAsync(d => d.UnitNumber == "1A");
+            Assert.Equal("Example Tower", details.Building!.Name);
+            Assert.Equal("Oven\nFridge", details.Chattels);
+            Assert.Equal(2, await db.Tenancies.CountAsync(t => t.PropertyId == details.PropertyId && t.Status == TenancyStatus.Active));
+        }
+        var before = await Snapshot();
+
+        var second = await Run(FullFile);
+        Assert.Equal("0 new, 0 filled, 1 unchanged, 0 skipped", Counts(second.Buildings));
+        Assert.Equal("0 new, 0 filled, 2 unchanged, 0 skipped", Counts(second.PropertyDetails));
+        Assert.Equal("0 new, 0 filled, 4 unchanged, 0 skipped", Counts(second.Tenancies));
+        Assert.Empty(second.Conflicts);
+        Assert.Equal(before, await Snapshot());
+    }
+
+    private async Task<string> Snapshot()
+    {
+        await using var db = Db();
+        return System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Buildings = await db.Buildings.AsNoTracking().OrderBy(b => b.Id).ToListAsync(),
+            Details = await db.PropertyDetails.AsNoTracking().OrderBy(d => d.PropertyId).ToListAsync(),
+            Tenancies = await db.Tenancies.AsNoTracking().OrderBy(t => t.Id).ToListAsync(),
+        });
+    }
+
+    [Fact]
+    public async Task OnlyEmptyFieldsAreFilledAndDifferencesAreListed()
+    {
+        var property = new Property { Address = "1A/10 Example Street" };
+        await Seed(
+            property,
+            new Building { StreetAddress = "10 Example Street", HotWater = "Electric", Notes = "Keep" },
+            new PropertyDetails { Property = property, DoorKeys = "3 keys", Building = new Building { StreetAddress = "12 Other Street" } },
+            new Tenancy { Property = property, StartDate = new DateOnly(2026, 4, 5), TenantNames = "Tenant A", Status = TenancyStatus.Ended });
+
+        var result = await Run("""
+            {"version":1,
+             "buildings":[{"streetAddress":"10 Example St","hotWater":"Gas","power":"Own meter","notes":null}],
+             "propertyDetails":[{"propertyAddress":"1A/10 Example Street","buildingStreetAddress":"10 Example Street","doorKeys":"2 keys","carpark":"12","unitType":"Carpark"}],
+             "tenancies":[{"propertyAddress":"1A/10 Example Street","startDate":"2026-04-05","tenantNames":"Tenant A","status":"Active","bond":2000}]}
+            """);
+
+        Assert.Equal(new[] { 1, 1, 1 }, new[] { result.Buildings.Filled, result.PropertyDetails.Filled, result.Tenancies.Filled });
+        Assert.Equal(
+            new[] { "hotWater: Electric / Gas", "buildingStreetAddress: 12 Other Street / 10 Example Street", "unitType: Room / Carpark", "doorKeys: 3 keys / 2 keys", "status: Ended / Active" }.Order(),
+            result.Conflicts.Select(c => $"{c.Field}: {c.Saved} / {c.InFile}").Order());
+        await using var db = Db();
+        var building = await db.Buildings.SingleAsync(b => b.StreetAddress == "10 Example Street");
+        Assert.Equal(("Electric", "Own meter", "Keep"), (building.HotWater, building.Power, building.Notes));
+        var details = await db.PropertyDetails.Include(d => d.Building).SingleAsync();
+        Assert.Equal(("3 keys", "12", "12 Other Street"), (details.DoorKeys, details.Carpark, details.Building!.StreetAddress));
+        var tenancy = await db.Tenancies.SingleAsync();
+        Assert.Equal((TenancyStatus.Ended, 2000m), (tenancy.Status, tenancy.Bond!.Value));
+    }
+
+    [Fact]
+    public async Task AddressesHaveToMatchExactlyAndEveryMissIsListed()
+    {
+        await Seed(
+            new Property { Address = "1A/10 Example Street" },
+            new Property { Address = "7 Twice Road" }, new Property { Address = "7 Twice Rd" },
+            new Property { Address = "8 Moved Road", IsActive = false }, new Property { Address = "8 Moved Road" });
+
+        var result = await Run("""
+            {"version":1,
+             "propertyDetails":[
+               {"propertyAddress":"1B/10 Example Street","bedrooms":1},
+               {"propertyAddress":"7 Twice Road","bedrooms":1},
+               {"propertyAddress":"8 Moved Road","bedrooms":1},
+               {"propertyAddress":"1A/10 Example Street","buildingStreetAddress":"99 Nowhere Street","bedrooms":2},
+               {"bedrooms":4}, "text"],
+             "tenancies":[{"propertyAddress":"1A/10 Example Streets"}]}
+            """);
+
+        Assert.Equal(
+            new[] { "propertyDetails 1 True", "propertyDetails 2 True", "propertyDetails 4 False", "propertyDetails 5 True", "propertyDetails 6 True", "tenancies 1 True" },
+            result.Problems.Select(p => $"{p.List} {p.Row} {p.RowSkipped}"));
+        Assert.Equal("2 new, 0 filled, 0 unchanged, 4 skipped", Counts(result.PropertyDetails));
+        await using var db = Db();
+        Assert.True(await db.PropertyDetails.AnyAsync(d => d.Property!.Address == "8 Moved Road" && d.Property.IsActive));
+        Assert.Empty(db.Tenancies);
+    }
+
+    [Fact]
+    public async Task InvalidRowsAreListedAndTheOthersImported()
+    {
+        await SeedProperties();
+        var result = await Run("""
+            {"version":1,
+             "buildings":[
+               {"streetAddress":"10 Example Street","postcode":"12345678901"},
+               {"streetAddress":"12 Example Street","colour":"red","buildingId":4},
+               {"streetAddress":"14 Example St"},{"streetAddress":"14 Example Street","name":"Other"}],
+             "tenancies":[
+               {"propertyAddress":"5 Sample Road","startDate":"2026-02-30"},
+               {"propertyAddress":"5 Sample Road","startDate":"2026-03-01","status":"Finished"},
+               {"propertyAddress":"5 Sample Road","startDate":"2026-04-01","endDate":"2026-03-01"},
+               {"propertyAddress":"5 Sample Road","startDate":"2026-05-01"}]}
+            """);
+
+        Assert.Equal("1 new, 0 filled, 0 unchanged, 3 skipped", Counts(result.Buildings));
+        Assert.Equal("1 new, 0 filled, 0 unchanged, 3 skipped", Counts(result.Tenancies));
+        Assert.Contains(result.Problems, p => p.List == "tenancies" && p.Row == 1 && p.Reason.Contains("startDate"));
+        Assert.Contains(result.Problems, p => p.List == "tenancies" && p.Row == 2 && p.Reason.Contains("status"));
+        Assert.Equal(2, result.Problems.Count(p => p.Row == 2 && p.List == "buildings" && !p.RowSkipped));
+        Assert.Equal(2, result.Problems.Count(p => p.Reason.Contains("rows 3, 4")));
+        await using var db = Db();
+        Assert.Equal("12 Example Street", (await db.Buildings.SingleAsync()).StreetAddress);
+    }
+
+    [Fact]
+    public async Task RejectedFillLeavesTheSavedRecordAsItWas()
+    {
+        await Seed(new Tenancy { Property = new Property { Address = "5 Sample Road" }, StartDate = new DateOnly(2026, 4, 5), TenantNames = "Tenant A" });
+        var before = await Snapshot();
+        var result = await Run("""{"version":1,"tenancies":[{"propertyAddress":"5 Sample Road","startDate":"2026-04-05","endDate":"2026-04-01","notes":"x"}]}""");
+        Assert.Single(result.Problems);
+        Assert.Equal(1, result.Tenancies.Skipped);
+        Assert.Equal(before, await Snapshot());
+    }
+
+    [Theory]
+    // Saved start dates, then whether a tenancy without a start date is taken as the same one, added, or left for checking.
+    [InlineData("", "new")]
+    [InlineData("none", "filled")]
+    [InlineData("none,2026-01-01", "filled")]
+    [InlineData("2026-01-01", "skipped")]
+    [InlineData("none,none", "skipped")]
+    public async Task TenancyWithoutStartDateIsNeverGuessed(string saved, string expected)
+    {
+        var property = new Property { Address = "5 Sample Road" };
+        await Seed([property, .. saved.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(day => new Tenancy
+        {
+            Property = property, SubUnit = "Unit 1", StartDate = day == "none" ? null : DateOnly.Parse(day),
+        })]);
+
+        var counts = (await Run("""{"version":1,"tenancies":[{"propertyAddress":"5 Sample Road","subUnit":"Unit 1","notes":"x"}]}""")).Tenancies;
+        Assert.Equal(expected, counts.New == 1 ? "new" : counts.Filled == 1 ? "filled" : counts.Skipped == 1 ? "skipped" : "unchanged");
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("""{"buildings":[]}""")]
+    [InlineData("""{"version":2}""")]
+    [InlineData("""{"version":"1"}""")]
+    [InlineData("""{"version":1,"tenancies":{}}""")]
+    public async Task UnusableFileIsRefused(string json) =>
+        await Assert.ThrowsAsync<InvalidDataException>(() => Run(json));
+
+    [Fact]
+    public async Task FileWithByteOrderMarkIsRead() => Assert.True((await Run("\uFEFF{\"version\":1}")).Saved);
+}
