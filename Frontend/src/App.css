@@ -773,6 +773,73 @@
   overflow-wrap: anywhere;
 }
 
+.property-row-date {
+  flex: 0 0 118px;
+  font-size: 13px;
+}
+
+.property-row-date > span {
+  display: block;
+  color: var(--n-text-secondary);
+  font-size: 12px;
+}
+
+.property-row-overdue {
+  color: #CF1322;
+}
+
+.detail-action {
+  margin-left: auto;
+}
+
+.facts {
+  margin: 0;
+  padding: 8px 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(96px, 30%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.facts dt {
+  color: var(--n-text-secondary);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.tenancy-card {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--n-border);
+}
+
+.tenancy-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hub-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+}
+
+.hub-form-wide {
+  grid-column: 1 / -1;
+}
+
+.hub-form-note {
+  color: var(--n-text-secondary);
+}
+
 .property-nav {
   display: flex;
   align-items: center;
@@ -1141,7 +1208,18 @@
   }
 
   .property-row-contact {
-    grid-area: 2 / 1 / 3 / 3;
+    grid-area: 3 / 1 / 4 / 3;
+  }
+
+  .property-row-date {
+    grid-row: 2;
+    align-self: start;
+  }
+
+  .detail-action .ant-btn,
+  .tenancy-head .ant-btn {
+    min-height: 40px;
+    min-width: 56px;
   }
 
   .property-columns {
