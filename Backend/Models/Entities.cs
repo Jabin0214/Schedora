@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
+using InspectionApi.Services;
 
 namespace InspectionApi.Models
 {
@@ -137,5 +139,188 @@ namespace InspectionApi.Models
         public string Key { get; set; } = string.Empty;
 
         public string Value { get; set; } = string.Empty;
+    }
+
+    // ─── Property hub: buildings, room details and tenancies (docs/PROPERTY_HUB.md) ───
+
+    /// <summary>Reads and writes enum names only; numbers are rejected.</summary>
+    public sealed class EnumNameConverter<TEnum>() : JsonStringEnumConverter<TEnum>(null, allowIntegerValues: false)
+        where TEnum : struct, Enum;
+
+    // The numbers are stored in the database: add new values at the end.
+    [JsonConverter(typeof(EnumNameConverter<UnitType>))]
+    public enum UnitType { Room = 0, Carpark = 1, Storage = 2 }
+
+    [JsonConverter(typeof(EnumNameConverter<TenancyStatus>))]
+    public enum TenancyStatus { Draft = 0, Active = 1, Renewed = 2, Ended = 3 }
+
+    [JsonConverter(typeof(EnumNameConverter<RenewalStatus>))]
+    public enum RenewalStatus { NotAsked = 0, Waiting = 1, Renewing = 2, NotRenewing = 3 }
+
+    public class Building
+    {
+        private string _streetAddress = string.Empty;
+
+        public int Id { get; set; }
+
+        [StringLength(200)]
+        public string? Name { get; set; }
+
+        [Required]
+        [StringLength(200)]
+        public string StreetAddress
+        {
+            get => _streetAddress;
+            set
+            {
+                _streetAddress = value;
+                StreetAddressKey = TenantContactImportService.NormalizeAddress(value ?? string.Empty);
+            }
+        }
+
+        /// <summary>The normalized address, which is unique. Follows StreetAddress by itself.</summary>
+        // Longer than the address because normalizing can spell out abbreviations.
+        [Required]
+        [StringLength(500)]
+        public string StreetAddressKey { get; private set; } = string.Empty;
+
+        [StringLength(100)]
+        public string? Suburb { get; set; }
+
+        [StringLength(10)]
+        public string? Postcode { get; set; }
+
+        [StringLength(50)]
+        public string? BodyCorporateNumber { get; set; }
+
+        [StringLength(200)]
+        public string? ManagerName { get; set; }
+
+        [StringLength(80)]
+        public string? ManagerPhone { get; set; }
+
+        [StringLength(500)]
+        public string? ManagerEmail { get; set; }
+
+        public string? ColdWater { get; set; }
+        public string? HotWater { get; set; }
+        public string? Power { get; set; }
+        public string? Internet { get; set; }
+
+        [StringLength(50)]
+        public string? PaymentReferenceCode { get; set; }
+
+        public string? AccessNotes { get; set; }
+        public string? Notes { get; set; }
+
+        [StringLength(300)]
+        public string? Source { get; set; }
+
+        public DateOnly? VerifiedOn { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+        public ICollection<PropertyDetails> Units { get; set; } = new List<PropertyDetails>();
+    }
+
+    /// <summary>Room information of one property. A property without a row has nothing recorded yet.</summary>
+    public class PropertyDetails
+    {
+        public int PropertyId { get; set; }
+        public Property? Property { get; set; }
+
+        public int? BuildingId { get; set; }
+        public Building? Building { get; set; }
+
+        [StringLength(50)]
+        public string? UnitNumber { get; set; }
+
+        public UnitType UnitType { get; set; }
+
+        [StringLength(50)]
+        public string? DwellingType { get; set; }
+
+        [Range(0, 1000)]
+        public int? Bedrooms { get; set; }
+
+        [Range(0, 1000)]
+        public int? MaxPersons { get; set; }
+
+        [StringLength(300)]
+        public string? DoorKeys { get; set; }
+
+        [StringLength(300)]
+        public string? AccessTag { get; set; }
+
+        [StringLength(300)]
+        public string? Letterbox { get; set; }
+
+        [StringLength(300)]
+        public string? Carpark { get; set; }
+
+        [StringLength(300)]
+        public string? CarparkRemote { get; set; }
+
+        public string? Chattels { get; set; }
+
+        /// <summary>Only what differs from the building.</summary>
+        public string? UtilityOverrides { get; set; }
+
+        /// <summary>When empty, pages show the unit number followed by the building's payment reference code.</summary>
+        [StringLength(50)]
+        public string? PaymentReference { get; set; }
+
+        [StringLength(300)]
+        public string? Source { get; set; }
+
+        public DateOnly? VerifiedOn { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>
+    /// One tenancy agreement. A property can have several active ones at once, when it is let in parts
+    /// or while one tenancy follows another. Phone numbers and emails stay in TenantContacts.
+    /// </summary>
+    public class Tenancy
+    {
+        public int Id { get; set; }
+
+        public int PropertyId { get; set; }
+        public Property? Property { get; set; }
+
+        [StringLength(50)]
+        public string? SubUnit { get; set; }
+
+        [StringLength(500)]
+        public string? TenantNames { get; set; }
+
+        public DateOnly? StartDate { get; set; }
+        public DateOnly? EndDate { get; set; }
+
+        [Range(0, 10000)]
+        public int? Weeks { get; set; }
+
+        [Range(typeof(decimal), "0", "99999999.99", ParseLimitsInInvariantCulture = true)]
+        public decimal? WeeklyRent { get; set; }
+
+        [Range(typeof(decimal), "0", "99999999.99", ParseLimitsInInvariantCulture = true)]
+        public decimal? Bond { get; set; }
+
+        [Range(typeof(decimal), "0", "99999999.99", ParseLimitsInInvariantCulture = true)]
+        public decimal? RentInAdvance { get; set; }
+
+        public TenancyStatus Status { get; set; }
+        public RenewalStatus RenewalStatus { get; set; }
+
+        /// <summary>Relative to the folder of agreements, never an absolute path.</summary>
+        [StringLength(500)]
+        public string? DocumentPath { get; set; }
+
+        public string? Notes { get; set; }
+
+        [StringLength(300)]
+        public string? Source { get; set; }
+
+        public DateOnly? VerifiedOn { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     }
 }

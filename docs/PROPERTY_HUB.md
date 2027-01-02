@@ -1,0 +1,92 @@
+# Property hub
+
+Buildings, room details and tenancies, next to the inspection features. This is the contract shared by the API, the web pages, the MCP tools and the import.
+
+The code that holds it:
+
+- Tables: `Backend/Data/PropertyHubStartupSql.cs`, run at every startup
+- Entities, lengths and ranges: `Backend/Models/Entities.cs`
+- Requests and responses: `Backend/Models/DTOs/PropertyHubDtos.cs`
+- Frontend types: `Frontend/src/types/propertyHub.ts`
+
+## Rules
+
+- The database only grows: no dropped or renamed tables or columns, no changes to existing data. Startup SQL must be safe to run again.
+- No birthdays and no identity document numbers, and no fields for them.
+- Tests, examples and pull requests use made-up data only, such as `1A/10 Example Street`.
+- Do not log tenant names, addresses or notes.
+- There are no delete endpoints. A tenancy ends through its status.
+
+## Tables
+
+Every field is optional unless marked required. Each table also has `Source` (300, where the information came from), `VerifiedOn` (date) and `UpdatedAt`.
+
+### Buildings
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `Id` | integer | |
+| `Name` | 200 | |
+| `StreetAddress` | 200 | Required |
+| `StreetAddressKey` | 500 | `StreetAddress` after `TenantContactImportService.NormalizeAddress`; unique. Set by the entity, not part of the API |
+| `Suburb` | 100 | |
+| `Postcode` | 10 | |
+| `BodyCorporateNumber` | 50 | |
+| `ManagerName`, `ManagerPhone`, `ManagerEmail` | 200, 80, 500 | |
+| `ColdWater`, `HotWater`, `Power`, `Internet` | text | |
+| `PaymentReferenceCode` | 50 | |
+| `AccessNotes`, `Notes` | text | |
+
+### PropertyDetails
+
+One row at most for each property, in its own table so that the existing property endpoints stay the same.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `PropertyId` | integer | Primary key and foreign key. Deleted together with the property |
+| `BuildingId` | integer | Emptied when the building is deleted |
+| `UnitNumber` | 50 | |
+| `UnitType` | enum | `Room` (0, default), `Carpark` (1), `Storage` (2) |
+| `DwellingType` | 50 | |
+| `Bedrooms`, `MaxPersons` | integer | |
+| `DoorKeys`, `AccessTag`, `Letterbox`, `Carpark`, `CarparkRemote` | 300 each | |
+| `Chattels` | text | |
+| `UtilityOverrides` | text | Only what differs from the building |
+| `PaymentReference` | 50 | When empty, pages show the unit number followed by the building's `PaymentReferenceCode` |
+
+### Tenancies
+
+A property can have several `Active` tenancies at once: let in parts, or an old and a new one during a handover. Phone numbers and emails stay in `TenantContacts`.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `Id` | integer | |
+| `PropertyId` | integer | Required. A property with tenancies cannot be deleted |
+| `SubUnit` | 50 | When let in parts, for example `Unit 1` |
+| `TenantNames` | 500 | |
+| `StartDate`, `EndDate` | date | |
+| `Weeks` | integer | |
+| `WeeklyRent`, `Bond`, `RentInAdvance` | numeric(10,2) | |
+| `Status` | enum | `Draft` (0, default), `Active` (1), `Renewed` (2), `Ended` (3) |
+| `RenewalStatus` | enum | `NotAsked` (0, default), `Waiting` (1), `Renewing` (2), `NotRenewing` (3) |
+| `DocumentPath` | 500 | Relative path |
+| `Notes` | text | |
+
+## API
+
+All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the English names above; numbers are rejected.
+
+| Method | Path | Request | Response |
+| --- | --- | --- | --- |
+| GET | `/api/buildings?query=` | | `BuildingDto[]`, with the number of units |
+| GET | `/api/buildings/{id}` | | `BuildingWithUnitsDto` |
+| POST | `/api/buildings` | `BuildingInputDto` | `BuildingDto` |
+| PUT | `/api/buildings/{id}` | `BuildingInputDto` | `BuildingDto` |
+| GET | `/api/properties/{id}/details` | | `PropertyDetailsDto`; empty values, not 404, when nothing is recorded (`updatedAt` is then null) |
+| PUT | `/api/properties/{id}/details` | `PropertyDetailsInputDto` | `PropertyDetailsDto` |
+| GET | `/api/properties/{id}/tenancies` | | `TenancyDto[]`, newest first |
+| POST | `/api/properties/{id}/tenancies` | `TenancyInputDto` | `TenancyDto` |
+| PUT | `/api/tenancies/{id}` | `TenancyInputDto` | `TenancyDto` |
+| GET | `/api/tenancies/expiring?days=90` | | `ExpiringTenancyDto[]`: `Active` tenancies of managed properties that have passed their end date or reach it within that many days |
+
+In a `PUT`, a field that is left out keeps its saved value and `null` clears it. The input DTOs use `Optional<T>` for this: `entity.Notes = input.Notes.Or(entity.Notes)`. After applying an input, validate the entity, because lengths and ranges are declared there only.

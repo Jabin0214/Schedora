@@ -202,6 +202,9 @@ using (var scope = app.Services.CreateScope())
             await db.Database.ExecuteSqlRawAsync(DatabaseStartupSql.WorkflowsTableSql);
             logger.LogInformation("✅ Workflow tables ready");
 
+            await db.Database.ExecuteSqlRawAsync(PropertyHubStartupSql.Sql);
+            logger.LogInformation("✅ Property hub tables ready");
+
             // Add ParkingFee column if it doesn't exist yet
             await db.Database.ExecuteSqlRawAsync(@"
                 ALTER TABLE ""InspectionRecords""

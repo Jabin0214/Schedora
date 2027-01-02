@@ -15,6 +15,9 @@ namespace InspectionApi.Data
         public DbSet<TemplateInspectionType> TemplateInspectionTypes { get; set; }
         public DbSet<GeneralTemplate> GeneralTemplates { get; set; }
         public DbSet<SystemSetting> SystemSettings { get; set; }
+        public DbSet<Building> Buildings { get; set; }
+        public DbSet<PropertyDetails> PropertyDetails { get; set; }
+        public DbSet<Tenancy> Tenancies { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -99,6 +102,40 @@ namespace InspectionApi.Data
                 entity.HasKey(e => e.Key);
                 entity.Property(e => e.Key).HasMaxLength(100);
                 entity.Property(e => e.Value).HasColumnType("text");
+            });
+
+            // Column lengths of the property hub tables come from the attributes on the entities.
+            modelBuilder.Entity<Building>(entity =>
+            {
+                entity.HasIndex(b => b.StreetAddressKey).IsUnique();
+            });
+
+            modelBuilder.Entity<PropertyDetails>(entity =>
+            {
+                entity.HasKey(d => d.PropertyId);
+                entity.Property(d => d.PropertyId).ValueGeneratedNever();
+                entity.HasOne(d => d.Property)
+                    .WithOne()
+                    .HasForeignKey<PropertyDetails>(d => d.PropertyId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(d => d.Building)
+                    .WithMany(b => b.Units)
+                    .HasForeignKey(d => d.BuildingId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.HasIndex(d => d.BuildingId);
+            });
+
+            modelBuilder.Entity<Tenancy>(entity =>
+            {
+                entity.HasOne(t => t.Property)
+                    .WithMany()
+                    .HasForeignKey(t => t.PropertyId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.Property(t => t.WeeklyRent).HasPrecision(10, 2);
+                entity.Property(t => t.Bond).HasPrecision(10, 2);
+                entity.Property(t => t.RentInAdvance).HasPrecision(10, 2);
+                entity.HasIndex(t => t.PropertyId);
+                entity.HasIndex(t => t.EndDate);
             });
         }
     }

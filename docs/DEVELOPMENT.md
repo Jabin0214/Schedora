@@ -154,6 +154,10 @@ It currently shows:
 
 Use this page as the place to add future per-property information rather than overloading the global property table.
 
+## Property Hub
+
+Buildings, room details and tenancies: see `docs/PROPERTY_HUB.md` for the tables, the API and the rules.
+
 ## Inspection Notes
 
 Inspection task notes no longer have the old 500-character validation limit. Keep long rough notes supported in:
