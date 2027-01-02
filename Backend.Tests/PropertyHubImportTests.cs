@@ -3,6 +3,7 @@ using InspectionApi.Data;
 using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
 using InspectionApi.Services;
+using InspectionApi.Services.PropertyHub;
 using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Tests;
@@ -405,6 +406,59 @@ public class PropertyHubImportTests
         Assert.Equal("0 new, 0 filled, 3 unchanged, 0 skipped", Counts((await Run(DocumentsFile)).Documents));
         Assert.Equal("title: Agreement / Lease", Assert.Single((await Run(DocumentsFile.Replace("\"Agreement\"", "\"Lease\""))).Conflicts.Select(c => $"{c.Field}: {c.Saved} / {c.InFile}")));
         Assert.Equal(before, await Snapshot());
+    }
+
+    private async Task Move(string from, string to)
+    {
+        await using var db = Db();
+        var id = await db.Documents.Where(d => d.FilePath == from).Select(d => d.Id).SingleAsync();
+        await new DocumentService(db).UpdateAsync(id, new() { FilePath = to });
+    }
+
+    [Fact]
+    public async Task DocumentIsStillRecognisedByAPathItHadBefore()
+    {
+        await SeedProperties();
+        await Run(FullFile);
+        await Run(DocumentsFile);
+        await Move("Bond.pdf", "Bonds/Bond.pdf");
+        await Move("Bonds/Bond.pdf", "Bonds/2026/Bond.pdf");
+        var (file, before) = (await Export(), await Snapshot());
+
+        foreach (var path in new[] { "Bond.pdf", "Bonds/Bond.pdf", "Bonds/2026/Bond.pdf" })
+            Assert.Equal("0 new, 0 filled, 3 unchanged, 0 skipped", Counts((await Run(DocumentsFile.Replace("Bond.pdf", path))).Documents));
+        Assert.Equal("0 new, 0 filled, 3 unchanged, 0 skipped", Counts((await Run(file)).Documents));
+        Assert.Equal(before, await Snapshot());
+
+        // The old and the new path in one file are the same document twice.
+        var twice = DocumentsFile.Replace("]}", """,{"path":"Bonds/2026/Bond.pdf","propertyAddress":"5 Sample Road","title":"Bond"}]}""");
+        Assert.Equal("0 new, 0 filled, 2 unchanged, 2 skipped", Counts((await Run(twice)).Documents));
+        Assert.Equal(before, await Snapshot());
+
+        // An export takes the old paths along.
+        var other = new PropertyHubImportTests();
+        await other.SeedProperties();
+        await other.Run(file);
+        Assert.Equal("0 new, 0 filled, 3 unchanged, 0 skipped", Counts((await other.Run(DocumentsFile)).Documents));
+        Assert.Equal(file, await other.Export());
+    }
+
+    [Fact]
+    public async Task PathThatAnotherDocumentHasNowStandsForThatOne()
+    {
+        await SeedProperties();
+        await Run(FullFile);
+        await Run(DocumentsFile);
+        await Move("Bond.pdf", "Old bond.pdf");
+        await Move("Buildings/Tower rules.pdf", "Bond.pdf");
+        Assert.Equal("title: Rules / Bond", Assert.Single(
+            (await Run("""{"version":1,"documents":[{"path":"Bond.pdf","buildingStreetAddress":"10 Example St","title":"Bond"}]}""")).Conflicts
+                .Select(c => $"{c.Field}: {c.Saved} / {c.InFile}")));
+
+        // Both were there once: nothing says which one is meant.
+        await Move("Bond.pdf", "Rules.pdf");
+        var result = await Run("""{"version":1,"documents":[{"path":"Bond.pdf","propertyAddress":"5 Sample Road","title":"Bond"}]}""");
+        Assert.Equal(("0 new, 0 filled, 0 unchanged, 1 skipped", 1), (Counts(result.Documents), result.Problems.Count));
     }
 
     [Theory]

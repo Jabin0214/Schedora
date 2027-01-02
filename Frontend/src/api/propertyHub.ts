@@ -3,13 +3,14 @@ import api from '../api';
 import { API_BASE_URL } from '../config/api';
 import type {
   Building, BuildingCreate, BuildingUpdate, BuildingWithUnits, ExpiringTenancy,
-  HubDocument, HubRecord, HubRecordInput, HubRecordSummary, MissingInfo, RecordCategory,
+  HubDocument, HubDocumentInput, HubRecord, HubRecordInput, HubRecordSummary, MissingInfo, RecordCategory,
   PropertyDetails, PropertyDetailsUpdate, PropertyHubImportConflict, PropertyHubImportResult, Tenancy, TenancyInput, Today,
 } from '../types/propertyHub';
 
 const BUILDINGS = `${API_BASE_URL}/buildings`;
 const TENANCIES = `${API_BASE_URL}/tenancies`;
 const RECORDS = `${API_BASE_URL}/records`;
+const DOCUMENTS = `${API_BASE_URL}/documents`;
 const property = (id: number) => `${API_BASE_URL}/properties/${id}`;
 
 /**
@@ -63,8 +64,11 @@ export const propertyHub = {
     (await api.put<HubRecord>(`${RECORDS}/${id}`, { ...changes, expectedUpdatedAt })).data,
 
   /** Those of the building itself; or those of the property, of its tenancies and of its building. */
-  documents: async (params: { buildingId?: number; propertyId?: number }) =>
-    (await api.get<HubDocument[]>(`${API_BASE_URL}/documents`, { params })).data,
+  documents: async (params: { buildingId?: number; propertyId?: number; includeArchived?: boolean }) =>
+    (await api.get<HubDocument[]>(DOCUMENTS, { params })).data,
+  document: async (id: number) => (await api.get<HubDocument>(`${DOCUMENTS}/${id}`)).data,
+  updateDocument: async (id: number, changes: HubDocumentInput, expectedUpdatedAt: Expected) =>
+    (await api.put<HubDocument>(`${DOCUMENTS}/${id}`, { ...changes, expectedUpdatedAt })).data,
 
   /** Everything as a file for the import, and the number of entries it could not hold. */
   exportFile: async () => {

@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Tag, Typography } from 'antd';
+import { Button, Checkbox } from 'antd';
 import { propertyHub } from '../../api/propertyHub';
 import { LoadFailed } from '../../components/LoadFailed';
 import type { HubDocument } from '../../types/propertyHub';
 import { DetailSection } from '../properties/DetailSection';
-import { formatDay } from '../properties/tenancyText';
+import { DocumentRow } from './DocumentRow';
 
 const SHOWN = 8;
 
@@ -17,39 +17,35 @@ export const DocumentsSection: React.FC<DocumentsSectionProps> = ({ buildingId, 
   const [documents, setDocuments] = useState<HubDocument[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [includeArchived, setIncludeArchived] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     let isCurrent = true;
-    propertyHub.documents({ buildingId, propertyId }).then(
+    propertyHub.documents({ buildingId, propertyId, includeArchived }).then(
       found => { if (isCurrent) { setDocuments(found); setLoadFailed(false); } },
       () => { if (isCurrent) setLoadFailed(true); },
     );
     return () => { isCurrent = false; };
-  }, [buildingId, propertyId, pageData, attempt]);
+  }, [buildingId, propertyId, includeArchived, pageData, attempt]);
 
   const shown = showAll ? documents ?? [] : (documents ?? []).slice(0, SHOWN);
   const origin = (document: HubDocument) =>
-    propertyId === undefined ? null : document.buildingId ? 'Building' : document.tenancyId ? 'One tenancy' : null;
+    propertyId === undefined ? undefined : document.buildingId ? 'Building' : document.tenancyId ? 'One tenancy' : undefined;
 
   return (
     <DetailSection title="Files" count={documents?.length}>
       {loadFailed && <LoadFailed what="files" onRetry={() => setAttempt(attempt + 1)} loading={false} />}
       {documents?.length === 0 && !loadFailed && <div className="tasks-empty">No files recorded</div>}
       {shown.map(document => (
-        <div className="hub-document" key={document.id}>
-          <div>
-            <span className="due-address">{document.title}</span>
-            <Tag className="record-tag">{document.kind}</Tag>
-            {origin(document) && <Tag className="record-tag">{origin(document)}</Tag>}
-            {document.documentDate && <span className="due-meta">{formatDay(document.documentDate)}</span>}
-          </div>
-          <Typography.Text type="secondary" copyable={{ text: document.filePath, tooltips: ['Copy path', 'Copied'] }}>{document.filePath}</Typography.Text>
-        </div>
+        <DocumentRow key={document.id} document={document} origin={origin(document)} onChanged={() => setAttempt(attempt => attempt + 1)} />
       ))}
-      {documents && documents.length > shown.length && (
-        <Button type="link" onClick={() => setShowAll(true)}>Show {documents.length - shown.length} more</Button>
-      )}
+      <div className="hub-record-more">
+        {documents && documents.length > shown.length && (
+          <Button type="link" onClick={() => setShowAll(true)}>Show {documents.length - shown.length} more</Button>
+        )}
+        <Checkbox checked={includeArchived} onChange={event => setIncludeArchived(event.target.checked)}>Show archived</Checkbox>
+      </div>
     </DetailSection>
   );
 };

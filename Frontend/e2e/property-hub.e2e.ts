@@ -713,6 +713,39 @@ test('files of a property and its building are listed with a path to copy @phone
   await expect(files.locator('.hub-document')).toHaveText([/House rules/]);
 });
 
+test('a file entry is corrected, archived and restored, and an old file does not add it again @phone', async ({ page }) => {
+  const property = await api.addProperty('Entry');
+  const path = `Agreements/${property.id}.pdf`;
+  const file = { version: 1, documents: [{ path, propertyAddress: property.address, title: 'Agreement', kind: 'Tenancy' }] };
+  await api.importHub('import', file);
+
+  await openPage(page, `/properties/${property.id}`);
+  const files = section(page, 'Files');
+  await files.getByRole('button', { name: 'Edit file Agreement' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Title').fill('Agreement 2026');
+  await choose(page, dialog.getByLabel('Type'), 'Renewal');
+  await typeTime(dialog.getByLabel('Date'), nzTime(-100, '00:00').format('D/M/YYYY'));
+  await dialog.getByLabel('Path').fill('/Users/someone/a.pdf');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('The path must be relative to the shared folder.')).toBeVisible();
+  await dialog.getByLabel('Path').fill(`Moved/${property.id}.pdf`);
+  await saveForm(page);
+  await expect(files.locator('.hub-document')).toHaveText([new RegExp(`Agreement 2026.*Renewal.*Moved/${property.id}\\.pdf`)]);
+
+  const again = await api.importHub<PropertyHubImportResult>('import', file);
+  expect(again.documents).toMatchObject({ new: 0, unchanged: 1 });
+  expect(await api.send<object[]>('GET', `documents?propertyId=${property.id}`))
+    .toMatchObject([{ title: 'Agreement 2026', kind: 'Renewal', documentDate: day(-100), filePath: `Moved/${property.id}.pdf` }]);
+
+  await files.getByRole('button', { name: 'Archive file Agreement 2026' }).click();
+  await expect(files).toContainText('No files recorded');
+  await files.getByLabel('Show archived').check();
+  await files.getByRole('button', { name: 'Restore file Agreement 2026' }).click();
+  await files.getByLabel('Show archived').uncheck();
+  await expect(files.locator('.hub-document')).toHaveCount(1);
+});
+
 test('find a rule for the whole company @phone', async ({ page }) => {
   const word = `w${Math.random().toString(36).slice(2)}`;
   const property = await api.addProperty('Rules');
@@ -773,7 +806,7 @@ test('every property hub endpoint needs a signed-in user', async () => {
     ['GET', 'properties/1/details'], ['PUT', 'properties/1/details'],
     ['GET', 'properties/1/tenancies'], ['POST', 'properties/1/tenancies'], ['PUT', 'tenancies/1'], ['GET', 'tenancies/expiring'],
     ['GET', 'tenancies/unrecorded-renewals'],
-    ['GET', 'documents'], ['GET', 'missing-info'], ['GET', 'today'], ['GET', 'records'], ['GET', 'records/1'], ['POST', 'records'], ['PUT', 'records/1'],
+    ['GET', 'documents'], ['GET', 'documents/1'], ['PUT', 'documents/1'], ['GET', 'missing-info'], ['GET', 'today'], ['GET', 'records'], ['GET', 'records/1'], ['POST', 'records'], ['PUT', 'records/1'],
     ['POST', 'property-hub/preview'], ['POST', 'property-hub/import'], ['GET', 'property-hub/export'],
   ];
   for (const [method, path] of endpoints) {

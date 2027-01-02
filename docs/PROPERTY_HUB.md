@@ -107,7 +107,9 @@ A catalogue of agreements and other files: where each one is kept. The files and
 | `Kind` | 50, by name | `Tenancy`, `Renewal`, `Bond`, `Rules`, `Registration`, `Report`, `Letter` or `Other` (default) |
 | `Title` | 300 | Required |
 | `FilePath` | 500 | Required, unique. Relative path, with the same rule as `DocumentPath`. Kept as it is, with Chinese characters, spaces and `#` |
+| `FormerPaths` | text | The paths it had before they were changed in Schedora, one on each line. Only the import uses them |
 | `DocumentDate` | date | |
+| `IsArchived` | boolean | As for records |
 
 ## API
 
@@ -130,7 +132,9 @@ All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the Engli
 | GET | `/api/records/{id}` | | `RecordDto` |
 | POST | `/api/records` | `RecordInputDto` | `RecordDto` |
 | PUT | `/api/records/{id}` | `RecordUpdateDto` | `RecordDto` |
-| GET | `/api/documents?query=&kind=&buildingId=&propertyId=&tenancyId=` | | `DocumentDto[]`, the newest first. `query` looks in the title and the path; `propertyId` works as for records. Entries are only added and changed by the import |
+| GET | `/api/documents?query=&kind=&buildingId=&propertyId=&tenancyId=&includeArchived=` | | `DocumentDto[]`, the newest first. `query` looks in the title and the path; `propertyId` works as for records. Entries are only added by the import |
+| GET | `/api/documents/{id}` | | `DocumentDto` |
+| PUT | `/api/documents/{id}` | `DocumentUpdateDto` | `DocumentDto`. A new `filePath` changes the entry only, never the file itself |
 | GET | `/api/today` | | `TodayDto`: open visits up to the end of today, tenancies that end within 35 days, renewals without a new tenancy, and the numbers of due inspections and of records with missing information. A part that fails is null and the others are still there. The page narrows the ending tenancies to those whose last day to give notice is at most 14 days away |
 | GET | `/api/missing-info` | | `MissingInfoDto[]`: buildings, room details and active tenancies of managed properties with an important field that is empty. `missing` names these fields, `notApplicable` those that are marked |
 
@@ -188,7 +192,7 @@ On the Config page, "Import file" shows the preview first and imports after a se
 - A building is recognised by `streetAddress`. `buildingStreetAddress` is optional; a stand-alone house has none.
 - A tenancy is recognised by the property, `subUnit` and `startDate`. Without a start date it only counts as the same when exactly one saved tenancy of that property and `subUnit` has no start date either. If there are only others, it is left for checking by hand.
 - A record is recognised by `sourceKey`, which is required. It belongs to `buildingStreetAddress` or `propertyAddress`, or to the whole company when neither is given. For a tenancy, `propertyAddress` comes with `tenancyStartDate` (`"none"` when it has no start date) and, when let in parts, `tenancySubUnit`. What it names has to be saved already or be in the same file; otherwise the record is left out and listed, never saved for the whole company. When a saved record belongs to something else, that is a conflict with the field `belongsTo`.
-- A document is recognised by `path`, which is the column `FilePath`. It names what it belongs to in the same way, but always has to name something.
+- A document is recognised by `path`, which is the column `FilePath`. When the path was changed in Schedora, the old one still stands for the same document, so a file with it adds nothing. A document that has the path now comes first; when several had it before, the entry is left for checking by hand. `formerPaths` is in an export, so that another database knows them too; on a saved document it changes nothing. It names what it belongs to in the same way, but always has to name something.
 - Only empty fields of saved records are filled. A different saved value is kept and listed under `conflicts`, with the source and `verifiedOn` of both sides. `unitType`, `status` and `renewalStatus` always have a value, so on a saved record a difference is a conflict.
 - To save the value in the file instead, send the conflict back with the import: the form field `choices` is a JSON list of `{ list, row, field, inFile, updatedAt }`, copied from the preview. The page has a checkbox for each conflict and for each field. The file's `source` and `verifiedOn`, when given, are saved with it. When the record has another `updatedAt` by then, or the file another value, the saved value stays and the conflict has `changedSincePreview`. `taken` counts the replaced values. Without `choices` nothing is replaced.
 - Entries that name the same thing twice in one file are all left out.

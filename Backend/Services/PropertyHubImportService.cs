@@ -25,6 +25,7 @@ namespace InspectionApi.Services
     {
         internal const int SupportedVersion = 1;
         internal const string BuildingList = "buildings", DetailsList = "propertyDetails", TenancyList = "tenancies", RecordList = "records", DocumentList = "documents";
+        internal const string FormerPathsKey = "formerPaths";
         /// <summary>In place of the date, for what belongs to a tenancy without a start date.</summary>
         internal const string NoStartDate = "none";
 
@@ -52,7 +53,7 @@ namespace InspectionApi.Services
             var tenancyRows = ReadRows<TenancyInputDto>(root, TenancyList, _result.Tenancies, "propertyAddress");
             string[] place = ["buildingStreetAddress", "propertyAddress", "tenancySubUnit", "tenancyStartDate"];
             var recordRows = ReadRows<RecordInputDto>(root, RecordList, _result.Records, ["sourceKey", .. place]);
-            var documentRows = ReadRows<DocumentInputDto>(root, DocumentList, _result.Documents, ["path", .. place]);
+            var documentRows = ReadRows<DocumentInputDto>(root, DocumentList, _result.Documents, ["path", FormerPathsKey, .. place]);
 
             // Two imports at once would both find the same tenancies missing and add them twice, and a field that
             // someone fills in meanwhile would be overwritten. Others can still read; their changes wait.
@@ -76,9 +77,9 @@ namespace InspectionApi.Services
             ApplyDetails(detailRows, properties, buildings, details);
             ApplyTenancies(tenancyRows, properties, tenancies);
             ApplyPlaced(recordRows, "sourceKey", properties, buildings, tenancies, records, _result.Records, RecordService.Check,
-                key => new() { SourceKey = key, CreatedAt = PropertyHubStore.NextUpdatedAt(_clock, null) });
-            ApplyPlaced(documentRows, "path", properties, buildings, tenancies, documents, _result.Documents, DocumentService.Check,
-                path => new() { FilePath = path });
+                row => new() { SourceKey = row.Keys["sourceKey"].Trim(), CreatedAt = PropertyHubStore.NextUpdatedAt(_clock, null) });
+            ApplyPlaced(WithCurrentPaths(documentRows, documents), "path", properties, buildings, tenancies, documents, _result.Documents, DocumentService.Check,
+                row => new() { FilePath = row.Keys["path"].Trim(), FormerPaths = row.Keys.GetValueOrDefault(FormerPathsKey)?.Trim() });
 
             foreach (var counts in new[] { _result.Buildings, _result.PropertyDetails, _result.Tenancies, _result.Records, _result.Documents })
                 counts.Skipped = counts.Total - counts.New - counts.Filled - counts.Unchanged;
@@ -178,7 +179,7 @@ namespace InspectionApi.Services
         private void ApplyPlaced<TInput, TEntity>(
             List<Row<TInput>> rows, string keyName, ILookup<string, Property> properties, Dictionary<string, Building> buildings,
             List<Tenancy> tenancies, Dictionary<string, TEntity> saved, PropertyHubImportCountsDto counts,
-            Func<TEntity, string?> check, Func<string, TEntity> create)
+            Func<TEntity, string?> check, Func<Row<TInput>, TEntity> create)
             where TInput : IPropertyHubInput where TEntity : class, IPlacedRecord
         {
             var addresses = properties.SelectMany(p => p).ToDictionary(p => p.Id, p => p.Address);
@@ -201,7 +202,7 @@ namespace InspectionApi.Services
 
                 var key = row.Keys[keyName].Trim();
                 var isNew = !saved.TryGetValue(key, out var record);
-                record ??= create(key);
+                record ??= create(row);
                 // All buildings and tenancies are loaded, so these are set whenever there is one.
                 var savedLink = new Link(record.Building, record.PropertyId, record.Tenancy);
                 var conflict = !isNew && link != new Link() && link != savedLink
@@ -216,6 +217,30 @@ namespace InspectionApi.Services
                 else if (isTaken) _result.Taken++;
                 else if (conflict != null) _result.Conflicts.Add(conflict);
             }
+        }
+
+        /// <summary>
+        /// A path that someone has changed since stands for the same document, unless another one is there now.
+        /// </summary>
+        private List<Row<DocumentInputDto>> WithCurrentPaths(List<Row<DocumentInputDto>> rows, Dictionary<string, Document> saved)
+        {
+            var moved = saved.Values
+                .SelectMany(d => DocumentService.FormerPathsOf(d).Select(path => (Path: path, Document: d)))
+                .ToLookup(d => d.Path, d => d.Document);
+            var found = new List<Row<DocumentInputDto>>();
+            foreach (var row in rows)
+            {
+                var path = row.Keys["path"].Trim();
+                var documents = saved.ContainsKey(path) ? [] : moved[path].ToList();
+                if (documents.Count > 1)
+                {
+                    AddProblem(row, "Several saved files were at this path before. Check by hand.");
+                    continue;
+                }
+                if (documents.Count == 1) row.Keys["path"] = documents[0].FilePath;
+                found.Add(row);
+            }
+            return found;
         }
 
         /// <summary>Null, with the problem noted, when what the row names cannot be found.</summary>
