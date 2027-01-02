@@ -90,3 +90,9 @@ All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the Engli
 | GET | `/api/tenancies/expiring?days=90` | | `ExpiringTenancyDto[]`: `Active` tenancies of managed properties that have passed their end date or reach it within that many days |
 
 In a `PUT`, a field that is left out keeps its saved value and `null` clears it. The input DTOs use `Optional<T>` for this: `entity.Notes = input.Notes.Or(entity.Notes)`. After applying an input, validate the entity, because lengths and ranges are declared there only.
+
+`BuildingsController`, `PropertyDetailsController` and `TenanciesController` are thin; the rules are in `Backend/Services/PropertyHub/`, shared with the MCP tools. Invalid input is answered with 400 and a `message` that never repeats the submitted values. Blank text is saved as null, and `updatedAt` only moves when something changed.
+
+"Today" is the calendar day in `Pacific/Auckland`. `days` is 0 to 366; a tenancy ending today has `daysLeft` 0.
+
+`GET /api/properties` also returns `leaseEnds`, the end dates of all active tenancies, earliest first, and `nextInspectionAt`, the earliest scheduled open task.

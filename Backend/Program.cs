@@ -4,6 +4,7 @@ using InspectionApi.Data;
 using InspectionApi.Mcp;
 using InspectionApi.Security;
 using InspectionApi.Services;
+using InspectionApi.Services.PropertyHub;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -31,6 +32,9 @@ builder.Services.AddScoped<IGoogleSyncService, GoogleSyncService>();
 builder.Services.AddHttpClient<IAiInspectionService, AiInspectionService>();
 builder.Services.AddScoped<IAiTaskDraftService, AiTaskDraftService>();
 builder.Services.AddHttpClient<IAiTaskDraftExtractor, AiTaskDraftExtractor>();
+builder.Services.AddScoped<IBuildingService, BuildingService>();
+builder.Services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
+builder.Services.AddScoped<ITenancyService, TenancyService>();
 builder.Services.AddHostedService<DailySyncBackgroundService>();
 
 // 3. 允许跨域 (CORS) - 允许前端访问
