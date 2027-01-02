@@ -14,10 +14,13 @@ interface HubFormModalProps<K extends string> {
   saved: Partial<Record<K, HubValue>>;
   isNew?: boolean;
   /** Reads an existing record again before saving, because the form can stay open for hours. */
-  loadLatest?: () => Promise<Partial<Record<K, HubValue>> | undefined>;
+  loadLatest?: () => Promise<Partial<Record<K, HubValue>> & { updatedAt: string | null } | undefined>;
   note?: React.ReactNode;
-  /** Gets only the changed fields; for a new record, every field that is filled in. */
-  onSave: (changes: Partial<Record<K, HubValue>>) => Promise<unknown>;
+  /**
+   * Gets only the changed fields; for a new record, every field that is filled in. Pass expectedUpdatedAt on
+   * to the server, which refuses changes made between the check here and saving.
+   */
+  onSave: (changes: Partial<Record<K, HubValue>>, expectedUpdatedAt?: string | null) => Promise<unknown>;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -59,7 +62,7 @@ export function HubFormModal<K extends string>({
         message.error(`Not saved. Someone else changed: ${conflicts.join(', ')}. Copy your text, close this window, refresh the page and edit again`, 8);
         return;
       }
-      await onSave(changes);
+      await onSave(changes, latest?.updatedAt);
       message.success('Saved');
       onSaved();
     } catch (error) {

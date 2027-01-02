@@ -11,7 +11,9 @@ namespace InspectionApi.Services.PropertyHub
         Task<PropertyDetailsDto?> GetAsync(int propertyId, CancellationToken cancellationToken = default);
         /// <summary>Null when the property does not exist.</summary>
         /// <exception cref="ArgumentException">The input is invalid.</exception>
-        Task<PropertyDetailsDto?> UpdateAsync(int propertyId, PropertyDetailsInputDto input, CancellationToken cancellationToken = default);
+        /// <exception cref="ChangedMeanwhileException">The record does not have the expected UpdatedAt.</exception>
+        Task<PropertyDetailsDto?> UpdateAsync(int propertyId, PropertyDetailsInputDto input, Optional<DateTimeOffset?> expectedUpdatedAt = default,
+            CancellationToken cancellationToken = default);
     }
 
     public class PropertyDetailsService(AppDbContext context, TimeProvider? clock = null) : IPropertyDetailsService
@@ -31,7 +33,8 @@ namespace InspectionApi.Services.PropertyHub
         }
 
         public async Task<PropertyDetailsDto?> UpdateAsync(
-            int propertyId, PropertyDetailsInputDto input, CancellationToken cancellationToken = default)
+            int propertyId, PropertyDetailsInputDto input, Optional<DateTimeOffset?> expectedUpdatedAt = default,
+            CancellationToken cancellationToken = default)
         {
             if (!await context.Properties.AnyAsync(p => p.Id == propertyId, cancellationToken)) return null;
 
@@ -62,8 +65,8 @@ namespace InspectionApi.Services.PropertyHub
             details.Source = PropertyHubStore.Text(input.Source, details.Source);
             details.VerifiedOn = input.VerifiedOn.Or(details.VerifiedOn);
 
-            await PropertyHubStore.SaveAsync(context, details, d => d.UpdatedAt = _clock.GetUtcNow(),
-                "Someone else saved this property at the same moment. Try again.", cancellationToken: cancellationToken);
+            await PropertyHubStore.SaveAsync(context, details, _clock,
+                "Someone else saved this property at the same moment. Try again.", null, expectedUpdatedAt, cancellationToken);
             return await GetAsync(propertyId, cancellationToken);
         }
 

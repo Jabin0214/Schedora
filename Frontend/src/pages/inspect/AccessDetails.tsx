@@ -49,7 +49,8 @@ export const AccessDetails: React.FC<{ propertyId: number }> = ({ propertyId }) 
           title="Keys & access"
           fields={ACCESS_FIELDS}
           saved={details}
-          onSave={async changes => setDetails(await propertyHub.updateDetails(propertyId, changes as PropertyDetailsUpdate))}
+          onSave={async (changes, expectedUpdatedAt) =>
+            setDetails(await propertyHub.updateDetails(propertyId, changes as PropertyDetailsUpdate, expectedUpdatedAt))}
           onClose={() => setEditing(false)}
           onSaved={() => setEditing(false)}
         />

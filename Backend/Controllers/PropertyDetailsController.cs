@@ -17,11 +17,15 @@ namespace InspectionApi.Controllers
 
         // PUT: api/properties/5/details
         [HttpPut]
-        public async Task<ActionResult<PropertyDetailsDto>> PutDetails(int propertyId, [FromBody] PropertyDetailsInputDto input)
+        public async Task<ActionResult<PropertyDetailsDto>> PutDetails(int propertyId, [FromBody] PropertyDetailsUpdateDto input)
         {
             try
             {
-                return await propertyDetails.UpdateAsync(propertyId, input) is { } details ? Ok(details) : PropertyNotFound();
+                return await propertyDetails.UpdateAsync(propertyId, input, input.ExpectedUpdatedAt) is { } details ? Ok(details) : PropertyNotFound();
+            }
+            catch (ChangedMeanwhileException ex)
+            {
+                return Conflict(new { message = ex.Message });
             }
             catch (ArgumentException ex)
             {

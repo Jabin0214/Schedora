@@ -24,7 +24,8 @@ export const DetailsSections: React.FC<{ details: PropertyDetails; onSaved: () =
   const close = () => setEditing(null);
   const handleSaved = () => { close(); onSaved(); };
   const loadLatest = () => propertyHub.details(details.propertyId);
-  const save = (changes: object) => propertyHub.updateDetails(details.propertyId, changes as PropertyDetailsUpdate);
+  const save = (changes: object, expectedUpdatedAt?: string | null) =>
+    propertyHub.updateDetails(details.propertyId, changes as PropertyDetailsUpdate, expectedUpdatedAt);
 
   const editUnit = async () => {
     setOpening(true);

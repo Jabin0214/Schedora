@@ -72,6 +72,12 @@ namespace InspectionApi.Models.DTOs
         public Optional<DateOnly?> VerifiedOn { get; set; }
     }
 
+    /// <summary>A PUT can name the updatedAt the change is based on, null for room details not recorded yet.</summary>
+    public class BuildingUpdateDto : BuildingInputDto
+    {
+        public Optional<DateTimeOffset?> ExpectedUpdatedAt { get; set; }
+    }
+
     /// <summary>UpdatedAt is null when nothing has been recorded for the property yet.</summary>
     public class PropertyDetailsDto
     {
@@ -116,6 +122,11 @@ namespace InspectionApi.Models.DTOs
         public Optional<DateOnly?> VerifiedOn { get; set; }
     }
 
+    public class PropertyDetailsUpdateDto : PropertyDetailsInputDto
+    {
+        public Optional<DateTimeOffset?> ExpectedUpdatedAt { get; set; }
+    }
+
     public class TenancyDto
     {
         public int Id { get; set; }
@@ -154,6 +165,11 @@ namespace InspectionApi.Models.DTOs
         public Optional<string?> Notes { get; set; }
         public Optional<string?> Source { get; set; }
         public Optional<DateOnly?> VerifiedOn { get; set; }
+    }
+
+    public class TenancyUpdateDto : TenancyInputDto
+    {
+        public Optional<DateTimeOffset?> ExpectedUpdatedAt { get; set; }
     }
 
     public class ExpiringTenancyDto : TenancyDto

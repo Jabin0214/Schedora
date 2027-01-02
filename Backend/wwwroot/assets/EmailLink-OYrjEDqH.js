@@ -1,0 +1,1 @@
+import{j as t}from"./index-B9VTp50z.js";import"./antd-DjyYtlTj.js";import{b as n}from"./tenantEmail-BdTVsqpT.js";const a=({email:r})=>{const i=n(r);return i?t.jsx("a",{href:i,children:r}):t.jsx(t.Fragment,{children:r})};export{a as E};

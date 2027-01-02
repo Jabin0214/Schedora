@@ -108,12 +108,14 @@ namespace InspectionApi.Data
             modelBuilder.Entity<Building>(entity =>
             {
                 entity.HasIndex(b => b.StreetAddressKey).IsUnique();
+                entity.Property(b => b.UpdatedAt).IsConcurrencyToken();
             });
 
             modelBuilder.Entity<PropertyDetails>(entity =>
             {
                 entity.HasKey(d => d.PropertyId);
                 entity.Property(d => d.PropertyId).ValueGeneratedNever();
+                entity.Property(d => d.UpdatedAt).IsConcurrencyToken();
                 entity.HasOne(d => d.Property)
                     .WithOne()
                     .HasForeignKey<PropertyDetails>(d => d.PropertyId)
@@ -131,6 +133,7 @@ namespace InspectionApi.Data
                     .WithMany()
                     .HasForeignKey(t => t.PropertyId)
                     .OnDelete(DeleteBehavior.Restrict);
+                entity.Property(t => t.UpdatedAt).IsConcurrencyToken();
                 entity.Property(t => t.WeeklyRent).HasPrecision(10, 2);
                 entity.Property(t => t.Bond).HasPrecision(10, 2);
                 entity.Property(t => t.RentInAdvance).HasPrecision(10, 2);

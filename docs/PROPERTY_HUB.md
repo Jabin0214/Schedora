@@ -81,22 +81,26 @@ All endpoints need a signed-in user. Dates are `yyyy-MM-dd`. Enums are the Engli
 | GET | `/api/buildings?query=` | | `BuildingDto[]`, with the number of units |
 | GET | `/api/buildings/{id}` | | `BuildingWithUnitsDto` |
 | POST | `/api/buildings` | `BuildingInputDto` | `BuildingDto` |
-| PUT | `/api/buildings/{id}` | `BuildingInputDto` | `BuildingDto` |
+| PUT | `/api/buildings/{id}` | `BuildingUpdateDto` | `BuildingDto` |
 | GET | `/api/properties/{id}/details` | | `PropertyDetailsDto`; empty values, not 404, when nothing is recorded (`updatedAt` is then null) |
-| PUT | `/api/properties/{id}/details` | `PropertyDetailsInputDto` | `PropertyDetailsDto` |
+| PUT | `/api/properties/{id}/details` | `PropertyDetailsUpdateDto` | `PropertyDetailsDto` |
 | GET | `/api/properties/{id}/tenancies` | | `TenancyDto[]`, newest first |
 | POST | `/api/properties/{id}/tenancies` | `TenancyInputDto` | `TenancyDto` |
-| PUT | `/api/tenancies/{id}` | `TenancyInputDto` | `TenancyDto` |
+| PUT | `/api/tenancies/{id}` | `TenancyUpdateDto` | `TenancyDto` |
 | GET | `/api/tenancies/expiring?days=90` | | `ExpiringTenancyDto[]`: `Active` tenancies of managed properties that have passed their end date or reach it within that many days. `nextTenancyStart` is the start of the active tenancy that follows, or null |
 | GET | `/api/tenancies/unrecorded-renewals` | | `ExpiringTenancyDto[]`: `Renewed` tenancies of managed properties with an end date, but no tenancy that follows |
 
-In a `PUT`, a field that is left out keeps its saved value and `null` clears it. The input DTOs use `Optional<T>` for this: `entity.Notes = input.Notes.Or(entity.Notes)`. The pages read the record again before saving and stop when a field that was edited has also been changed by someone else. After applying an input, validate the entity, because lengths and ranges are declared there only.
+In a `PUT`, a field that is left out keeps its saved value and `null` clears it. The input DTOs use `Optional<T>` for this: `entity.Notes = input.Notes.Or(entity.Notes)`. After applying an input, validate the entity, because lengths and ranges are declared there only.
 
-`BuildingsController`, `PropertyDetailsController` and `TenanciesController` are thin; the rules are in `Backend/Services/PropertyHub/`, shared with the MCP tools. Invalid input is answered with 400 and a `message` that never repeats the submitted values. Blank text is saved as null, and `updatedAt` only moves when something changed.
+The update DTOs are the input DTOs with one more optional field, `expectedUpdatedAt`: the `updatedAt` of the record that the change is based on, or `null` for room details that were not recorded yet. When the saved record has another one, the answer is 409 with a `message` and nothing is saved. `UpdatedAt` is a concurrency token, so the same `UPDATE` compares and stores. Without the field, as from the MCP tools, the last one to save wins, and only the fields it sent are written.
+
+The pages always send it. A form reads the record again before saving and stops when a field that was edited has also been changed by someone else; changes to other fields stay. It then sends the `updatedAt` of what it just read. The renewal choice on the lease expiry page sends the one from the list.
+
+`BuildingsController`, `PropertyDetailsController` and `TenanciesController` are thin; the rules are in `Backend/Services/PropertyHub/`, shared with the MCP tools. Invalid input is answered with 400 and a `message` that never repeats the submitted values. Blank text is saved as null, and `updatedAt` only moves when something changed, always to a later time. A null character in a text is invalid input.
 
 A tenancy follows another one when it is for the same `subUnit`, or one of the two has none, and it starts later, at most 31 days before the other ends. A renewal stays unrecorded until such a tenancy exists; setting the old one to `Ended` says that none is needed.
 
-"Today" is the calendar day in `Pacific/Auckland`. `days` is 0 to 366; a tenancy ending today has `daysLeft` 0.
+"Today" is the calendar day in `Pacific/Auckland`, on the pages too (`nzToday`). `days` is 0 to 366; a tenancy ending today has `daysLeft` 0.
 
 `GET /api/properties` also returns `leaseEnds`, the end dates of all active tenancies, earliest first, `activeTenancies`, the same with `subUnit`, `tenantNames` and those without an end date, `buildingName`, and `nextInspectionAt`, the earliest scheduled open task.
 

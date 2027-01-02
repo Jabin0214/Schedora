@@ -78,6 +78,73 @@ test('a field that someone else changed meanwhile is not overwritten', async ({ 
   expect((await api.tenancies(property.id))[0].notes).toBe('Their note');
 });
 
+test('of several changes based on the same version only one is saved', async () => {
+  const property = await api.addProperty('At once');
+  const building = await api.addBuilding();
+  const tenancy = await api.addTenancy(property.id, { tenantNames: 'Tenant A' });
+  const details = await api.details(property.id);
+  expect(details.updatedAt).toBeNull();
+
+  // Every text is a new one: sending what is saved already changes nothing, and is fine.
+  let writer = 0;
+  const race = async (path: string, expectedUpdatedAt: string | null) =>
+    (await Promise.all([1, 2, 3, 4].map(() => api.status('PUT', path, { source: `Writer ${++writer}`, expectedUpdatedAt })))).sort();
+  expect(await race(`properties/${property.id}/details`, null), 'not recorded yet').toEqual([200, 409, 409, 409]);
+  expect(await race(`properties/${property.id}/details`, (await api.details(property.id)).updatedAt)).toEqual([200, 409, 409, 409]);
+  expect(await race(`buildings/${building.id}`, building.updatedAt)).toEqual([200, 409, 409, 409]);
+  expect(await race(`tenancies/${tenancy.id}`, tenancy.updatedAt)).toEqual([200, 409, 409, 409]);
+
+  // Without it, every one of them is saved, and none undoes the field of another.
+  const fields = { weeks: 52, bond: 2000, weeklyRent: 500, notes: 'Note' };
+  expect(await Promise.all(Object.entries(fields).map(([name, value]) => api.status('PUT', `tenancies/${tenancy.id}`, { [name]: value })))).toEqual([200, 200, 200, 200]);
+  expect(await api.tenancies(property.id)).toMatchObject([fields]);
+});
+
+test('text that the database cannot store is refused', async () => {
+  const property = await api.addProperty('Null');
+  const text = 'a\u0000b';
+  expect(await api.status('PUT', `properties/${property.id}/details`, { doorKeys: text })).toBe(400);
+  expect(await api.status('POST', `properties/${property.id}/tenancies`, { notes: text })).toBe(400);
+  expect(await api.status('POST', 'buildings', { streetAddress: `${property.id} ${text}` })).toBe(400);
+});
+
+test('a change saved between the check and the save is not overwritten', async ({ page }) => {
+  const property = await api.addProperty('Gap');
+  const tenancy = await api.addTenancy(property.id, { tenantNames: `Gap ${property.id}`, notes: 'Old note', endDate: day(45) });
+  await openPage(page, `/properties/${property.id}`);
+  await page.getByRole('button', { name: /^Edit tenancy of Gap/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Notes').fill('My note');
+  await page.route(`**/tenancies/${tenancy.id}`, async route => {
+    await api.send('PUT', `tenancies/${tenancy.id}`, { notes: 'Their note' });
+    await route.continue();
+  }, { times: 1 });
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(/someone else has changed this meanwhile/)).toBeVisible();
+  await expect(dialog.getByLabel('Notes')).toHaveValue('My note');
+  expect((await api.tenancies(property.id))[0].notes).toBe('Their note');
+
+  // Trying again finds out which field it is.
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(/Someone else changed: Notes/)).toBeVisible();
+
+  await page.goto('/lease-expiry');
+  const row = leaseRow(page, tenancy.tenantNames!);
+  await expect(row).toBeVisible();
+  await api.send('PUT', `tenancies/${tenancy.id}`, { renewalStatus: 'Renewing' });
+  await choose(page, row.getByRole('combobox'), 'Waiting for answer');
+  await expect(page.getByText(/someone else has changed this meanwhile/)).toBeVisible();
+  await expect(row.locator('.ant-select')).toContainText('Renewing');
+  expect((await api.tenancies(property.id))[0].renewalStatus).toBe('Renewing');
+  // Twice in a row: the list knows the version it just saved.
+  for (const choice of ['Waiting for answer', 'Not asked']) {
+    await choose(page, row.locator('.ant-select'), choice);
+    await expect(row.locator('.ant-select')).toContainText(choice);
+    await expect(row.locator('.ant-select-loading')).toHaveCount(0);
+  }
+  expect((await api.tenancies(property.id))[0].renewalStatus).toBe('NotAsked');
+});
+
 test('add a tenancy, keep what was typed when saving fails, then end it @phone', async ({ page }) => {
   const property = await api.addProperty('Tenancy');
   await openPage(page, `/properties/${property.id}`);

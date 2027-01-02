@@ -7,6 +7,10 @@ using Npgsql;
 
 namespace InspectionApi.Services.PropertyHub
 {
+    /// <summary>The record is not as the caller last saw it. Nothing was saved.</summary>
+    public class ChangedMeanwhileException()
+        : Exception("Not saved: someone else has changed this meanwhile. Check what is saved now and try again.");
+
     /// <summary>Saving rules shared by buildings, room details and tenancies.</summary>
     internal static class PropertyHubStore
     {
@@ -31,6 +35,9 @@ namespace InspectionApi.Services.PropertyHub
         /// <summary>What is wrong with the values, without repeating them; null when they can be saved.</summary>
         public static string? FindError<T>(T entity, Func<T, string?>? check = null) where T : class
         {
+            // PostgreSQL cannot store this character.
+            if (typeof(T).GetProperties().Any(p => p.PropertyType == typeof(string) && ((string?)p.GetValue(entity))?.Contains('\0') == true))
+                return "Text cannot contain a null character.";
             var errors = new List<ValidationResult>();
             return Validator.TryValidateObject(entity, new ValidationContext(entity), errors, validateAllProperties: true)
                 ? check?.Invoke(entity)
@@ -41,31 +48,61 @@ namespace InspectionApi.Services.PropertyHub
         /// Validates and saves one entity. UpdatedAt only moves when something changed. After a failure the
         /// entity is no longer tracked, so a later save in the same request cannot store the rejected values.
         /// </summary>
+        /// <param name="expectedUpdatedAt">When given, nothing is saved unless the record still has this UpdatedAt; null for no record yet.</param>
         /// <exception cref="ArgumentException">The values are invalid. The message holds no submitted values.</exception>
+        /// <exception cref="ChangedMeanwhileException">The record does not have the expected UpdatedAt.</exception>
         public static async Task SaveAsync<T>(
-            AppDbContext context, T entity, Action<T> setUpdatedAt, string conflictMessage, Func<T, string?>? check = null,
-            CancellationToken cancellationToken = default) where T : class
+            AppDbContext context, T entity, TimeProvider clock, string conflictMessage, Func<T, string?>? check = null,
+            Optional<DateTimeOffset?> expectedUpdatedAt = default, CancellationToken cancellationToken = default)
+            where T : class, IPropertyHubRecord
         {
             var entry = context.Entry(entity);
-            var error = FindError(entity, check);
-            if (error != null)
-            {
-                entry.State = EntityState.Detached;
-                throw new ArgumentException(error);
-            }
+            var isNew = entry.State == EntityState.Added;
+            var token = entry.Property<DateTimeOffset>(nameof(IPropertyHubRecord.UpdatedAt));
+            if (expectedUpdatedAt.HasValue && expectedUpdatedAt.Value != (isNew ? null : token.OriginalValue))
+                throw Reject(new ChangedMeanwhileException());
+            if (FindError(entity, check) is { } error)
+                throw Reject(new ArgumentException(error));
 
             if (entry.State is not (EntityState.Added or EntityState.Modified)) return;
-            setUpdatedAt(entity);
-            try
+            entity.UpdatedAt = NextUpdatedAt(clock, isNew ? null : token.OriginalValue);
+            while (true)
             {
-                await context.SaveChangesAsync(cancellationToken);
+                try
+                {
+                    // UpdatedAt is a concurrency token: the same UPDATE that stores the values also compares it.
+                    await context.SaveChangesAsync(cancellationToken);
+                    return;
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    if (expectedUpdatedAt.HasValue) throw Reject(new ChangedMeanwhileException());
+                    // Without an expectation the last one wins, and only the fields changed here are written.
+                    var saved = await entry.GetDatabaseValuesAsync(cancellationToken);
+                    if (saved == null) throw;
+                    token.OriginalValue = saved.GetValue<DateTimeOffset>(nameof(IPropertyHubRecord.UpdatedAt));
+                    entity.UpdatedAt = NextUpdatedAt(clock, token.OriginalValue);
+                }
+                catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+                {
+                    // Two requests at once: the other one was first.
+                    throw Reject(isNew && expectedUpdatedAt.HasValue ? new ChangedMeanwhileException() : new ArgumentException(conflictMessage));
+                }
             }
-            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+
+            Exception Reject(Exception exception)
             {
-                // Two requests at once: the other one was first.
                 entry.State = EntityState.Detached;
-                throw new ArgumentException(conflictMessage);
+                return exception;
             }
+        }
+
+        /// <summary>Now, in the microseconds that the database keeps, and always later than before.</summary>
+        private static DateTimeOffset NextUpdatedAt(TimeProvider clock, DateTimeOffset? previous)
+        {
+            var now = clock.GetUtcNow();
+            now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+            return now > previous || previous == null ? now : previous.Value.AddMicroseconds(1);
         }
     }
 }
