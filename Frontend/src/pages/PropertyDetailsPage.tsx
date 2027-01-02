@@ -100,7 +100,7 @@ const PropertyDetailsPage: React.FC = () => {
               <h1>
                 {street}
                 {area && <span className="task-area">{area}</span>}
-                {property.isActive === false && <Tag className="record-tag">Inactive</Tag>}
+                {property.isActive === false && <Tag className="record-tag">No longer managed</Tag>}
               </h1>
               <div className="due-meta">
                 {normalizeBillingPolicy(property.billingPolicy) === 'SixMonthFree' ? '6-Month Free' : '3-Month Toggle'}
@@ -165,10 +165,11 @@ const PropertyDetailsPage: React.FC = () => {
               </div>
 
               <div>
-                <DetailSection title="Tenant contacts" count={contacts.length}>
+                <DetailSection title="Tenant contacts" count={contacts.filter(contact => !contact.isFormer).length}>
                   {contacts.length === 0 && <div className="tasks-empty">No tenant contacts</div>}
                   {contacts.map(contact => (
                     <div className="property-contact" key={contact.id}>
+                      {contact.isFormer && <Tag>Former tenant</Tag>}
                       {getTenantPhones([contact]).map(phone => (
                         <div className="property-contact-line" key={phone.dial}>
                           <a href={`tel:${phone.dial}`}><PhoneOutlined /> {phone.label}</a>

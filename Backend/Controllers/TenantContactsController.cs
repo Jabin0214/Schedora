@@ -28,6 +28,7 @@ namespace InspectionApi.Controllers
             var contacts = await _context.TenantContacts
                 .AsNoTracking()
                 .OrderBy(c => c.Property!.Address)
+                .ThenBy(c => c.IsFormer)
                 .ThenBy(c => c.Id)
                 .Select(c => new TenantContactDto
                 {
@@ -38,7 +39,8 @@ namespace InspectionApi.Controllers
                     Phone = c.Phone,
                     Email = c.Email,
                     LeaseDateEnded = c.LeaseDateEnded,
-                    ImportedAt = c.ImportedAt.ToString("O")
+                    ImportedAt = c.ImportedAt.ToString("O"),
+                    IsFormer = c.IsFormer
                 })
                 .ToListAsync();
 
@@ -65,7 +67,8 @@ namespace InspectionApi.Controllers
             var contacts = await _context.TenantContacts
                 .Where(c => c.PropertyId == propertyId)
                 .Include(c => c.Property)
-                .OrderBy(c => c.Id)
+                .OrderBy(c => c.IsFormer)
+                .ThenBy(c => c.Id)
                 .Select(c => new TenantContactDto
                 {
                     Id = c.Id,
@@ -75,7 +78,8 @@ namespace InspectionApi.Controllers
                     Phone = c.Phone,
                     Email = c.Email,
                     LeaseDateEnded = c.LeaseDateEnded,
-                    ImportedAt = c.ImportedAt.ToString("O")
+                    ImportedAt = c.ImportedAt.ToString("O"),
+                    IsFormer = c.IsFormer
                 })
                 .ToListAsync();
 
@@ -108,7 +112,7 @@ namespace InspectionApi.Controllers
 
             var propertyIds = preview.MatchedContacts.Select(c => c.PropertyId).Distinct().ToList();
             var existingContacts = await _context.TenantContacts
-                .Where(c => propertyIds.Contains(c.PropertyId))
+                .Where(c => propertyIds.Contains(c.PropertyId) && !c.IsFormer)
                 .ToListAsync();
             var summary = TenantContactImportService.BuildSummary(preview, existingContacts);
             if (propertyIds.Count > 0)
@@ -165,7 +169,7 @@ namespace InspectionApi.Controllers
         private IQueryable<TenantContact> FindOldContacts(TenantContactImportPreview preview)
         {
             var propertyIds = preview.PropertyIdsWithoutContacts.ToList();
-            return _context.TenantContacts.Where(c => propertyIds.Contains(c.PropertyId));
+            return _context.TenantContacts.Where(c => propertyIds.Contains(c.PropertyId) && !c.IsFormer);
         }
 
         [HttpPost("preview")]
@@ -192,7 +196,7 @@ namespace InspectionApi.Controllers
 
             var propertyIds = preview.MatchedContacts.Select(c => c.PropertyId).Distinct().ToList();
             var existingContacts = await _context.TenantContacts
-                .Where(c => propertyIds.Contains(c.PropertyId))
+                .Where(c => propertyIds.Contains(c.PropertyId) && !c.IsFormer)
                 .AsNoTracking()
                 .ToListAsync();
             var summary = TenantContactImportService.BuildSummary(preview, existingContacts);
@@ -216,7 +220,8 @@ namespace InspectionApi.Controllers
                         Phone = c.Phone,
                         Email = c.Email,
                         LeaseDateEnded = c.LeaseDateEnded,
-                        ImportedAt = c.ImportedAt.ToString("O")
+                        ImportedAt = c.ImportedAt.ToString("O"),
+                        IsFormer = c.IsFormer
                     })
                     .ToListAsync(),
                 MatchedProperties = summary.MatchedProperties,

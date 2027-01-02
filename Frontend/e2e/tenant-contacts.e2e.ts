@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { Api, checkContactsCsv, openPage } from './app';
+import { Api, checkContactsCsv, chooseTaskAction, openPage } from './app';
 
 let api: Api;
 test.beforeEach(async () => { api = await Api.open(); });
@@ -46,4 +46,29 @@ test('import tenants, then replace a changed one and remove one who left', async
   expect(await api.contacts(stays.id)).toMatchObject([{ phone: '021 000 999' }]);
   expect(await api.contacts(leaves.id)).toEqual([]);
   expect(await api.contacts(untouched.id)).toMatchObject([{ phone: '021 000 333' }]);
+});
+
+test('a former tenant is labelled, and is not chosen when emailing the tenant', async ({ page }) => {
+  const property = await api.addProperty('Former');
+  const task = await api.addTask(property.id);
+  const contact = (id: number, phone: string, email: string, isFormer: boolean) => ({
+    id, phone, email, isFormer, propertyId: property.id, propertyAddress: property.address,
+    sourceAddress: property.address, leaseDateEnded: '', importedAt: '2026-05-31T00:00:00Z',
+  });
+  const contacts = [contact(1, '021 000 555', 'now@example.com', false), contact(2, '021 000 666', 'before@example.com', true)];
+  // The label is set in the database, so the page is given the contacts here.
+  await page.route(/\/api\/tenantcontacts/i, route => route.fulfill({ json: contacts }));
+
+  await openPage(page, '/tenant-contacts');
+  await expect(page.locator('.contact-line').filter({ hasText: 'before@example.com' })).toContainText('Former tenant');
+  await expect(page.locator('.contact-line').filter({ hasText: 'now@example.com' })).not.toContainText('Former tenant');
+
+  await page.goto(`/properties/${property.id}`);
+  await expect(page.locator('.property-contact').filter({ hasText: 'before@example.com' })).toContainText('Former tenant');
+
+  await page.goto('/');
+  await chooseTaskAction(page, task.propertyAddress ?? property.address, 'Email tenant');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('checkbox', { name: 'now@example.com' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'before@example.com (former tenant)' })).not.toBeChecked();
 });

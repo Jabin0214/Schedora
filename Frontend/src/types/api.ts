@@ -35,6 +35,8 @@ export interface TenantContact {
   email: string;
   leaseDateEnded: string;
   importedAt: string;
+  /** Has moved out, and is kept for reference only. */
+  isFormer: boolean;
 }
 
 export interface TenantContactImportUnmatched {

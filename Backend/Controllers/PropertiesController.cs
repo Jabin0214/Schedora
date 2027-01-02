@@ -40,7 +40,7 @@ namespace InspectionApi.Controllers
                     IsActive = p.IsActive,
                     PropertyCondition = p.PropertyCondition,
                     BillingPolicy = p.BillingPolicy.ToString(),
-                    TenantContactCount = p.TenantContacts.Count,
+                    TenantContactCount = p.TenantContacts.Count(c => !c.IsFormer),
                     TenantContactSummary = TenantContactSummaryFormatter.FormatFirst(p.TenantContacts)
                 }));
         }
@@ -65,7 +65,7 @@ namespace InspectionApi.Controllers
                 IsActive = property.IsActive,
                 PropertyCondition = property.PropertyCondition,
                 BillingPolicy = property.BillingPolicy.ToString(),
-                TenantContactCount = property.TenantContacts.Count,
+                TenantContactCount = property.TenantContacts.Count(c => !c.IsFormer),
                 TenantContactSummary = TenantContactSummaryFormatter.FormatFirst(property.TenantContacts)
             });
         }

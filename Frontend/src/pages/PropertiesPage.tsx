@@ -83,7 +83,7 @@ const PropertiesPage: React.FC = () => {
             {inBuilding && unit ? `Unit ${unit}` : street}
           </Link>
           {!inBuilding && area && <span className="task-area">{area}</span>}
-          {!isActive && <Tag className="record-tag">Inactive</Tag>}
+          {!isActive && <Tag className="record-tag">No longer managed</Tag>}
           <div className="due-meta">
             {normalizeBillingPolicy(property.billingPolicy) === 'SixMonthFree' ? '6-Month Free' : '3-Month Toggle'}
             {property.ownerName && ` · ${property.ownerName}`}
@@ -127,7 +127,7 @@ const PropertiesPage: React.FC = () => {
           aria-label="Property status"
           value={statusFilter}
           onChange={setStatusFilter}
-          options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]}
+          options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'No longer managed' }, { value: 'all', label: 'All' }]}
         />
         <span className="list-count">{shownCount} {shownCount === 1 ? 'property' : 'properties'}</span>
       </div>

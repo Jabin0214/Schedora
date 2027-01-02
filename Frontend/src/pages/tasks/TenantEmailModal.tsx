@@ -32,7 +32,7 @@ export const TenantEmailModal: React.FC<TenantEmailModalProps> = ({ task, onClos
     try {
       const res = await api.get<TenantContact[]>(`${API_ENDPOINTS.tenantContacts}/property/${task.propertyId}`);
       setContacts(res.data);
-      setSelected(getTenantEmails(res.data));
+      setSelected(getTenantEmails(res.data.filter(contact => !contact.isFormer)));
       setLoadFailed(false);
     } catch {
       setLoadFailed(true);
@@ -45,8 +45,16 @@ export const TenantEmailModal: React.FC<TenantEmailModalProps> = ({ task, onClos
     fetchContacts();
   }, [fetchContacts]);
 
-  const emails = getTenantEmails(contacts ?? []);
-  const phones = Array.from(new Set((contacts ?? []).map(contact => contact.phone).filter(Boolean)));
+  const current = (contacts ?? []).filter(contact => !contact.isFormer);
+  const currentEmails = getTenantEmails(current);
+  const currentKeys = new Set(currentEmails.map(email => email.toLowerCase()));
+  const formerEmails = getTenantEmails((contacts ?? []).filter(contact => contact.isFormer))
+    .filter(email => !currentKeys.has(email.toLowerCase()));
+  const emails = [
+    ...currentEmails.map(email => ({ label: email, value: email })),
+    ...formerEmails.map(email => ({ label: `${email} (former tenant)`, value: email })),
+  ];
+  const phones = Array.from(new Set(current.map(contact => contact.phone).filter(Boolean)));
 
   return (
     <Modal

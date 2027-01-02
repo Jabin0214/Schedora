@@ -67,7 +67,7 @@ public sealed class SchedoraMcpTools
                 p.IsActive,
                 p.PropertyCondition,
                 BillingPolicy = p.BillingPolicy.ToString(),
-                TenantContactCount = p.TenantContacts.Count,
+                TenantContactCount = p.TenantContacts.Count(c => !c.IsFormer),
                 OpenTaskCount = _db.InspectionTasks.Count(t => t.PropertyId == p.Id),
                 LastInspectionDate = _db.InspectionRecords
                     .Where(r => r.PropertyId == p.Id)
@@ -131,8 +131,9 @@ public sealed class SchedoraMcpTools
             BillingPolicy = property.BillingPolicy.ToString(),
             BillingPolicyDescription = DescribeBillingPolicy(property.BillingPolicy),
             TenantContacts = property.TenantContacts
-                .OrderBy(c => c.Id)
-                .Select(c => new { c.Id, c.Phone, c.Email, c.LeaseDateEnded, c.SourceAddress }),
+                .OrderBy(c => c.IsFormer)
+                .ThenBy(c => c.Id)
+                .Select(c => new { c.Id, c.Phone, c.Email, c.LeaseDateEnded, c.SourceAddress, c.IsFormer }),
             OpenTasks = openTasks.Select(t => ToTaskResult(t, property.Address, typeNames)),
             RecentInspections = history.Select(r => ToRecordResult(r, property.Address, typeNames)),
         };
@@ -415,7 +416,7 @@ public sealed class SchedoraMcpTools
     // ─── Tenant contacts ────────────────────────────────────────
 
     [McpServerTool(Name = "search_tenant_contacts", Title = "Search tenant contacts", ReadOnly = true, OpenWorld = false)]
-    [Description("Search imported tenant contacts (phone, email, lease end date) by address, phone or email.")]
+    [Description("Search imported tenant contacts (phone, email, lease end date) by address, phone or email. isFormer marks a tenant who has moved out: do not contact them about current visits.")]
     public async Task<object> SearchTenantContacts(
         [Description("Address, phone or email fragment.")] string query,
         [Description("Maximum results (1-200, default 30).")] int limit = 30,
@@ -437,6 +438,7 @@ public sealed class SchedoraMcpTools
                 c.Phone,
                 c.Email,
                 c.LeaseDateEnded,
+                c.IsFormer,
             })
             .ToListAsync(cancellationToken);
         var contacts = allContacts
@@ -445,7 +447,7 @@ public sealed class SchedoraMcpTools
                 || ContactSearch.PhoneMatches(c.Phone, query)
                 || ContactSearch.Contains(c.Email, query))
             .Take(ClampLimit(limit))
-            .Select(c => new { c.Id, c.PropertyId, c.PropertyAddress, c.Phone, c.Email, c.LeaseDateEnded })
+            .Select(c => new { c.Id, c.PropertyId, c.PropertyAddress, c.Phone, c.Email, c.LeaseDateEnded, c.IsFormer })
             .ToList();
 
         return new { Count = contacts.Count, Contacts = contacts };

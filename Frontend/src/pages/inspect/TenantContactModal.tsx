@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Empty, Modal, Space, Spin } from 'antd';
+import { Button, Empty, Modal, Space, Spin, Tag } from 'antd';
 import { MailOutlined, MessageOutlined, PhoneOutlined } from '@ant-design/icons';
 import api from '../../api';
 import { API_ENDPOINTS } from '../../config/api';
@@ -37,8 +37,14 @@ export const TenantContactModal: React.FC<TenantContactModalProps> = ({ property
     fetchContacts();
   }, [fetchContacts]);
 
-  const phones = getTenantPhones(contacts);
-  const emails = getTenantEmails(contacts);
+  // Former tenants come last, and only with details that no current tenant has.
+  const current = contacts.filter(contact => !contact.isFormer);
+  const currentPhones = new Set(getTenantPhones(current).map(phone => phone.dial));
+  const currentEmails = new Set(getTenantEmails(current).map(email => email.toLowerCase()));
+  const sorted = [...current, ...contacts.filter(contact => contact.isFormer)];
+  const phones = getTenantPhones(sorted);
+  const emails = getTenantEmails(sorted);
+  const formerTag = <Tag style={{ marginLeft: 8 }}>前租客</Tag>;
 
   return (
     <Modal title={`联系租客 · ${address}`} open onCancel={onClose} footer={null}>
@@ -52,7 +58,7 @@ export const TenantContactModal: React.FC<TenantContactModalProps> = ({ property
         <div className="inspect-contact-list">
           {phones.map(phone => (
             <div className="inspect-contact-row" key={phone.dial}>
-              <span className="inspect-contact-value">{phone.label}</span>
+              <span className="inspect-contact-value">{phone.label}{!currentPhones.has(phone.dial) && formerTag}</span>
               <Space size={8}>
                 <Button type="primary" icon={<PhoneOutlined />} href={`tel:${phone.dial}`}>打电话</Button>
                 <Button icon={<MessageOutlined />} href={`sms:${phone.dial}`}>发短信</Button>
@@ -61,7 +67,7 @@ export const TenantContactModal: React.FC<TenantContactModalProps> = ({ property
           ))}
           {emails.map(email => (
             <div className="inspect-contact-row" key={email}>
-              <span className="inspect-contact-value">{email}</span>
+              <span className="inspect-contact-value">{email}{!currentEmails.has(email.toLowerCase()) && formerTag}</span>
               <Button icon={<MailOutlined />} href={`mailto:${encodeURIComponent(email).replace('%40', '@')}`}>写邮件</Button>
             </div>
           ))}
