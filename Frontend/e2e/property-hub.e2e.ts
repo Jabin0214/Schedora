@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, request, test } from '@playwright/test';
 import type { InspectionTaskDto } from '../src/types/api';
-import type { HubRecordSummary, PropertyHubImportResult, Today } from '../src/types/propertyHub';
+import type { HubRecord, HubRecordSummary, PropertyHubImportResult, Today } from '../src/types/propertyHub';
 import { Api, choose, declineInspection, inspectCard, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
 
 let api: Api;
@@ -594,6 +594,24 @@ test('write, read, edit and archive a note of a building @phone', async ({ page 
   await expect(row).toBeHidden();
   await notes.getByLabel('Show archived').check();
   await expect(row).toBeVisible();
+});
+
+test('archiving a note that someone else has just changed shows their text, and then works', async ({ page }) => {
+  const property = await api.addProperty('Changed note');
+  const { id } = await api.addRecord({ title: 'Shared note', body: 'First text', propertyId: property.id });
+  await openPage(page, `/properties/${property.id}`);
+  const notes = section(page, 'Notes & rules');
+  await notes.getByRole('button', { name: /^Shared note/ }).click();
+  await expect(notes.getByText('First text')).toBeVisible();
+  await api.send('PUT', `records/${id}`, { body: 'Second text' });
+
+  const archive = notes.getByRole('button', { name: 'Archive', exact: true });
+  await archive.click();
+  await expect(page.getByText(/^Not saved: someone else has changed this/)).toBeVisible();
+  await expect(notes.getByText('Second text')).toBeVisible();
+  expect(await api.send<HubRecord>('GET', `records/${id}`)).toMatchObject({ isArchived: false });
+  await archive.click();
+  await expect(notes.getByRole('button', { name: /^Shared note/ })).toBeHidden();
 });
 
 test('today shows what needs attention, also when one part fails @phone', async ({ page }) => {

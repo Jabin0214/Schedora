@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Button, Spin, Tag, message } from 'antd';
+import { isAxiosError } from '../../api';
 import { propertyHub } from '../../api/propertyHub';
 import { LoadFailed } from '../../components/LoadFailed';
 import type { HubRecord, HubRecordSummary } from '../../types/propertyHub';
@@ -50,6 +51,8 @@ export const RecordRow: React.FC<RecordRowProps> = ({ summary, origin, onChanged
       onChanged();
     } catch (error) {
       handleApiError(error, 'Not saved. Check the connection and try again.');
+      // Someone else was first: show what is saved now.
+      if (isAxiosError(error) && error.response?.status === 409) onChanged();
     } finally {
       setArchiving(false);
     }

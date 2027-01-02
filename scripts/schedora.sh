@@ -249,6 +249,18 @@ kill_if_running() {
   fi
 }
 
+# Ends every process whose command line matches, by force after 5 seconds, and waits until they are gone.
+end_processes() {
+  local i
+  pkill -f "$1" 2>/dev/null || return 0
+  for i in {1..25}; do
+    pgrep -f "$1" >/dev/null || return 0
+    sleep 0.2
+  done
+  pkill -9 -f "$1" 2>/dev/null || true
+  sleep 0.5
+}
+
 stop_backend() {
   local pid
 
@@ -257,8 +269,10 @@ stop_backend() {
     pid="$(cat "$BACKEND_PID_FILE" 2>/dev/null || true)"
   fi
   kill_if_running "$pid"
-  pkill -f "dotnet watch run --project $BACKEND_DIR --launch-profile http" 2>/dev/null || true
-  pkill -f "$BACKEND_DIR/bin/Debug/net9.0/InspectionApi" 2>/dev/null || true
+  # "dotnet watch" is two processes, and it can ignore a polite request to stop. If it stayed, "start"
+  # would take it for a running backend, and it would start the app again at the next file change.
+  end_processes "run --project $BACKEND_DIR --launch-profile http"
+  end_processes "$BACKEND_DIR/bin/Debug/net9.0/InspectionApi"
   rm -f "$BACKEND_PID_FILE"
 }
 
