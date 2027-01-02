@@ -3,14 +3,16 @@ import {
   Button, Modal, Form, Input, Select, Space, Tag,
   Popconfirm, Spin, message,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, EditOutlined, UploadOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, UploadOutlined } from '@ant-design/icons';
 import api, { isAxiosError } from '../api';
+import { propertyHub } from '../api/propertyHub';
 import { API_ENDPOINTS } from '../config/api';
 import { useInspectionTypes } from '../hooks/useInspectionTypes';
 import type { AiInspectionExtraRequirements, TaskTypeConfig } from '../types/api';
 import { IndTitle } from '../components/shared';
 import { LoadFailed } from '../components/LoadFailed';
 import { modalStyles } from '../components/modalStyles';
+import { handleApiError } from '../utils/errorHandler';
 import { ImportPropertyHubModal } from './config/ImportPropertyHubModal';
 
 const COLOR_OPTIONS = [
@@ -258,13 +260,36 @@ const TaskTypesSection: React.FC = () => {
 // ── Import section ───────────────────────────────────────────
 const ImportSection: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const exportFile = async () => {
+    setExporting(true);
+    try {
+      const { text, name, leftOut } = await propertyHub.exportFile();
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      link.download = name;
+      link.click();
+      // Not at once: the browser may still be reading it.
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      if (leftOut > 0) message.warning(`Entries of former properties left out, because a managed one has the same address: ${leftOut}. They are listed at the end of the file.`, 8);
+    } catch (error) {
+      handleApiError(error, 'The export failed. Try again.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
       <div className="config-section-header">
         <SectionTitle>Property data</SectionTitle>
-        <Button icon={<UploadOutlined />} onClick={() => setOpen(true)}>Import file</Button>
+        <Space size={8}>
+          <Button icon={<DownloadOutlined />} onClick={exportFile} disabled={exporting}>Export</Button>
+          <Button icon={<UploadOutlined />} onClick={() => setOpen(true)}>Import file</Button>
+        </Space>
       </div>
-      <p className="hub-form-note">Adds buildings, room details and tenancies from a prepared JSON file. It fills in what is empty. What is saved is only replaced where you tick it.</p>
+      <p className="hub-form-note">Adds buildings, room details and tenancies from a prepared JSON file. It fills in what is empty. What is saved is only replaced where you tick it. Export gives all of it in the same format; the file holds tenant names, so keep it private.</p>
       {open && <ImportPropertyHubModal onClose={() => setOpen(false)} />}
     </>
   );

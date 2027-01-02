@@ -141,6 +141,16 @@ On the Config page, "Import file" shows the preview first and imports after a se
 
 In the answer each list has `total`, `new`, `filled`, `unchanged` and `skipped`. `problems` names the list, the row (from 1), the address and the reason; `rowSkipped` is false when only a part of the row was left out. Importing the same file again changes nothing.
 
+## Export
+
+`GET /api/property-hub/export` answers with everything that is saved as one file in the format above, for programs on the office computers and for comparing. The Config page has an "Export" button.
+
+- It needs a signed-in user or the MCP key, as `Authorization: Bearer <key>` or `X-Api-Key: <key>`. The key opens nothing else under `/api`. The endpoint only reads, is never cached, and logs numbers only.
+- Importing the file into the same database changes nothing. Importing it into another one that has the same properties gives the same data; properties themselves are not part of it.
+- Empty fields are left out. The order of entries and fields is fixed, with one field on each line, so a plain text comparison of two exports shows what changed.
+- When a managed property and a former one have the same address, the import takes the address for the managed one. Entries of the former one are therefore not in the lists, but named under `leftOut` at the end.
+- Tenancies of one property with the same `subUnit` and `startDate` are all in the file, but the import cannot tell them apart and leaves them for checking by hand.
+
 Files hold private information: keep them out of every repository.
 
 ## MCP tools

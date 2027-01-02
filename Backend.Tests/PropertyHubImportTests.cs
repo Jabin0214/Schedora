@@ -296,6 +296,54 @@ public class PropertyHubImportTests
         Assert.Equal(expected, counts.New == 1 ? "new" : counts.Filled == 1 ? "filled" : counts.Skipped == 1 ? "skipped" : "unchanged");
     }
 
+    private async Task<string> Export()
+    {
+        await using var db = Db();
+        return Encoding.UTF8.GetString((await new PropertyHubExportService(db).RunAsync()).Content);
+    }
+
+    [Fact]
+    public async Task ExportGivesTheSameDataInAnEmptyDatabaseAndChangesNothingInItsOwn()
+    {
+        await SeedProperties();
+        await Run(FullFile);
+        await using (var db = Db())
+        {
+            db.Buildings.Add(new Building { StreetAddress = "2 Ānother Street", Notes = "两行\n<b>\"text\"</b> & more" });
+            await db.SaveChangesAsync();
+        }
+        var (file, before) = (await Export(), await Snapshot());
+        Assert.Contains("两行", file);
+        Assert.Contains("\"weeklyRent\": 500.5", file);
+
+        var own = await Run(file);
+        Assert.Equal((0, 0), (own.Problems.Count, own.Conflicts.Count));
+        Assert.Equal(before, await Snapshot());
+        Assert.Equal(file, await Export());
+
+        var other = new PropertyHubImportTests();
+        // In another order, so that nothing depends on the ids.
+        await other.Seed(new Property { Address = "5 Sample Road" }, new Property { Address = "1A/10 Example Street" });
+        var result = await other.Run(file);
+        Assert.Equal((2, 2, 4, 0), (result.Buildings.New, result.PropertyDetails.New, result.Tenancies.New, result.Problems.Count));
+        Assert.Equal(file, await other.Export());
+    }
+
+    [Fact]
+    public async Task ExportNeverNamesAnotherPropertyWithTheSameAddress()
+    {
+        var old = new Property { Address = "8 Moved Road", IsActive = false };
+        var current = new Property { Address = "8 Moved Rd" };
+        await Seed(old, current, new PropertyDetails { Property = old, DoorKeys = "Old key" }, new PropertyDetails { Property = current, Bedrooms = 2 },
+            new Tenancy { Property = old, TenantNames = "Former Tenant" });
+        var (file, before) = (await Export(), await Snapshot());
+        Assert.DoesNotContain("Old key", file);
+        Assert.DoesNotContain("Former Tenant", file);
+        Assert.Equal(2, System.Text.Json.JsonDocument.Parse(file).RootElement.GetProperty("leftOut").GetArrayLength());
+        Assert.Empty((await Run(file)).Problems);
+        Assert.Equal(before, await Snapshot());
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("[]")]

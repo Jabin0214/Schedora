@@ -40,6 +40,13 @@ export const propertyHub = {
   /** Renewed tenancies without one that follows. */
   unrecordedRenewals: async () => (await api.get<ExpiringTenancy[]>(`${TENANCIES}/unrecorded-renewals`)).data,
 
+  /** Everything as a file for the import, and the number of entries it could not hold. */
+  exportFile: async () => {
+    const { data } = await api.get<string>(`${API_BASE_URL}/property-hub/export`, { responseType: 'text' });
+    const { generatedOn, leftOut } = JSON.parse(data) as { generatedOn: string; leftOut?: unknown[] };
+    return { text: data, name: `property-hub-${generatedOn}.json`, leftOut: leftOut?.length ?? 0 };
+  },
+
   /**
    * A preview saves nothing. An import is saved as a whole or not at all. Saved values are only replaced for
    * the conflicts in `take`, which come from the preview.

@@ -23,8 +23,8 @@ namespace InspectionApi.Services
     /// <summary>The file format is described in docs/PROPERTY_HUB.md.</summary>
     public class PropertyHubImportService(AppDbContext context, TimeProvider? clock = null) : IPropertyHubImportService
     {
-        private const int SupportedVersion = 1;
-        private const string BuildingList = "buildings", DetailsList = "propertyDetails", TenancyList = "tenancies";
+        internal const int SupportedVersion = 1;
+        internal const string BuildingList = "buildings", DetailsList = "propertyDetails", TenancyList = "tenancies";
 
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -160,13 +160,20 @@ namespace InspectionApi.Services
         private Property? FindProperty<TInput>(Row<TInput> row, ILookup<string, Property> properties)
         {
             var matches = properties[Key(row, "propertyAddress")].ToList();
-            // A property that came back under management can be listed twice, once as no longer managed.
-            if (matches.Count > 1 && matches.Count(p => p.IsActive) == 1) matches.RemoveAll(p => !p.IsActive);
-            if (matches.Count == 1) return matches[0];
+            if (PropertyFor(matches) is { } property) return property;
             AddProblem(row, matches.Count == 0
                 ? "No property has exactly this address."
                 : "Several properties have this address.");
             return null;
+        }
+
+        /// <summary>The one that an address stands for, among the properties that have it; null when that is not clear.</summary>
+        internal static Property? PropertyFor(IEnumerable<Property> sameAddress)
+        {
+            var matches = sameAddress.ToList();
+            // A property that came back under management can be listed twice, once as no longer managed.
+            if (matches.Count > 1 && matches.Count(p => p.IsActive) == 1) matches.RemoveAll(p => !p.IsActive);
+            return matches.Count == 1 ? matches[0] : null;
         }
 
         /// <summary>Entries that name the same thing are all left out, because nothing says which one is right.</summary>

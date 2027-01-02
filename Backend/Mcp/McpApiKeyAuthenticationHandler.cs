@@ -10,12 +10,14 @@ namespace InspectionApi.Mcp;
 /// <summary>
 /// Authenticates MCP clients with a long-lived API key, sent either as
 /// <c>Authorization: Bearer &lt;key&gt;</c> or <c>X-Api-Key: &lt;key&gt;</c>.
-/// The browser app keeps using short-lived JWTs; this scheme only guards the MCP endpoint.
+/// The browser app keeps using short-lived JWTs; this scheme guards the MCP endpoint and the export.
 /// </summary>
 public sealed class McpApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
     public const string SchemeName = "McpApiKey";
     public const string PolicyName = "McpClient";
+    /// <summary>A signed-in user, or a program with the MCP key.</summary>
+    public const string UserOrMcpSchemeName = "UserOrMcp";
     public const string ApiKeyHeader = "X-Api-Key";
 
     private readonly McpSettings _settings;

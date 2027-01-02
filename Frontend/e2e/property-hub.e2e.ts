@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, request, test } from '@playwright/test';
 import type { PropertyHubImportResult } from '../src/types/propertyHub';
 import { Api, choose, inspectCard, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
@@ -482,6 +483,37 @@ test('the same file imported several times at once is stored once', async () => 
   expect(await api.tenancies(property.id)).toHaveLength(3);
 });
 
+test('export everything, and import it again without a change', async ({ page }) => {
+  const property = await api.addProperty('Export');
+  const building = await api.addBuilding({ notes: 'Line one\nLine two' });
+  await api.updateDetails(property.id, { buildingId: building.id, doorKeys: '2 keys' });
+  await api.addTenancy(property.id, { tenantNames: 'Exported Tenant', startDate: day(-100), weeklyRent: 500.5 });
+
+  await openPage(page, '/config');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export$/ }).click()]);
+  expect(download.suggestedFilename()).toBe(`property-hub-${day(0)}.json`);
+  const file = JSON.parse(readFileSync(await download.path(), 'utf8'));
+  expect(file.propertyDetails).toContainEqual({ propertyAddress: property.address, buildingStreetAddress: building.streetAddress, unitType: 'Room', doorKeys: '2 keys' });
+  expect(file.tenancies).toContainEqual({ propertyAddress: property.address, tenantNames: 'Exported Tenant', startDate: day(-100), weeklyRent: 500.5, status: 'Active', renewalStatus: 'NotAsked' });
+  const own = await api.importHub<PropertyHubImportResult>('preview', file);
+  expect([own.buildings, own.propertyDetails, own.tenancies].map(list => list.new + list.filled)).toEqual([0, 0, 0]);
+  expect(own.conflicts).toEqual([]);
+});
+
+test('a program with the MCP key can read the export and nothing else', async () => {
+  const visitor = (key: string) => request.newContext({ baseURL: process.env.E2E_BASE_URL, extraHTTPHeaders: { Authorization: `Bearer ${key}` }, storageState: { cookies: [], origins: [] } });
+  const program = await visitor(process.env.E2E_MCP_KEY!);
+  const response = await program.get('/api/property-hub/export');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['cache-control']).toBe('no-store');
+  expect((await program.post('/api/property-hub/export')).status()).toBe(405);
+  expect((await program.get('/api/buildings')).status()).toBe(401);
+  expect((await program.post('/api/property-hub/import')).status()).toBe(401);
+  const stranger = await visitor(`${process.env.E2E_MCP_KEY}x`);
+  expect((await stranger.get('/api/property-hub/export')).status()).toBe(401);
+  await Promise.all([program.dispose(), stranger.dispose()]);
+});
+
 test('a property with a tenancy cannot be deleted', async () => {
   const property = await api.addProperty('Delete');
   await api.addTenancy(property.id, { tenantNames: 'Tenant A', status: 'Ended' });
@@ -495,7 +527,7 @@ test('every property hub endpoint needs a signed-in user', async () => {
     ['GET', 'properties/1/details'], ['PUT', 'properties/1/details'],
     ['GET', 'properties/1/tenancies'], ['POST', 'properties/1/tenancies'], ['PUT', 'tenancies/1'], ['GET', 'tenancies/expiring'],
     ['GET', 'tenancies/unrecorded-renewals'],
-    ['POST', 'property-hub/preview'], ['POST', 'property-hub/import'],
+    ['POST', 'property-hub/preview'], ['POST', 'property-hub/import'], ['GET', 'property-hub/export'],
   ];
   for (const [method, path] of endpoints) {
     const response = await visitor.fetch(`/api/${path}`, { method, data: method === 'GET' ? undefined : {} });
