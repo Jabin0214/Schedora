@@ -6,7 +6,7 @@ import { propertyHub } from '../../api/propertyHub';
 import { modalStyles } from '../../components/modalStyles';
 import type { PropertyHubImportConflict, PropertyHubImportResult } from '../../types/propertyHub';
 import { handleApiError } from '../../utils/errorHandler';
-import { conflictFields, fieldLabel, importFailure, IMPORT_LISTS, problemTitle, valueText } from './importText';
+import { conflictFields, differingPart, fieldLabel, importFailure, IMPORT_LISTS, problemTitle, valueText } from './importText';
 
 interface ConflictsProps {
   conflicts: PropertyHubImportConflict[];
@@ -26,8 +26,8 @@ const Conflicts: React.FC<ConflictsProps> = ({ conflicts, taken, onChange }) => 
   };
   const values = (conflict: PropertyHubImportConflict) => (
     <>
-      <div>Saved: {valueText(conflict.saved, conflict.savedSource, conflict.savedVerifiedOn)}</div>
-      <div>In the file: {valueText(conflict.inFile, conflict.inFileSource, conflict.inFileVerifiedOn)}</div>
+      <div>Saved: {valueText(differingPart(conflict.saved, conflict.inFile), conflict.savedSource, conflict.savedVerifiedOn)}</div>
+      <div>In the file: {valueText(differingPart(conflict.inFile, conflict.saved), conflict.inFileSource, conflict.inFileVerifiedOn)}</div>
       {conflict.changedSincePreview && <div className="import-changed">Changed since the preview, so not replaced</div>}
     </>
   );

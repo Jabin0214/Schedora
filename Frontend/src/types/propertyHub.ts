@@ -115,6 +115,43 @@ export type PropertyDetailsUpdate = Partial<PropertyDetailsFields>;
 /** For both creating and updating. */
 export type TenancyInput = Partial<TenancyFields>;
 
+export type RecordCategory = 'Rules' | 'Notes' | 'Payment' | 'History' | 'Utilities' | 'Condition' | 'Tenancy' | 'Access';
+
+/** What a note or rule belongs to: at most one is set, none means the whole company. */
+export interface RecordLink {
+  buildingId: number | null;
+  propertyId: number | null;
+  tenancyId: number | null;
+}
+
+interface RecordFields extends RecordLink {
+  category: RecordCategory | null;
+  title: string;
+  /** Markdown. */
+  body: string;
+  source: string | null;
+  verifiedOn: string | null;
+  isArchived: boolean;
+}
+
+/** A note or rule. */
+export interface HubRecord extends RecordFields {
+  id: number;
+  sourceKey: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HubRecordSummary extends Omit<RecordFields, 'body' | 'source'> {
+  id: number;
+  /** The name or address of the building or property; null for the whole company. */
+  belongsTo: string | null;
+  snippet: string;
+  updatedAt: string;
+}
+
+export type HubRecordInput = Partial<RecordFields>;
+
 interface ImportCounts { total: number; new: number; filled: number; unchanged: number; skipped: number }
 
 export interface PropertyHubImportProblem {
@@ -151,6 +188,7 @@ export interface PropertyHubImportResult {
   buildings: ImportCounts;
   propertyDetails: ImportCounts;
   tenancies: ImportCounts;
+  records: ImportCounts;
   /** Saved values that were replaced because they were chosen. */
   taken: number;
   problems: PropertyHubImportProblem[];

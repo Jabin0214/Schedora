@@ -6,7 +6,7 @@ The steps to put the `property-hub` branch on the live site, and to go back. Do 
 
 ## What changes in the database
 
-The new version adds three tables at startup: `Buildings`, `PropertyDetails` and `Tenancies`. It changes nothing in the tables that exist. The previous version ignores the new tables, so going back does not need a restored database.
+The new version adds four tables at startup: `Buildings`, `PropertyDetails`, `Tenancies` and `Records`. It changes nothing in the tables that exist. The previous version ignores the new tables, so going back does not need a restored database.
 
 ## Settle first
 
@@ -98,7 +98,7 @@ Compare the numbers it prints with `~/before.txt`, then remove the copy with `dr
 diff ~/before.txt ~/after.txt
 ```
 
-The only differences should be three new lines, `Buildings`, `PropertyDetails` and `Tenancies`, each 0. **Go back if** any other number went down. A number that went up means someone used the site.
+The only differences should be four new lines, `Buildings`, `PropertyDetails`, `Records` and `Tenancies`, each 0. **Go back if** any other number went down. A number that went up means someone used the site.
 
 Then import, on the site itself: Config, "Import file", and choose the file. This shows a preview and saves nothing yet.
 
@@ -112,7 +112,7 @@ Press Import and wait for "Imported". Then count again:
 ./scripts/count-records.sh | diff ~/after.txt -
 ```
 
-Only the three new tables should have grown, by the "New" numbers of the preview. An import is saved completely or not at all, and importing the same file again changes nothing. If the page says it is not certain whether the import was saved, choose the file again: the preview then shows what is still missing.
+Only the new tables should have grown, by the "New" numbers of the preview. An import is saved completely or not at all, and importing the same file again changes nothing. If the page says it is not certain whether the import was saved, choose the file again: the preview then shows what is still missing.
 
 ### 6. Check the site (5 minutes)
 

@@ -290,8 +290,8 @@ public class McpServerTests
     [Fact]
     public void PropertyHubToolsSayWhetherTheyWriteAndNoneDeletes()
     {
-        var readOnly = new[] { "search_buildings", "get_building", "list_tenancies", "list_expiring_tenancies" };
-        var writing = new[] { "update_building", "update_property_details", "create_tenancy", "update_tenancy" };
+        var readOnly = new[] { "search_buildings", "get_building", "list_tenancies", "list_expiring_tenancies", "search_records", "get_record" };
+        var writing = new[] { "update_building", "update_property_details", "create_tenancy", "update_tenancy", "save_record" };
         var tools = RegisteredTools();
 
         Assert.Equal(12 + readOnly.Length + writing.Length, tools.Count);
@@ -305,6 +305,7 @@ public class McpServerTests
     [InlineData("update_property_details", typeof(PropertyDetailsInputDto))]
     [InlineData("update_tenancy", typeof(TenancyInputDto))]
     [InlineData("create_tenancy", typeof(TenancyInputDto))]
+    [InlineData("save_record", typeof(RecordInputDto))]
     public void WritingToolsCoverEveryField(string tool, Type input)
     {
         var parameters = Parameters(RegisteredTools()[tool]).Split(',');
@@ -364,9 +365,37 @@ public class McpServerTests
         await Fails("not a field", () => tools.UpdatePropertyDetails(property.Id, clearFields: ["propertyId"]));
         await Fails("both", () => tools.UpdatePropertyDetails(property.Id, carpark: "12", clearFields: ["carpark"]));
         await Fails("unitType", () => tools.UpdatePropertyDetails(property.Id, clearFields: ["unitType"]));
+        await Fails("Record 999", () => tools.GetRecord(999));
+        await Fails("Record 999", () => tools.SaveRecord(999, title: "x"));
+        await Fails("category", () => tools.SaveRecord(title: "x", body: "y", category: "Birthdays"));
+        await Fails("does not exist", () => tools.SaveRecord(title: "x", body: "y", buildingId: 999));
+        Assert.Empty(db.Records);
         await Fails("days", () => tools.ListExpiringTenancies(-1));
         Assert.Empty(db.Tenancies);
         Assert.Empty(db.PropertyDetails);
+    }
+
+    [Fact]
+    public async Task RecordsAreAddedFoundReadAndArchived()
+    {
+        using var provider = CreateProvider();
+        var db = provider.GetRequiredService<AppDbContext>();
+        var property = new Property { Address = "1A/10 Example Street" };
+        db.Properties.Add(property);
+        await db.SaveChangesAsync();
+        var tools = provider.GetRequiredService<PropertyHubMcpTools>();
+        var text = new string('x', 5000) + " spare fob";
+
+        var id = Serialize(await tools.SaveRecord(title: "Lobby", body: text, category: "Access", propertyId: property.Id)).GetProperty("RecordId").GetInt32();
+        var found = Serialize(await tools.SearchRecords("fob", propertyId: property.Id));
+        Assert.Equal(1, found.GetProperty("Total").GetInt32());
+        Assert.Equal("""{"Access":1}""", found.GetProperty("Categories").GetRawText());
+        Assert.True(found.GetRawText().Length < 1000);
+        Assert.Equal(text, Assert.IsType<RecordDto>(await tools.GetRecord(id)).Body);
+
+        var changed = Serialize(await tools.SaveRecord(id, isArchived: true, clearFields: ["category"]));
+        Assert.Equal("""["category","isArchived"]""", changed.GetProperty("ChangedFields").GetRawText());
+        Assert.Equal(0, Serialize(await tools.SearchRecords("fob")).GetProperty("Total").GetInt32());
     }
 
     [Fact]
@@ -412,6 +441,7 @@ public class McpServerTests
         services.AddScoped<IBuildingService, BuildingService>();
         services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
         services.AddScoped<ITenancyService, TenancyService>();
+        services.AddScoped<IRecordService, RecordService>();
         services.AddScoped<SchedoraMcpTools>();
         services.AddScoped<PropertyHubMcpTools>();
         return services.BuildServiceProvider();

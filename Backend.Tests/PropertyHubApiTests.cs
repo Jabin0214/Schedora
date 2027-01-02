@@ -68,6 +68,7 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
         builder.Services.AddScoped<IBuildingService, BuildingService>();
         builder.Services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
         builder.Services.AddScoped<ITenancyService, TenancyService>();
+        builder.Services.AddScoped<IRecordService, RecordService>();
         builder.Services.AddScoped<IPropertyHubImportService, PropertyHubImportService>();
         builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, HeaderAuth>("Test", _ => { });
         builder.Services.AddAuthorization();
@@ -130,6 +131,10 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
     [InlineData("POST", "/api/properties/1/tenancies")]
     [InlineData("PUT", "/api/tenancies/1")]
     [InlineData("GET", "/api/tenancies/expiring")]
+    [InlineData("GET", "/api/records")]
+    [InlineData("GET", "/api/records/1")]
+    [InlineData("POST", "/api/records")]
+    [InlineData("PUT", "/api/records/1")]
     [InlineData("POST", "/api/property-hub/preview")]
     [InlineData("POST", "/api/property-hub/import")]
     public async Task RequiresSignIn(string method, string path)
@@ -609,5 +614,79 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
 
         Assert.NotEmpty(_logs.Lines);
         Assert.DoesNotContain(_logs.Lines, line => line.Contains("PRIVATE") || line.Contains("Example Street"));
+    }
+
+    // ─── Records ───
+
+    private static string Titles(JsonElement records) => string.Join(", ", records.EnumerateArray().Select(r => r.GetProperty("title").GetString()));
+
+    [Fact]
+    public async Task RecordsAreKeptSearchedAndArchived()
+    {
+        var building = (await Post("/api/buildings", """{"streetAddress":"10 Example Street"}""")).GetProperty("id").GetInt32();
+        await Put($"/api/properties/{_propertyId}/details", $$"""{"buildingId":{{building}}}""");
+        var tenancy = await AddTenancy(_propertyId, "2027-04-04");
+        var other = await AddProperty("2B/10 Example Street");
+        async Task<int> Add(string title, string link, string rest = "") =>
+            (await Post("/api/records", $$"""{"title":"{{title}}","body":"Text about {{title}}"{{link}}{{rest}}}""")).GetProperty("id").GetInt32();
+        var office = await Add("Office", "", ""","category":"Rules" """);
+        await Add("Tower", $",\"buildingId\":{building}", ""","category":"Access" """);
+        await Add("Room", $",\"propertyId\":{_propertyId}");
+        await Add("Lease", $",\"tenancyId\":{tenancy}");
+        await Add("Neighbour", $",\"propertyId\":{other}");
+
+        Assert.Equal("Tower, Lease, Room", Titles(await Get($"/api/records?propertyId={_propertyId}")));
+        Assert.Equal("Tower", Titles(await Get($"/api/records?buildingId={building}")));
+        Assert.Equal("Lease", Titles(await Get($"/api/records?tenancyId={tenancy}")));
+        Assert.Equal("Office", Titles(await Get("/api/records?companyWide=true")));
+        Assert.Equal("Tower", Titles(await Get("/api/records?category=Access")));
+        Assert.Equal("Office", Titles(await Get("/api/records?query=RULE%20office")));
+        Assert.Equal("", Titles(await Get("/api/records?query=office%20tower")));
+        await Get("/api/records?category=Birthdays", HttpStatusCode.BadRequest);
+
+        // Left out keeps, null clears, and the version is checked.
+        var saved = await Get($"/api/records/{office}");
+        Assert.StartsWith("schedora:", saved.GetProperty("sourceKey").GetString());
+        var version = saved.GetProperty("updatedAt").GetRawText();
+        _clock.Now = _clock.Now.AddMinutes(1);
+        var changed = await Put($"/api/records/{office}", $$"""{"category":null,"body":"New","expectedUpdatedAt":{{version}}}""");
+        Assert.Equal(("Office", "New", JsonValueKind.Null),
+            (changed.GetProperty("title").GetString(), changed.GetProperty("body").GetString(), changed.GetProperty("category").ValueKind));
+        Assert.Equal(saved.GetProperty("sourceKey").GetString(), changed.GetProperty("sourceKey").GetString());
+        await Put($"/api/records/{office}", $$"""{"body":"Newer","expectedUpdatedAt":{{version}}}""", HttpStatusCode.Conflict);
+
+        await Put($"/api/records/{office}", """{"isArchived":true}""");
+        Assert.Equal("", Titles(await Get("/api/records?companyWide=true")));
+        Assert.Equal("Office", Titles(await Get("/api/records?companyWide=true&includeArchived=true")));
+        await Get("/api/records/999", HttpStatusCode.NotFound);
+        await Put("/api/records/999", "{}", HttpStatusCode.NotFound);
+    }
+
+    [Theory]
+    [InlineData("""{"body":"x"}""")]
+    [InlineData("""{"title":"x"}""")]
+    [InlineData("""{"title":"x","body":" "}""")]
+    [InlineData("""{"title":"x","body":"y","category":"Birthdays"}""")]
+    [InlineData("""{"title":"x","body":"y","buildingId":999}""")]
+    [InlineData("""{"title":"x","body":"y","propertyId":999}""")]
+    [InlineData("""{"title":"x","body":"y","tenancyId":999}""")]
+    [InlineData("""{"title":"x","body":"y","propertyId":PROPERTY,"buildingId":BUILDING}""")]
+    [InlineData("""{"title":"x","body":"y","sourceKey":"taken"}""")]
+    public async Task UnusableRecordIsRefused(string json)
+    {
+        var building = (await Post("/api/buildings", """{"streetAddress":"10 Example Street"}""")).GetProperty("id").GetInt32();
+        await Post("/api/records", """{"title":"First","body":"x","sourceKey":"taken"}""");
+        await Post("/api/records", json.Replace("PROPERTY", $"{_propertyId}").Replace("BUILDING", $"{building}"), HttpStatusCode.BadRequest);
+        Assert.Equal("First", Titles(await Get("/api/records")));
+    }
+
+    [Fact]
+    public async Task RecordTextHasALimitAndItsSnippetShowsTheFoundWord()
+    {
+        await Post("/api/records", $$"""{"title":"x","body":"{{new string('a', 100_001)}}"}""", HttpStatusCode.BadRequest);
+        await Post("/api/records", $$"""{"title":"Long","body":"{{new string('a', 3000)}} the spare fob {{new string('b', 3000)}}"}""");
+        var snippet = (await Get("/api/records?query=FOB"))[0].GetProperty("snippet").GetString()!;
+        Assert.Contains("spare fob", snippet);
+        Assert.InRange(snippet.Length, 100, 210);
     }
 }

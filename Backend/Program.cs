@@ -35,6 +35,7 @@ builder.Services.AddHttpClient<IAiTaskDraftExtractor, AiTaskDraftExtractor>();
 builder.Services.AddScoped<IBuildingService, BuildingService>();
 builder.Services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
 builder.Services.AddScoped<ITenancyService, TenancyService>();
+builder.Services.AddScoped<IRecordService, RecordService>();
 builder.Services.AddScoped<IPropertyHubImportService, PropertyHubImportService>();
 builder.Services.AddScoped<IPropertyHubExportService, PropertyHubExportService>();
 builder.Services.AddHostedService<DailySyncBackgroundService>();
@@ -116,6 +117,7 @@ if (mcpSettings.Enabled)
                 "Schedora manages New Zealand rental property inspections. Look up property ids with search_properties, " +
                 "task type ids with list_task_types, then schedule, update or complete inspection tasks. " +
                 "Buildings, keys, utilities and tenancies are kept too: see get_property, search_buildings and list_expiring_tenancies. " +
+                "Building rules, notes and office rules are records: search_records first, then get_record for the full text. " +
                 "All dates without an offset are New Zealand local time (Pacific/Auckland).";
         })
         .WithHttpTransport(options => options.SessionMode = ModelContextProtocol.AspNetCore.HttpServerSessionMode.Stateless)

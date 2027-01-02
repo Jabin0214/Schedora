@@ -143,7 +143,7 @@ namespace InspectionApi.Models
 
     // ─── Property hub: buildings, room details and tenancies (docs/PROPERTY_HUB.md) ───
 
-    /// <summary>A building, the details of a property or a tenancy.</summary>
+    /// <summary>A building, the details of a property, a tenancy or a record.</summary>
     public interface IPropertyHubRecord
     {
         /// <summary>Later after every change, so it also tells whether someone else has changed the record.</summary>
@@ -165,6 +165,10 @@ namespace InspectionApi.Models
 
     [JsonConverter(typeof(EnumNameConverter<RenewalStatus>))]
     public enum RenewalStatus { NotAsked = 0, Waiting = 1, Renewing = 2, NotRenewing = 3 }
+
+    // Stored by name.
+    [JsonConverter(typeof(EnumNameConverter<RecordCategory>))]
+    public enum RecordCategory { Rules, Notes, Payment, History, Utilities, Condition, Tenancy, Access }
 
     public class Building : IPropertyHubRecord
     {
@@ -330,6 +334,43 @@ namespace InspectionApi.Models
         public string? Source { get; set; }
 
         public DateOnly? VerifiedOn { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>
+    /// A note, rule or explanation in Markdown. It belongs to one building, property or tenancy, or to the
+    /// whole company when none is set. Records are archived, not deleted.
+    /// </summary>
+    public class Record : IPropertyHubRecord
+    {
+        public int Id { get; set; }
+
+        public int? BuildingId { get; set; }
+        public Building? Building { get; set; }
+        public int? PropertyId { get; set; }
+        public Property? Property { get; set; }
+        public int? TenancyId { get; set; }
+        public Tenancy? Tenancy { get; set; }
+
+        public RecordCategory? Category { get; set; }
+
+        [Required]
+        [StringLength(200)]
+        public string Title { get; set; } = string.Empty;
+
+        [Required]
+        public string Body { get; set; } = string.Empty;
+
+        [StringLength(300)]
+        public string? Source { get; set; }
+
+        /// <summary>Unique. Recognises the same record when a file is imported again.</summary>
+        [StringLength(500)]
+        public string? SourceKey { get; set; }
+
+        public DateOnly? VerifiedOn { get; set; }
+        public bool IsArchived { get; set; }
+        public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
         public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     }
 }

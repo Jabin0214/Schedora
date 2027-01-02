@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
 using InspectionApi.Services.PropertyHub;
 using ModelContextProtocol;
@@ -9,12 +10,12 @@ using ModelContextProtocol.Server;
 namespace InspectionApi.Mcp;
 
 /// <summary>
-/// MCP tools for buildings, room details and tenancies. They use the same services as the web app, so
-/// validation is identical. There is no delete tool: a tenancy ends through its status.
+/// MCP tools for buildings, room details, tenancies and records. They use the same services as the web app, so
+/// validation is identical. There is no delete tool: a tenancy ends through its status, and a record is archived.
 /// </summary>
 [McpServerToolType]
 public sealed class PropertyHubMcpTools(
-    IBuildingService buildings, IPropertyDetailsService propertyDetails, ITenancyService tenancies)
+    IBuildingService buildings, IPropertyDetailsService propertyDetails, ITenancyService tenancies, IRecordService records)
 {
     // ─── Buildings ──────────────────────────────────────────────
 
@@ -202,6 +203,74 @@ public sealed class PropertyHubMcpTools(
         return new { TenancyId = tenancyId, after.PropertyId, Changes = Changes<TenancyInputDto>(before, after) };
     }
 
+    // ─── Records ────────────────────────────────────────────────
+
+    private const string Categories = "Rules, Notes, Payment, History, Utilities, Condition, Tenancy or Access.";
+
+    [McpServerTool(Name = "search_records", Title = "Search notes and rules", ReadOnly = true, OpenWorld = false)]
+    [Description("Find building rules, notes and office rules. Returns only titles and snippets; read the full text of the ones you need with get_record.")]
+    public async Task<object> SearchRecords(
+        [Description("Words that all have to be in the title, text or category.")] string? query = null,
+        [Description(Categories)] RecordCategory? category = null,
+        [Description("Everything that applies to one property: its own records, those of its tenancies and those of its building. Id from search_properties.")] int? propertyId = null,
+        [Description("Only records of this building. Id from search_buildings.")] int? buildingId = null,
+        [Description("Only records of this tenancy.")] int? tenancyId = null,
+        [Description("Only records for the whole company.")] bool companyWide = false,
+        [Description("Also archived records.")] bool includeArchived = false,
+        [Description("Maximum results (1-200, default 20).")] int limit = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await records.SearchAsync(new()
+        {
+            Query = query, Category = category, PropertyId = propertyId, BuildingId = buildingId, TenancyId = tenancyId,
+            CompanyWide = companyWide, IncludeArchived = includeArchived,
+        }, cancellationToken);
+        return new
+        {
+            Total = found.Count,
+            Categories = found.Where(r => r.Category != null).CountBy(r => r.Category.ToString()!).ToDictionary(),
+            Records = found.Take(Math.Clamp(limit, 1, 200)),
+        };
+    }
+
+    [McpServerTool(Name = "get_record", Title = "Read a note or rule", ReadOnly = true, OpenWorld = false)]
+    [Description("One record with its full Markdown text, source and the day it was checked.")]
+    public async Task<object> GetRecord(
+        [Description("Record id from search_records.")] int recordId,
+        CancellationToken cancellationToken = default) =>
+        await records.GetAsync(recordId, cancellationToken) ?? throw RecordNotFound(recordId);
+
+    [McpServerTool(Name = "save_record", Title = "Add or change a note or rule", Destructive = false, OpenWorld = false)]
+    [Description("Without recordId a new record is added: search first so that it is not added twice. With recordId only the given fields change; body replaces the whole text, so read it with get_record first. Never store birthdays or identity document numbers. There is no delete: set isArchived.")]
+    public async Task<object> SaveRecord(
+        [Description("Record id from search_records. Leave out to add a new record.")] int? recordId = null,
+        [Description("Title. Required for a new record.")] string? title = null,
+        [Description("Full text in Markdown. Required for a new record.")] string? body = null,
+        [Description(Categories)] string? category = null,
+        [Description("The building it belongs to. Give at most one of buildingId, propertyId and tenancyId; none means the whole company. To move a record, also list the old one in clearFields.")] int? buildingId = null,
+        [Description("The property it belongs to.")] int? propertyId = null,
+        [Description("The tenancy it belongs to.")] int? tenancyId = null,
+        [Description("Where this information comes from.")] string? source = null,
+        [Description("Unique key of the original, e.g. its file path. Leave out for a record written here.")] string? sourceKey = null,
+        [Description("Day the information was checked, yyyy-MM-dd.")] string? verifiedOn = null,
+        [Description("True hides the record from lists and searches, false brings it back.")] bool? isArchived = null,
+        [Description("Names of fields to empty, e.g. ['category']. Fields that are neither given nor listed here keep their value.")] string[]? clearFields = null,
+        CancellationToken cancellationToken = default)
+    {
+        var input = ToInput<RecordInputDto>(new()
+        {
+            [nameof(title)] = title, [nameof(body)] = body, [nameof(category)] = category, [nameof(buildingId)] = buildingId,
+            [nameof(propertyId)] = propertyId, [nameof(tenancyId)] = tenancyId, [nameof(source)] = source,
+            [nameof(sourceKey)] = sourceKey, [nameof(verifiedOn)] = verifiedOn, [nameof(isArchived)] = isArchived,
+        }, clearFields);
+        if (recordId is not { } id) return new { RecordId = (await Save(() => records.CreateAsync(input, cancellationToken))).Id, Added = true };
+
+        var before = await records.GetAsync(id, cancellationToken) ?? throw RecordNotFound(id);
+        var after = await Save(() => records.UpdateAsync(id, input, cancellationToken: cancellationToken)) ?? throw RecordNotFound(id);
+        // The text can be long, and the caller has just written it.
+        return new { RecordId = id, Added = false, ChangedFields = Changes<RecordInputDto>(before, after).Select(c => c.Field) };
+    }
+
     // ─── Helpers ────────────────────────────────────────────────
 
     public sealed record FieldChange(string Field, JsonNode? Before, JsonNode? After);
@@ -210,6 +279,7 @@ public sealed class PropertyHubMcpTools(
 
     private static McpException BuildingNotFound(int id) => new($"Building {id} was not found.");
     private static McpException PropertyNotFound(int id) => new($"Property {id} was not found.");
+    private static McpException RecordNotFound(int id) => new($"Record {id} was not found.");
     private static McpException TenancyNotFound(int id) => new($"Tenancy {id} was not found.");
 
     private static IEnumerable<string> FieldNames<TInput>() =>

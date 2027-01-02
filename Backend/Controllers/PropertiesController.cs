@@ -192,9 +192,10 @@ namespace InspectionApi.Controllers
             var hasRelated = await _context.InspectionTasks.AnyAsync(t => t.PropertyId == id)
                           || await _context.InspectionRecords.AnyAsync(r => r.PropertyId == id)
                           || await _context.TenantContacts.AnyAsync(c => c.PropertyId == id)
-                          || await _context.Tenancies.AnyAsync(t => t.PropertyId == id);
+                          || await _context.Tenancies.AnyAsync(t => t.PropertyId == id)
+                          || await _context.Records.AnyAsync(r => r.PropertyId == id);
             if (hasRelated)
-                return BadRequest(new { message = "该物业存在关联的任务、记录、租客联系人或租约，无法删除" });
+                return BadRequest(new { message = "该物业存在关联的任务、记录、租客联系人、租约或备注，无法删除" });
 
             _context.Properties.Remove(property);
             await _context.SaveChangesAsync();
