@@ -108,7 +108,10 @@ namespace InspectionApi.Services
             var documentEntries = new List<Dictionary<string, object>>();
             foreach (var document in documents.OrderBy(d => d.FilePath, StringComparer.Ordinal))
                 if (TryEntry<DocumentInputDto>(PropertyHubImportService.DocumentList, document, document.Title, "path", document.FilePath, out var entry))
+                {
+                    if (!string.IsNullOrEmpty(document.FormerPaths)) entry[PropertyHubImportService.FormerPathsKey] = document.FormerPaths;
                     documentEntries.Add(entry);
+                }
 
             var today = PropertyHubStore.NzToday(_clock);
             var file = new Dictionary<string, object>

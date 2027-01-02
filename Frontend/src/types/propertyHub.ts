@@ -192,19 +192,25 @@ export type HubRecordInput = Partial<RecordFields>;
 
 export type DocumentKind = 'Tenancy' | 'Renewal' | 'Bond' | 'Rules' | 'Registration' | 'Report' | 'Letter' | 'Other';
 
-/** Where a file is kept. The file itself is not in Schedora. Exactly one of the links is set. */
-export interface HubDocument extends RecordLink {
-  id: number;
-  belongsTo: string;
+interface DocumentFields {
   kind: DocumentKind;
   title: string;
   /** Inside the shared folder. */
   filePath: string;
   documentDate: string | null;
+  isArchived: boolean;
+}
+
+/** Where a file is kept. The file itself is not in Schedora. Exactly one of the links is set. */
+export interface HubDocument extends RecordLink, DocumentFields {
+  id: number;
+  belongsTo: string;
   source: string | null;
   verifiedOn: string | null;
   updatedAt: string;
 }
+
+export type HubDocumentInput = Partial<DocumentFields>;
 
 interface ImportCounts { total: number; new: number; filled: number; unchanged: number; skipped: number }
 

@@ -458,12 +458,19 @@ namespace InspectionApi.Models
         [StringLength(500)]
         public string FilePath { get; set; } = string.Empty;
 
+        /// <summary>
+        /// The paths it had before someone changed them, one on each line. A file with an old path is then still
+        /// recognised in an import.
+        /// </summary>
+        public string? FormerPaths { get; set; }
+
         public DateOnly? DocumentDate { get; set; }
 
         [StringLength(300)]
         public string? Source { get; set; }
 
         public DateOnly? VerifiedOn { get; set; }
+        public bool IsArchived { get; set; }
         public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     }
 }

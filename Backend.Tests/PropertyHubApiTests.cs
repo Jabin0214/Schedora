@@ -139,6 +139,8 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
     [InlineData("GET", "/api/records/1")]
     [InlineData("POST", "/api/records")]
     [InlineData("PUT", "/api/records/1")]
+    [InlineData("GET", "/api/documents/1")]
+    [InlineData("PUT", "/api/documents/1")]
     [InlineData("POST", "/api/property-hub/preview")]
     [InlineData("POST", "/api/property-hub/import")]
     public async Task RequiresSignIn(string method, string path)
@@ -664,6 +666,39 @@ public sealed class PropertyHubApiTests : IAsyncLifetime
         Assert.Equal("Office", Titles(await Get("/api/records?companyWide=true&includeArchived=true")));
         await Get("/api/records/999", HttpStatusCode.NotFound);
         await Put("/api/records/999", "{}", HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task DocumentsAreChangedAndArchived()
+    {
+        int id;
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var document = new Document { PropertyId = _propertyId, Title = "Agreement", FilePath = "a.pdf", Kind = DocumentKind.Tenancy };
+            db.Documents.AddRange(document, new Document { PropertyId = _propertyId, Title = "Other", FilePath = "b.pdf" });
+            await db.SaveChangesAsync();
+            id = document.Id;
+        }
+        var version = (await Get($"/api/documents/{id}")).GetProperty("updatedAt").GetRawText();
+        _clock.Now = _clock.Now.AddMinutes(1);
+        var changed = await Put($"/api/documents/{id}",
+            $$"""{"title":"Agreement 2026","kind":"Renewal","documentDate":"2026-04-01","filePath":" New/租约 #1.pdf ","expectedUpdatedAt":{{version}}}""");
+        Assert.Equal(("Agreement 2026", "Renewal", "2026-04-01", "New/租约 #1.pdf"),
+            (changed.GetProperty("title").GetString(), changed.GetProperty("kind").GetString(), changed.GetProperty("documentDate").GetString(), changed.GetProperty("filePath").GetString()));
+        await Put($"/api/documents/{id}", $$"""{"title":"Later","expectedUpdatedAt":{{version}}}""", HttpStatusCode.Conflict);
+
+        foreach (var input in new[] { """{"filePath":"b.pdf"}""", """{"filePath":"/b.pdf"}""", """{"filePath":"c\nd.pdf"}""", """{"filePath":null}""", """{"title":" "}""", """{"kind":"Passport"}""" })
+            await Put($"/api/documents/{id}", input, HttpStatusCode.BadRequest);
+
+        await Put($"/api/documents/{id}", """{"isArchived":true}""");
+        string Titles(JsonElement list) => string.Join(", ", list.EnumerateArray().Select(d => d.GetProperty("title").GetString()));
+        Assert.Equal("Other", Titles(await Get($"/api/documents?propertyId={_propertyId}")));
+        Assert.Equal("Agreement 2026, Other", Titles(await Get($"/api/documents?propertyId={_propertyId}&includeArchived=true")));
+        await Put($"/api/documents/{id}", """{"isArchived":false}""");
+        Assert.Equal("Agreement 2026, Other", Titles(await Get($"/api/documents?propertyId={_propertyId}")));
+        await Get("/api/documents/999", HttpStatusCode.NotFound);
+        await Put("/api/documents/999", "{}", HttpStatusCode.NotFound);
     }
 
     [Theory]

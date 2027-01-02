@@ -279,6 +279,7 @@ namespace InspectionApi.Models.DTOs
         /// <summary>Documents of the property, of its tenancies and of its building.</summary>
         public int? PropertyId { get; set; }
         public int? TenancyId { get; set; }
+        public bool IncludeArchived { get; set; }
     }
 
     /// <summary>Where a file is kept. The file itself is not in Schedora.</summary>
@@ -296,6 +297,7 @@ namespace InspectionApi.Models.DTOs
         public DateOnly? DocumentDate { get; set; }
         public string? Source { get; set; }
         public DateOnly? VerifiedOn { get; set; }
+        public bool IsArchived { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }
     }
 
@@ -307,6 +309,13 @@ namespace InspectionApi.Models.DTOs
         public Optional<DateOnly?> DocumentDate { get; set; }
         public Optional<string?> Source { get; set; }
         public Optional<DateOnly?> VerifiedOn { get; set; }
+        public Optional<bool> IsArchived { get; set; }
+    }
+
+    public class DocumentUpdateDto : DocumentInputDto
+    {
+        public Optional<string?> FilePath { get; set; }
+        public Optional<DateTimeOffset?> ExpectedUpdatedAt { get; set; }
     }
 
     [JsonConverter(typeof(EnumNameConverter<MissingInfoKind>))]

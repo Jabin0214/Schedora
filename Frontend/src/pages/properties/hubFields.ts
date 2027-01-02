@@ -1,5 +1,5 @@
 import dayjs, { type Dayjs } from 'dayjs';
-import type { BuildingUpdate, HubRecordInput, PropertyDetailsUpdate, TenancyInput, RecordCategory, RenewalStatus, TenancyStatus, UnitType } from '../../types/propertyHub';
+import type { BuildingUpdate, DocumentKind, HubDocumentInput, HubRecordInput, PropertyDetailsUpdate, TenancyInput, RecordCategory, RenewalStatus, TenancyStatus, UnitType } from '../../types/propertyHub';
 
 export interface HubField<K extends string = string> {
   name: K;
@@ -103,6 +103,18 @@ export const RECORD_FIELDS: HubField<Exclude<keyof HubRecordInput, 'isArchived'>
   { name: 'category', label: 'Category', kind: 'select', options: RECORD_CATEGORIES, clearable: true },
   { name: 'body', label: 'Text', kind: 'area', required: true, extra: 'Markdown works: # heading, - list, **bold**' },
   ...ORIGIN,
+];
+
+const DOCUMENT_KINDS: Record<DocumentKind, string> = {
+  Tenancy: 'Tenancy', Renewal: 'Renewal', Bond: 'Bond', Rules: 'Rules',
+  Registration: 'Registration', Report: 'Report', Letter: 'Letter', Other: 'Other',
+};
+
+export const DOCUMENT_FIELDS: HubField<Exclude<keyof HubDocumentInput, 'isArchived'>>[] = [
+  { name: 'title', label: 'Title', kind: 'text', max: 300, required: true },
+  { name: 'kind', label: 'Type', kind: 'select', options: options(DOCUMENT_KINDS) },
+  { name: 'documentDate', label: 'Date', kind: 'day' },
+  { name: 'filePath', label: 'Path', kind: 'text', max: 500, required: true, extra: 'Inside the shared folder. This only changes the entry here, it does not move the file' },
 ];
 
 export type HubValue = string | number | boolean | null | undefined;

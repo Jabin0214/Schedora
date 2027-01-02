@@ -136,9 +136,11 @@ namespace InspectionApi.Data
                     ""Kind""         character varying(50)    NOT NULL DEFAULT 'Other',
                     ""Title""        character varying(300)   NOT NULL,
                     ""FilePath""     character varying(500)   NOT NULL,
+                    ""FormerPaths""  text                     NULL,
                     ""DocumentDate"" date                     NULL,
                     ""Source""       character varying(300)   NULL,
                     ""VerifiedOn""   date                     NULL,
+                    ""IsArchived""   boolean                  NOT NULL DEFAULT false,
                     ""UpdatedAt""    timestamp with time zone NOT NULL DEFAULT now(),
                     CONSTRAINT ""PK_Documents"" PRIMARY KEY (""Id""),
                     CONSTRAINT ""CK_Documents_BelongsToOne"" CHECK (num_nonnulls(""BuildingId"", ""PropertyId"", ""TenancyId"") = 1),
@@ -149,6 +151,8 @@ namespace InspectionApi.Data
                     CONSTRAINT ""FK_Documents_Tenancies_TenancyId""
                         FOREIGN KEY (""TenancyId"") REFERENCES ""Tenancies"" (""Id"") ON DELETE RESTRICT
                 );
+                ALTER TABLE ""Documents"" ADD COLUMN IF NOT EXISTS ""FormerPaths"" text NULL;
+                ALTER TABLE ""Documents"" ADD COLUMN IF NOT EXISTS ""IsArchived"" boolean NOT NULL DEFAULT false;
                 CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Documents_FilePath"" ON ""Documents"" (""FilePath"");
                 CREATE INDEX IF NOT EXISTS ""IX_Documents_BuildingId"" ON ""Documents"" (""BuildingId"");
                 CREATE INDEX IF NOT EXISTS ""IX_Documents_PropertyId"" ON ""Documents"" (""PropertyId"");

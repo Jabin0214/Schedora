@@ -287,11 +287,12 @@ public sealed class PropertyHubMcpTools(
         [Description("Documents of one property, of its tenancies and of its building. Id from search_properties.")] int? propertyId = null,
         [Description("Only documents of this building. Id from search_buildings.")] int? buildingId = null,
         [Description("Only documents of this tenancy.")] int? tenancyId = null,
+        [Description("Also those that are archived.")] bool includeArchived = false,
         [Description("Maximum results (1-200, default 20).")] int limit = 20,
         CancellationToken cancellationToken = default)
     {
         var found = await documents.SearchAsync(
-            new() { Query = query, Kind = kind, PropertyId = propertyId, BuildingId = buildingId, TenancyId = tenancyId }, cancellationToken);
+            new() { Query = query, Kind = kind, PropertyId = propertyId, BuildingId = buildingId, TenancyId = tenancyId, IncludeArchived = includeArchived }, cancellationToken);
         return new { Total = found.Count, Documents = found.Take(Math.Clamp(limit, 1, 200)) };
     }
 
