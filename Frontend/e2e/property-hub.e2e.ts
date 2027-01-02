@@ -281,7 +281,7 @@ test('a tenancy that starts or ends offers to plan the inspection @phone', async
   await dialog.getByRole('button', { name: 'Choose a time' }).click();
 
   // The usual form, filled in. The task is only added after confirming.
-  await expect(dialog.getByLabel('Scheduled Time')).toHaveValue(nzTime(6, '10:00').format('YYYY-MM-DD HH:mm'));
+  await expect(dialog.getByLabel('Scheduled Time')).toHaveValue(nzTime(6, '00:00').format('YYYY-MM-DD HH:mm'));
   await expect(dialog).toContainText('Move');
   expect(await tasks()).toEqual([]);
   await typeTime(dialog.getByLabel('Scheduled Time'), nzTime(6, '14:30').format('YYYY-MM-DD HH:mm'));

@@ -176,8 +176,8 @@ const TasksPage: React.FC = () => {
     setAiDraftCandidates([]);
     setAiDraftAddressQuery('');
     setIsAiDraftApplied(false);
-    // A day that has passed would only be in the way. The time is a start: it is changed before adding.
-    const scheduledAt = day && !dayjs(day).isBefore(dayjs(), 'day') ? dayjs(day).hour(10) : undefined;
+    // A day that has passed would only be in the way. Midnight means that the time is still to be chosen.
+    const scheduledAt = day && !dayjs(day).isBefore(dayjs(), 'day') ? dayjs(day) : undefined;
     form.setFieldsValue({ propertyId, type, ...(scheduledAt && { scheduledAt }) });
     handlePropertyChange(propertyId);
     setIsModalOpen(true);
