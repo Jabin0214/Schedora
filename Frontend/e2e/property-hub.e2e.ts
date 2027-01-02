@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, request, test } from '@playwright/test';
 import type { InspectionTaskDto } from '../src/types/api';
-import type { HubRecordSummary, PropertyHubImportResult } from '../src/types/propertyHub';
+import type { HubRecordSummary, PropertyHubImportResult, Today } from '../src/types/propertyHub';
 import { Api, choose, declineInspection, inspectCard, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
 
 let api: Api;
@@ -596,6 +596,37 @@ test('write, read, edit and archive a note of a building @phone', async ({ page 
   await expect(row).toBeVisible();
 });
 
+test('today shows what needs attention, also when one part fails @phone', async ({ page }) => {
+  const property = await api.addProperty('Today');
+  const names = (name: string) => ({ tenantNames: `${name} ${property.id}`, startDate: day(-300) });
+  await api.addTenancy(property.id, { ...names('Notice'), subUnit: 'A', endDate: day(22) });
+  await api.addTenancy(property.id, { ...names('Calm'), subUnit: 'B', endDate: day(80) });
+  await api.addTenancy(property.id, { ...names('Renewed'), subUnit: 'C', endDate: day(-2), status: 'Renewed' });
+  await api.addTask(property.id, { scheduledAt: nzTime(-3, '10:00').toISOString() });
+  await api.addTask(property.id, { scheduledAt: nzTime(0, '23:30').toISOString() });
+  await api.addTask(property.id, { scheduledAt: nzTime(1, '10:00').toISOString() });
+
+  // Other tests add their own, and each part shows the first five only.
+  await page.route('**/api/today', async route => {
+    const response = await route.fetch();
+    const body = await response.json() as Today;
+    const own = <T extends { propertyId: number }>(list: T[] | null) => list!.filter(item => item.propertyId === property.id);
+    await route.fulfill({ response, json: {
+      ...body, inspections: own(body.inspections), endingTenancies: own(body.endingTenancies), unrecordedRenewals: own(body.unrecordedRenewals), missingInfo: null,
+    } });
+  });
+  await openPage(page, '/today');
+  const inspections = section(page, 'Inspections').locator('.record-row');
+  await expect(inspections).toHaveCount(2);
+  await expect(inspections.first()).toContainText('11:30 pm');
+  await expect(inspections.last().locator('.ant-tag-red')).toBeVisible();
+  await expect(section(page, 'Notice to give soon').locator('.record-row')).toHaveText([new RegExp(`Notice ${property.id}.*Notice by ${shown(1)}`)]);
+  await expect(section(page, 'Renewed, new tenancy not recorded').locator('.record-row')).toContainText(`Renewed ${property.id}`);
+  await expect(section(page, 'To catch up on')).toContainText('Could not be loaded');
+  await section(page, 'To catch up on').getByRole('link', { name: 'Missing info' }).click();
+  await expect(page).toHaveURL(/missing-info/);
+});
+
 test('fill in what is missing, one after the other @phone', async ({ page }) => {
   const [first, second, third] = [await api.addProperty('Missing'), await api.addProperty('Missing'), await api.addProperty('Missing')];
   const names = { tenantNames: 'Missing Tenant', bond: 1000 };
@@ -724,7 +755,7 @@ test('every property hub endpoint needs a signed-in user', async () => {
     ['GET', 'properties/1/details'], ['PUT', 'properties/1/details'],
     ['GET', 'properties/1/tenancies'], ['POST', 'properties/1/tenancies'], ['PUT', 'tenancies/1'], ['GET', 'tenancies/expiring'],
     ['GET', 'tenancies/unrecorded-renewals'],
-    ['GET', 'documents'], ['GET', 'missing-info'], ['GET', 'records'], ['GET', 'records/1'], ['POST', 'records'], ['PUT', 'records/1'],
+    ['GET', 'documents'], ['GET', 'missing-info'], ['GET', 'today'], ['GET', 'records'], ['GET', 'records/1'], ['POST', 'records'], ['PUT', 'records/1'],
     ['POST', 'property-hub/preview'], ['POST', 'property-hub/import'], ['GET', 'property-hub/export'],
   ];
   for (const [method, path] of endpoints) {

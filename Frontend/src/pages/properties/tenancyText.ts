@@ -73,6 +73,10 @@ export function needsDecision(tenancy: ExpiringTenancy): boolean {
     && (tenancy.renewalStatus === 'NotAsked' || tenancy.renewalStatus === 'Waiting');
 }
 
+/** Those whose last day to give notice is close, the first one first. */
+export const noticesDue = (tenancies: ExpiringTenancy[], withinDays = 14): ExpiringTenancy[] =>
+  tenancies.filter(tenancy => needsDecision(tenancy) && noticeDeadline(tenancy)!.daysLeft <= withinDays);
+
 export const formatMoney = (amount: number) =>
   `$${amount.toLocaleString('en-NZ', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
 

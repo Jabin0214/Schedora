@@ -4,7 +4,7 @@ import { API_BASE_URL } from '../config/api';
 import type {
   Building, BuildingCreate, BuildingUpdate, BuildingWithUnits, ExpiringTenancy,
   HubDocument, HubRecord, HubRecordInput, HubRecordSummary, MissingInfo, RecordCategory,
-  PropertyDetails, PropertyDetailsUpdate, PropertyHubImportConflict, PropertyHubImportResult, Tenancy, TenancyInput,
+  PropertyDetails, PropertyDetailsUpdate, PropertyHubImportConflict, PropertyHubImportResult, Tenancy, TenancyInput, Today,
 } from '../types/propertyHub';
 
 const BUILDINGS = `${API_BASE_URL}/buildings`;
@@ -50,6 +50,7 @@ export const propertyHub = {
     (await api.put<Tenancy>(`${TENANCIES}/${id}`, { ...changes, expectedUpdatedAt })).data,
   expiringTenancies: async (days = 90) =>
     (await api.get<ExpiringTenancy[]>(`${TENANCIES}/expiring`, { params: { days } })).data,
+  today: async () => (await api.get<Today>(`${API_BASE_URL}/today`)).data,
   missingInfo: async () => (await api.get<MissingInfo[]>(`${API_BASE_URL}/missing-info`)).data,
   /** Renewed tenancies without one that follows. */
   unrecordedRenewals: async () => (await api.get<ExpiringTenancy[]>(`${TENANCIES}/unrecorded-renewals`)).data,

@@ -1,6 +1,8 @@
 // Mirrors Backend/Models/DTOs/PropertyHubDtos.cs. Dates are yyyy-MM-dd, updatedAt is a full timestamp.
 // See docs/PROPERTY_HUB.md.
 
+import type { InspectionTaskDto } from './api';
+
 export type UnitType = 'Room' | 'Carpark' | 'Storage';
 export type TenancyStatus = 'Draft' | 'Active' | 'Renewed' | 'Ended';
 export type RenewalStatus = 'NotAsked' | 'Waiting' | 'Renewing' | 'NotRenewing';
@@ -136,6 +138,19 @@ export interface MissingInfo {
   /** Empty too, but marked as not applicable. */
   notApplicable: string[];
   updatedAt: string | null;
+}
+
+/** What needs attention today. A part that could not be loaded is null. */
+export interface Today {
+  /** Open visits up to the end of today, the earliest first. */
+  inspections: InspectionTaskDto[] | null;
+  /** Routine inspections that are due, without a task. */
+  dueInspections: number | null;
+  /** They end within 35 days or have passed their end date. */
+  endingTenancies: ExpiringTenancy[] | null;
+  unrecordedRenewals: ExpiringTenancy[] | null;
+  /** Records with important fields that are empty. */
+  missingInfo: number | null;
 }
 
 export type RecordCategory = 'Rules' | 'Notes' | 'Payment' | 'History' | 'Utilities' | 'Condition' | 'Tenancy' | 'Access';
