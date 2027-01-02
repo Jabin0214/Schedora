@@ -1,5 +1,5 @@
 import { expect, request, test } from '@playwright/test';
-import type { PropertyHubImportResult } from './propertyHubImport';
+import type { PropertyHubImportResult } from '../src/types/propertyHub';
 import { Api, choose, inspectCard, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
 
 let api: Api;
@@ -265,6 +265,66 @@ test('preview an import, save it, and import it again without a change', async (
   await expect(section(page, 'Building')).toContainText(`Import Tower ${property.id}`);
   await expect(section(page, 'Keys & access')).toContainText('3 keys');
   await expect(section(page, 'Current tenancy')).toContainText('Imported Tenant');
+});
+
+test('import a file on the Config page after looking at the preview @phone', async ({ page }) => {
+  const property = await api.addProperty('Upload');
+  await api.updateDetails(property.id, { doorKeys: '3 keys' });
+  const file = (version: number) => ({
+    name: 'hub.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      version,
+      propertyDetails: [{ propertyAddress: property.address, doorKeys: '2 keys' }, { propertyAddress: `${property.id} Unknown Street` }],
+      tenancies: [{ propertyAddress: property.address, startDate: day(-100), endDate: day(100), tenantNames: 'Uploaded Tenant', status: 'Active' }],
+    })),
+  });
+  const dialog = page.getByRole('dialog');
+
+  await openPage(page, '/config');
+  await page.getByRole('button', { name: /Import file$/ }).click();
+  await page.locator('input[type=file]').setInputFiles(file(2));
+  await expect(page.getByText(/version/i)).toBeVisible();
+
+  await page.locator('input[type=file]').setInputFiles(file(1));
+  await expect(dialog).toContainText('Nothing has been saved yet');
+  await expect(dialog.getByRole('row', { name: /^Tenancies/ })).toHaveText('Tenancies11000');
+  await dialog.getByText('1 different from what is saved').click();
+  await expect(dialog).toContainText('Door keys: saved “3 keys”, in the file “2 keys”');
+  await dialog.getByText('1 could not be matched or read').click();
+  await expect(dialog).toContainText(`Room details, row 2: ${property.id} Unknown Street`);
+  expect(await api.tenancies(property.id), 'a preview must not save').toEqual([]);
+
+  await page.route('**/api/property-hub/import', route => route.fulfill({ status: 500, json: { message: 'x' } }), { times: 1 });
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(dialog).toContainText('The import failed and nothing was changed.');
+
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(dialog).toContainText('Imported');
+  expect(await api.tenancies(property.id)).toMatchObject([{ tenantNames: 'Uploaded Tenant' }]);
+});
+
+test('find a property by its building, and a phone by the tenant name', async ({ page }) => {
+  const property = await api.addProperty('Find');
+  const building = await api.addBuilding({ streetAddress: `${property.id} Find Street`, name: `Findable${property.id} Tower`, managerEmail: 'manager@example.com' });
+  await api.updateDetails(property.id, { buildingId: building.id });
+  await api.addContact(property.address, '021 000 713');
+  await api.addTenancy(property.id, { subUnit: 'Unit 1', tenantNames: `Robin Find${property.id}`, endDate: day(100) });
+  await api.addTenancy(property.id, { tenantNames: `Kim Find${property.id}`, endDate: day(200) });
+
+  await openPage(page, '/properties');
+  await page.getByLabel('Search properties').fill(`tower findable${property.id}`);
+  const row = page.locator('.property-row');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(`${shown(100)}Unit 1`);
+  await expect(row).toContainText(`${shown(200)}Kim Find${property.id}`);
+
+  await page.goto('/tenant-contacts');
+  await page.getByLabel('Search tenant contacts').fill(`find${property.id} robin`);
+  await expect(page.locator('.contact-row')).toHaveCount(1);
+  await expect(page.locator('.contact-row')).toContainText('021 000 713');
+
+  await page.goto(`/buildings/${building.id}`);
+  await expect(section(page, 'Units')).toContainText(`Unit 1 · Robin Find${property.id} · until ${shown(100)}`);
+  await expect(page.getByRole('link', { name: 'manager@example.com' })).toHaveAttribute('href', 'mailto:manager@example.com');
 });
 
 test('a property with a tenancy cannot be deleted', async () => {

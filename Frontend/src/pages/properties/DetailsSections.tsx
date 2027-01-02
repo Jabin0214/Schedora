@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Button } from 'antd';
 import { Link } from 'react-router-dom';
 import { propertyHub } from '../../api/propertyHub';
+import { EmailLink } from '../../components/EmailLink';
 import type { Building, PropertyDetails, PropertyDetailsUpdate } from '../../types/propertyHub';
 import { handleApiError } from '../../utils/errorHandler';
 import { BuildingFormModal } from '../buildings/BuildingFormModal';
@@ -82,7 +83,7 @@ export const DetailsSections: React.FC<{ details: PropertyDetails; onSaved: () =
           ['Address', [building.streetAddress, building.suburb, building.postcode].filter(Boolean).join(', ')],
           ['Manager', building.managerName],
           ['Phone', building.managerPhone && <a href={`tel:${building.managerPhone.replace(/[^\d+]/g, '')}`}>{building.managerPhone}</a>],
-          ['Email', building.managerEmail],
+          ['Email', building.managerEmail && <EmailLink email={building.managerEmail} />],
           ['Body corporate', building.bodyCorporateNumber],
           ['Notes', building.notes],
           ['Checked', building.verifiedOn && formatDay(building.verifiedOn)],

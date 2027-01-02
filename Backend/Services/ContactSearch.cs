@@ -33,6 +33,10 @@ namespace InspectionApi.Services
                 && Regex.Split(phones, @"[;,/\r\n]+").Any(phone => NormalizePhone(phone).Contains(wanted));
         }
 
+        /// <summary>Every word somewhere in the names, in any order.</summary>
+        public static bool NameMatches(string names, string query) =>
+            query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(word => Contains(names, word));
+
         public static bool Contains(string text, string query) =>
             text.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase);
 

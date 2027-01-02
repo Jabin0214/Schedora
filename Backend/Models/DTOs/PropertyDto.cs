@@ -17,6 +17,10 @@ namespace InspectionApi.Models.DTOs
         public string? TenantContactSummary { get; set; }
         /// <summary>yyyy-MM-dd, the end dates of all active tenancies, earliest first. Only filled in the property list.</summary>
         public List<string> LeaseEnds { get; set; } = new();
+        /// <summary>The same tenancies with whose they are, and those without an end date last. Only filled in the property list.</summary>
+        public List<ActiveTenancyDto> ActiveTenancies { get; set; } = new();
+        /// <summary>Only filled in the property list.</summary>
+        public string? BuildingName { get; set; }
         /// <summary>The earliest scheduled visit that is still open. Only filled in the property list.</summary>
         public string? NextInspectionAt { get; set; }
     }

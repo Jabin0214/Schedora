@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using InspectionApi.Data;
+using InspectionApi.Models;
 using InspectionApi.Models.DTOs;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -11,6 +12,17 @@ namespace InspectionApi.Services.PropertyHub
     {
         public static DateOnly NzToday(TimeProvider clock) =>
             DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), AiTaskDraftService.NzTimeZone).DateTime);
+
+        /// <summary>Active tenancies by property, the first to end first and those without an end date last.</summary>
+        public static async Task<ILookup<int, ActiveTenancyDto>> ActiveTenanciesAsync(
+            IQueryable<Tenancy> tenancies, CancellationToken cancellationToken = default) =>
+            (await tenancies
+                .Where(t => t.Status == TenancyStatus.Active)
+                .Select(t => new { t.Id, t.PropertyId, t.SubUnit, t.TenantNames, t.EndDate })
+                .ToListAsync(cancellationToken))
+            .OrderBy(t => t.EndDate ?? DateOnly.MaxValue)
+            .ThenBy(t => t.Id)
+            .ToLookup(t => t.PropertyId, t => new ActiveTenancyDto { SubUnit = t.SubUnit, TenantNames = t.TenantNames, EndDate = t.EndDate });
 
         /// <summary>The saved text when the field was left out; otherwise the trimmed input, with blank text as null.</summary>
         public static string? Text(Optional<string?> input, string? current) =>

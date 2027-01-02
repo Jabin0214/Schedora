@@ -3,7 +3,7 @@ import api from '../api';
 import { API_BASE_URL } from '../config/api';
 import type {
   Building, BuildingCreate, BuildingUpdate, BuildingWithUnits, ExpiringTenancy,
-  PropertyDetails, PropertyDetailsUpdate, Tenancy, TenancyInput,
+  PropertyDetails, PropertyDetailsUpdate, PropertyHubImportResult, Tenancy, TenancyInput,
 } from '../types/propertyHub';
 
 const BUILDINGS = `${API_BASE_URL}/buildings`;
@@ -28,4 +28,12 @@ export const propertyHub = {
     (await api.get<ExpiringTenancy[]>(`${TENANCIES}/expiring`, { params: { days } })).data,
   /** Renewed tenancies without one that follows. */
   unrecordedRenewals: async () => (await api.get<ExpiringTenancy[]>(`${TENANCIES}/unrecorded-renewals`)).data,
+
+  /** A preview saves nothing. An import is saved as a whole or not at all. */
+  importFile: async (action: 'preview' | 'import', file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return (await api.post<PropertyHubImportResult>(`${API_BASE_URL}/property-hub/${action}`, form,
+      { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+  },
 };

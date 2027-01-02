@@ -98,9 +98,13 @@ A tenancy follows another one when it is for the same `subUnit`, or one of the t
 
 "Today" is the calendar day in `Pacific/Auckland`. `days` is 0 to 366; a tenancy ending today has `daysLeft` 0.
 
-`GET /api/properties` also returns `leaseEnds`, the end dates of all active tenancies, earliest first, and `nextInspectionAt`, the earliest scheduled open task.
+`GET /api/properties` also returns `leaseEnds`, the end dates of all active tenancies, earliest first, `activeTenancies`, the same with `subUnit`, `tenantNames` and those without an end date, `buildingName`, and `nextInspectionAt`, the earliest scheduled open task.
+
+The units of `GET /api/buildings/{id}` have `activeTenancies` too. `GET /api/tenantcontacts` adds `currentTenants`, the names on the property's active tenancies, and `search` looks in them.
 
 ## Import
+
+On the Config page, "Import file" shows the preview first and imports after a second click. The page uses the two endpoints below.
 
 `POST /api/property-hub/preview` and `POST /api/property-hub/import` take one JSON file as the form field `file` and answer with the same summary. The preview stores nothing. The import works everything out again and stores it in one transaction: all or nothing.
 

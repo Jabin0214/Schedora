@@ -11,6 +11,11 @@ namespace InspectionApi.Models.DTOs
         public string LeaseDateEnded { get; set; } = string.Empty;
         public string ImportedAt { get; set; } = string.Empty;
         public bool IsFormer { get; set; }
+        /// <summary>
+        /// Tenants of the property's active tenancies. Which of them the contact belongs to is not recorded.
+        /// Only filled in the list of all contacts, and not for former tenants.
+        /// </summary>
+        public List<string> CurrentTenants { get; set; } = new();
     }
 
     public class TenantContactImportResponseDto
