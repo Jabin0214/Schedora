@@ -1,0 +1,200 @@
+import { expect, request, test } from '@playwright/test';
+import type { PropertyHubImportResult } from './propertyHubImport';
+import { Api, choose, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
+
+let api: Api;
+test.beforeEach(async () => { api = await Api.open(); });
+test.afterEach(() => api.close());
+
+const day = (daysFromToday: number) => nzTime(daysFromToday, '00:00').format('YYYY-MM-DD');
+const shown = (daysFromToday: number) => nzTime(daysFromToday, '00:00').format('D MMM YYYY');
+
+test('add a building, link a property to it, and see a change on every property @phone', async ({ page }) => {
+  const [first, second] = [await api.addProperty('Hub'), await api.addProperty('Hub')];
+  const name = `Tower ${first.id}`;
+  await openPage(page, '/buildings');
+
+  await page.getByRole('button', { name: /Add Building$/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill(name);
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog.getByText('Street address is required')).toBeVisible();
+  await dialog.getByLabel('Street address').fill(`${first.id} Tower Street`);
+  await dialog.getByLabel('Hot water').fill('Central gas');
+  await saveForm(page, 'Add');
+
+  await page.goto(`/properties/${first.id}`);
+  await expect(section(page, 'Building')).toContainText('Not recorded');
+  await page.getByRole('button', { name: 'Add building' }).click();
+  await choose(page, dialog.getByLabel('Building', { exact: true }), name, true);
+  await dialog.getByLabel('Unit number').fill('1A');
+  await saveForm(page);
+  await expect(section(page, 'Utilities')).toContainText('Central gas');
+
+  const { buildingId } = await api.details(first.id);
+  await api.updateDetails(second.id, { buildingId, unitNumber: '2B' });
+
+  await section(page, 'Building').getByRole('link', { name }).click();
+  await expect(section(page, 'Units')).toContainText(second.address);
+  await page.getByRole('button', { name: /Edit$/ }).click();
+  await expect(dialog).toContainText('Shared by all 2 properties');
+  await dialog.getByLabel('Hot water').fill('Own electric cylinder');
+  await saveForm(page);
+
+  for (const property of [first, second]) {
+    await page.goto(`/properties/${property.id}`);
+    await expect(section(page, 'Utilities')).toContainText('Own electric cylinder');
+  }
+});
+
+test('edit keys without touching what someone else changed meanwhile', async ({ page }) => {
+  const property = await api.addProperty('Keys');
+  await api.updateDetails(property.id, { doorKeys: '1 key', carpark: '12' });
+  await openPage(page, `/properties/${property.id}`);
+
+  await page.getByRole('button', { name: 'Edit keys and access' }).click();
+  await page.getByRole('dialog').getByLabel('Door keys').fill('2 keys');
+  await api.updateDetails(property.id, { carpark: '14' });
+  await saveForm(page);
+
+  await expect(section(page, 'Keys & access')).toContainText('2 keys');
+  await expect(section(page, 'Keys & access')).toContainText('14');
+  expect(await api.details(property.id)).toMatchObject({ doorKeys: '2 keys', carpark: '14' });
+});
+
+test('add a tenancy, keep what was typed when saving fails, then end it @phone', async ({ page }) => {
+  const property = await api.addProperty('Tenancy');
+  await openPage(page, `/properties/${property.id}`);
+  await expect(section(page, 'Current tenancy')).toContainText('Not recorded');
+
+  await page.getByRole('button', { name: 'Add tenancy' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Tenants').fill('Tenant A');
+  await typeTime(dialog.getByLabel('Start'), nzTime(-300, '00:00').format('D/M/YYYY'));
+  await typeTime(dialog.getByLabel('End', { exact: true }), nzTime(64, '00:00').format('D/M/YYYY'));
+  await dialog.getByLabel('Weekly rent').fill('500.5');
+
+  await page.route('**/tenancies', route => route.request().method() === 'POST' ? route.abort() : route.continue());
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('Cannot connect to server')).toBeVisible();
+  await expect(dialog.getByLabel('Tenants')).toHaveValue('Tenant A');
+  await expect(dialog.getByLabel('End', { exact: true })).toHaveValue(shown(64));
+  expect(await api.tenancies(property.id)).toEqual([]);
+
+  await page.unroute('**/tenancies');
+  // Two quick taps add it once.
+  await dialog.getByRole('button', { name: 'Add', exact: true }).dblclick();
+  await expect(dialog).toBeHidden();
+  await expect(section(page, 'Current tenancy')).toContainText('Ends in 64 days');
+  expect(await api.tenancies(property.id)).toMatchObject([
+    { tenantNames: 'Tenant A', startDate: day(-300), endDate: day(64), weeklyRent: 500.5, status: 'Active' },
+  ]);
+
+  await page.getByRole('button', { name: /^Edit tenancy of Tenant A/ }).click();
+  await choose(page, dialog.getByLabel('Status'), 'Ended');
+  await saveForm(page);
+  await expect(section(page, 'Current tenancy')).toContainText('Not recorded');
+  // Closed until asked for.
+  await expect(section(page, 'Past tenancies').getByText('Tenant A')).toBeHidden();
+  await section(page, 'Past tenancies').getByText('Show 1 past tenancy').click();
+  await expect(section(page, 'Past tenancies').getByText('Tenant A')).toBeVisible();
+});
+
+test('two active tenancies of one property are shown everywhere', async ({ page }) => {
+  const property = await api.addProperty('Handover');
+  await api.addTenancy(property.id, { tenantNames: 'Leaving Tenant', startDate: day(-360), endDate: day(5) });
+  await api.addTenancy(property.id, { tenantNames: 'Next Tenant', startDate: day(8), endDate: day(80) });
+
+  await openPage(page, `/properties/${property.id}`);
+  await expect(section(page, 'Current tenancy')).toContainText('Leaving Tenant');
+  await expect(section(page, 'Current tenancy')).toContainText('Next Tenant');
+
+  await page.goto(`/properties?q=${encodeURIComponent(property.address)}`);
+  const row = page.locator('.property-row').filter({ hasText: property.address });
+  await expect(row).toContainText(shown(5));
+  await expect(row).toContainText(shown(80));
+
+  await page.goto('/lease-expiry');
+  await expect(leaseRow(page, property.address)).toHaveCount(2);
+});
+
+test('answer a renewal and close an overdue tenancy on the lease expiry page @phone', async ({ page }) => {
+  const property = await api.addProperty('Expiry');
+  const overdue = await api.addTenancy(property.id, { tenantNames: `Overdue ${property.id}`, endDate: day(-3) });
+  const soon = await api.addTenancy(property.id, { tenantNames: `Soon ${property.id}`, subUnit: 'Unit 2', endDate: day(45) });
+  await api.addTenancy(property.id, { tenantNames: `Later ${property.id}`, endDate: day(91) });
+
+  await openPage(page, '/lease-expiry');
+  await expect(section(page, 'Past the end date').locator('.lease-row').filter({ hasText: overdue.tenantNames! })).toContainText('Ended 3 days ago');
+  await expect(leaseRow(page, `Later ${property.id}`)).toHaveCount(0);
+
+  await choose(page, leaseRow(page, soon.tenantNames!).getByRole('combobox'), 'Waiting for answer');
+  await expect(page.getByText('Saved')).toBeVisible();
+  expect(await api.expiring(property.id)).toMatchObject([{ id: overdue.id, renewalStatus: 'NotAsked' }, { id: soon.id, renewalStatus: 'Waiting' }]);
+
+  await leaseRow(page, overdue.tenantNames!).getByRole('button', { name: /^Edit tenancy/ }).click();
+  await choose(page, page.getByRole('dialog').getByLabel('Status'), 'Ended');
+  await saveForm(page);
+  await expect(leaseRow(page, overdue.tenantNames!)).toHaveCount(0);
+  expect((await api.expiring(property.id)).map(t => t.id)).toEqual([soon.id]);
+
+  await page.getByText('30 days', { exact: true }).click();
+  await expect(leaseRow(page, soon.tenantNames!)).toHaveCount(0);
+});
+
+test('preview an import, save it, and import it again without a change', async ({ page }) => {
+  const property = await api.addProperty('Import');
+  await api.updateDetails(property.id, { doorKeys: '3 keys' });
+  const streetAddress = `${property.id} Import Street`;
+  const file = {
+    version: 1,
+    generatedOn: day(0),
+    buildings: [{ streetAddress, name: `Import Tower ${property.id}` }],
+    propertyDetails: [
+      { propertyAddress: property.address.toUpperCase(), buildingStreetAddress: streetAddress, doorKeys: '2 keys', chattels: 'Oven\nFridge' },
+      { propertyAddress: `${property.id} Unknown Street`, bedrooms: 1 },
+    ],
+    tenancies: [{ propertyAddress: property.address, startDate: day(-100), endDate: day(100), tenantNames: 'Imported Tenant', status: 'Active' }],
+  };
+
+  const preview = await api.importHub<PropertyHubImportResult>('preview', file);
+  expect(preview).toMatchObject({
+    saved: false, buildings: { new: 1 }, propertyDetails: { filled: 1, skipped: 1 }, tenancies: { new: 1 },
+    problems: [{ list: 'propertyDetails', row: 2, rowSkipped: true }],
+    conflicts: [{ field: 'doorKeys', saved: '3 keys', inFile: '2 keys' }],
+  });
+  expect(await api.tenancies(property.id), 'a preview must not save').toEqual([]);
+
+  expect(await api.importHub<PropertyHubImportResult>('import', file)).toMatchObject({ saved: true, buildings: { new: 1 } });
+  const saved = [await api.details(property.id), await api.tenancies(property.id)];
+  expect(await api.importHub<PropertyHubImportResult>('import', file)).toMatchObject({
+    buildings: { new: 0, unchanged: 1 }, propertyDetails: { filled: 0, unchanged: 1 }, tenancies: { new: 0, unchanged: 1 },
+  });
+  expect([await api.details(property.id), await api.tenancies(property.id)]).toEqual(saved);
+
+  await openPage(page, `/properties/${property.id}`);
+  await expect(section(page, 'Building')).toContainText(`Import Tower ${property.id}`);
+  await expect(section(page, 'Keys & access')).toContainText('3 keys');
+  await expect(section(page, 'Current tenancy')).toContainText('Imported Tenant');
+});
+
+test('a property with a tenancy cannot be deleted', async () => {
+  const property = await api.addProperty('Delete');
+  await api.addTenancy(property.id, { tenantNames: 'Tenant A', status: 'Ended' });
+  expect(await api.status('DELETE', `properties/${property.id}`)).toBe(400);
+});
+
+test('every property hub endpoint needs a signed-in user', async () => {
+  const visitor = await request.newContext({ baseURL: process.env.E2E_BASE_URL, storageState: { cookies: [], origins: [] } });
+  const endpoints = [
+    ['GET', 'buildings'], ['GET', 'buildings/1'], ['POST', 'buildings'], ['PUT', 'buildings/1'],
+    ['GET', 'properties/1/details'], ['PUT', 'properties/1/details'],
+    ['GET', 'properties/1/tenancies'], ['POST', 'properties/1/tenancies'], ['PUT', 'tenancies/1'], ['GET', 'tenancies/expiring'],
+    ['POST', 'property-hub/preview'], ['POST', 'property-hub/import'],
+  ];
+  for (const [method, path] of endpoints) {
+    const response = await visitor.fetch(`/api/${path}`, { method, data: method === 'GET' ? undefined : {} });
+    expect(response.status(), `${method} ${path}`).toBe(401);
+  }
+  await visitor.dispose();
+});
