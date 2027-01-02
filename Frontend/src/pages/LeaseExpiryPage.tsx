@@ -123,6 +123,7 @@ const LeaseExpiryPage: React.FC = () => {
           note={shortAddress(editing.propertyAddress)}
           fields={TENANCY_FIELDS}
           saved={editing}
+          loadLatest={() => propertyHub.tenancy(editing)}
           onSave={changes => propertyHub.updateTenancy(editing.id, changes as TenancyInput)}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); fetchTenancies(); }}

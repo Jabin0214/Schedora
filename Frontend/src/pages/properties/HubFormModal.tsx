@@ -4,7 +4,7 @@ import { isAxiosError } from '../../api';
 import { DateTimePicker } from '../../components/DateTimePicker';
 import { modalStyles } from '../../components/modalStyles';
 import { handleApiError } from '../../utils/errorHandler';
-import { changedFields, toFormValues } from './hubFields';
+import { changedFields, conflictingFields, toFormValues } from './hubFields';
 import type { HubField, HubValue } from './hubFields';
 
 interface HubFormModalProps<K extends string> {
@@ -13,6 +13,8 @@ interface HubFormModalProps<K extends string> {
   /** The saved values, or what a new record starts with. */
   saved: Partial<Record<K, HubValue>>;
   isNew?: boolean;
+  /** Reads an existing record again before saving, because the form can stay open for hours. */
+  loadLatest?: () => Promise<Partial<Record<K, HubValue>> | undefined>;
   note?: React.ReactNode;
   /** Gets only the changed fields; for a new record, every field that is filled in. */
   onSave: (changes: Partial<Record<K, HubValue>>) => Promise<unknown>;
@@ -36,7 +38,7 @@ const SHOW_BUSY_AFTER = { delay: 200 };
 
 /** Edits one record. It stays open with everything typed when saving fails. Mount it only while it is open. */
 export function HubFormModal<K extends string>({
-  title, fields, saved, isNew = false, note, onSave, onClose, onSaved,
+  title, fields, saved, isNew = false, loadLatest, note, onSave, onClose, onSaved,
 }: HubFormModalProps<K>) {
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);
@@ -51,6 +53,12 @@ export function HubFormModal<K extends string>({
       const changes = changedFields(fields, isNew ? {} : saved, values);
       if (!isNew && Object.keys(changes).length === 0) { onClose(); return; }
       setSubmitting(true);
+      const latest = await loadLatest?.();
+      const conflicts = latest ? conflictingFields(fields, saved, changes, latest) : [];
+      if (conflicts.length > 0) {
+        message.error(`Not saved. Someone else changed: ${conflicts.join(', ')}. Copy your text, close this window, refresh the page and edit again`, 8);
+        return;
+      }
       await onSave(changes);
       message.success('Saved');
       onSaved();

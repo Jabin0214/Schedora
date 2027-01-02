@@ -54,6 +54,7 @@ function useTenancyForm(propertyId: number, onSaved: () => void) {
       fields={TENANCY_FIELDS}
       saved={editing ?? NEW_TENANCY}
       isNew={!editing}
+      loadLatest={editing ? () => propertyHub.tenancy(editing) : undefined}
       onSave={changes => editing
         ? propertyHub.updateTenancy(editing.id, changes as TenancyInput)
         : propertyHub.addTenancy(propertyId, changes as TenancyInput)}

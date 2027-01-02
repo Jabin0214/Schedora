@@ -18,6 +18,7 @@ export const BuildingFormModal: React.FC<BuildingFormModalProps> = ({ building, 
     fields={BUILDING_FIELDS}
     saved={building ?? {}}
     isNew={!building}
+    loadLatest={building ? () => propertyHub.building(building.id) : undefined}
     onSave={changes => building
       ? propertyHub.updateBuilding(building.id, changes as BuildingUpdate)
       : propertyHub.addBuilding(changes as BuildingCreate)}
