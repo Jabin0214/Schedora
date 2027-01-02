@@ -17,11 +17,19 @@ import { getTenantPhones } from '../utils/tenantPhone';
 import { splitExpiring } from './buildings/buildingText';
 import { DetailSection } from './properties/DetailSection';
 import { RENEWAL_OPTIONS } from './properties/hubFields';
-import { continuedTenancy, daysLeftText, formatDay } from './properties/tenancyText';
+import { continuedTenancy, daysLeftText, formatDay, needsDecision, noticeDeadline } from './properties/tenancyText';
 import { useTenancyForm } from './properties/useTenancyForm';
 
+const NoticeDeadline: React.FC<{ tenancy: ExpiringTenancy }> = ({ tenancy }) => {
+  const deadline = noticeDeadline(tenancy);
+  if (!deadline) return null;
+  if (deadline.daysLeft < 0) return <div className="lease-row-next">Notice period passed</div>;
+  const text = `Notice by ${formatDay(deadline.date)}`;
+  return deadline.daysLeft <= 7 ? <Tag color="orange">{text}</Tag> : <div>{text}</div>;
+};
+
 const LeaseExpiryPage: React.FC = () => {
-  const [days, setDays] = useState(90);
+  const [view, setView] = useState<number | 'decide'>(90);
   const [tenancies, setTenancies] = useState<ExpiringTenancy[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -91,7 +99,9 @@ const LeaseExpiryPage: React.FC = () => {
     }
   };
 
-  const shown = tenancies.filter(t => t.daysLeft <= days);
+  // They come sorted by end date, which is the order of the notice deadlines too.
+  const shown = tenancies.filter(view === 'decide' ? needsDecision : t => t.daysLeft <= view);
+  const withoutNew = view === 'decide' ? [] : unrecorded;
   const { overdue, upcoming } = splitExpiring(shown);
 
   const renderPhones = (propertyId: number) => {
@@ -122,6 +132,7 @@ const LeaseExpiryPage: React.FC = () => {
           {isRenewed
             ? <Tag color="red">New tenancy not recorded</Tag>
             : <Tag color={tenancy.daysLeft < 0 ? 'red' : tenancy.daysLeft <= 30 ? 'orange' : undefined}>{daysLeftText(tenancy.daysLeft)}</Tag>}
+          {!isRenewed && <NoticeDeadline tenancy={tenancy} />}
           {tenancy.nextTenancyStart && <div className="lease-row-next">Next tenant from {formatDay(tenancy.nextTenancyStart)}</div>}
         </div>
         {isRenewed ? (
@@ -160,11 +171,11 @@ const LeaseExpiryPage: React.FC = () => {
       </div>
 
       <div className="list-filters">
-        <Segmented<number>
-          aria-label="Ending within"
-          value={days}
-          onChange={setDays}
-          options={[30, 60, 90].map(value => ({ value, label: `${value} days` }))}
+        <Segmented<number | 'decide'>
+          aria-label="Show tenancies"
+          value={view}
+          onChange={setView}
+          options={[...[30, 60, 90].map(value => ({ value, label: `${value} days` })), { value: 'decide' as const, label: 'Needs a decision' }]}
         />
         <span className="list-count">{shown.length} {shown.length === 1 ? 'tenancy' : 'tenancies'}</span>
       </div>
@@ -173,14 +184,18 @@ const LeaseExpiryPage: React.FC = () => {
 
       {contactsFailed && <p className="hub-form-note">Tenant phone numbers could not be loaded. Refresh to try again.</p>}
 
+      {view === 'decide' && <p className="hub-form-note">Notice can still be given and the renewal is not settled. A reminder only; nothing is sent.</p>}
+
       <Spin spinning={loading}>
-        {unrecorded.length > 0 && (
-          <DetailSection title="New tenancy not recorded" count={unrecorded.length}>
+        {withoutNew.length > 0 && (
+          <DetailSection title="New tenancy not recorded" count={withoutNew.length}>
             <p className="hub-form-note">Renewed, but the tenancy that follows is missing.</p>
-            {unrecorded.map(renderTenancy)}
+            {withoutNew.map(renderTenancy)}
           </DetailSection>
         )}
-        {shown.length === 0 && unrecorded.length === 0 && !loading && !loadFailed && <Empty description={`No tenancies end within ${days} days`} />}
+        {shown.length === 0 && withoutNew.length === 0 && !loading && !loadFailed && (
+          <Empty description={view === 'decide' ? 'No tenancies need a decision' : `No tenancies end within ${view} days`} />
+        )}
         {overdue.length > 0 && (
           <DetailSection title="Past the end date" count={overdue.length}>
             <p className="hub-form-note">Still marked active. Edit the tenancy and set it to Renewed or Ended.</p>
