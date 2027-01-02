@@ -160,7 +160,15 @@ export const leaseRow = (page: Page, text: string): Locator => page.locator('.le
 
 /** Saves the open form and waits until it is gone. */
 export async function saveForm(page: Page, button = 'Save') {
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: button, exact: true }).click();
-  await expect(dialog).toBeHidden();
+  // A question can follow in a window of its own.
+  const save = page.getByRole('dialog').getByRole('button', { name: button, exact: true });
+  await save.click();
+  await expect(save).toBeHidden();
+}
+
+/** After a tenancy is saved, the question whether to plan the inspection. */
+export async function declineInspection(page: Page, name: 'move-in' | 'move-out') {
+  const question = page.getByRole('dialog').filter({ hasText: `Plan the ${name} inspection?` });
+  await question.getByRole('button', { name: 'Not now' }).click();
+  await expect(question).toBeHidden();
 }

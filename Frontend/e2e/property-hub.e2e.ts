@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, request, test } from '@playwright/test';
+import type { InspectionTaskDto } from '../src/types/api';
 import type { HubRecordSummary, PropertyHubImportResult } from '../src/types/propertyHub';
-import { Api, choose, inspectCard, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
+import { Api, choose, declineInspection, inspectCard, leaseRow, nzTime, openPage, saveForm, section, typeTime } from './app';
 
 let api: Api;
 test.beforeEach(async () => { api = await Api.open(); });
@@ -177,6 +178,7 @@ test('add a tenancy, keep what was typed when saving fails, then end it @phone',
   await page.getByRole('button', { name: /^Edit tenancy of Tenant A/ }).click();
   await choose(page, dialog.getByLabel('Status'), 'Ended');
   await saveForm(page);
+  await declineInspection(page, 'move-out');
   await expect(section(page, 'Current tenancy')).toContainText('Not recorded');
   // Closed until asked for.
   await expect(section(page, 'Past tenancies').getByText('Tenant A')).toBeHidden();
@@ -219,6 +221,7 @@ test('answer a renewal and close an overdue tenancy on the lease expiry page @ph
   await leaseRow(page, overdue.tenantNames!).getByRole('button', { name: /^Edit tenancy/ }).click();
   await choose(page, page.getByRole('dialog').getByLabel('Status'), 'Ended');
   await saveForm(page);
+  await declineInspection(page, 'move-out');
   await expect(leaseRow(page, overdue.tenantNames!)).toHaveCount(0);
   expect((await api.expiring(property.id)).map(t => t.id)).toEqual([soon.id]);
 
@@ -261,6 +264,49 @@ test('a renewal without a new tenancy can be taken off the list', async ({ page 
   await page.getByRole('button', { name: 'Set to Ended' }).click();
   await expect(leaseRow(page, old.tenantNames!)).toHaveCount(0);
   expect(await api.tenancies(property.id)).toMatchObject([{ id: old.id, status: 'Ended' }]);
+});
+
+test('a tenancy that starts or ends offers to plan the inspection @phone', async ({ page }) => {
+  const property = await api.addProperty('Moving');
+  const dialog = page.getByRole('dialog');
+  const tasks = async () => (await api.send<InspectionTaskDto[]>('GET', 'inspectiontasks')).filter(t => t.propertyId === property.id);
+
+  await openPage(page, `/properties/${property.id}`);
+  await page.getByRole('button', { name: 'Add tenancy' }).click();
+  await dialog.getByLabel('Tenants').fill(`Moving ${property.id}`);
+  await typeTime(dialog.getByLabel('Start'), nzTime(6, '00:00').format('D/M/YYYY'));
+  await typeTime(dialog.getByLabel('End', { exact: true }), nzTime(60, '00:00').format('D/M/YYYY'));
+  await saveForm(page, 'Add');
+  await expect(dialog).toContainText(`starts on ${shown(6)}`);
+  await dialog.getByRole('button', { name: 'Choose a time' }).click();
+
+  // The usual form, filled in. The task is only added after confirming.
+  await expect(dialog.getByLabel('Scheduled Time')).toHaveValue(nzTime(6, '00:00').format('YYYY-MM-DD HH:mm'));
+  await expect(dialog).toContainText('Move');
+  expect(await tasks()).toEqual([]);
+  await typeTime(dialog.getByLabel('Scheduled Time'), nzTime(6, '14:30').format('YYYY-MM-DD HH:mm'));
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(await tasks()).toMatchObject([{ type: 0 }]);
+  expect(new Date((await tasks())[0].scheduledAt!).getTime()).toBe(nzTime(6, '14:30').valueOf());
+
+  // Declining leaves the tenancy saved and adds nothing.
+  await openPage(page, '/lease-expiry');
+  const row = leaseRow(page, `Moving ${property.id}`);
+  await choose(page, row.getByRole('combobox'), 'Not renewing');
+  await declineInspection(page, 'move-out');
+  expect(await api.tenancies(property.id)).toMatchObject([{ renewalStatus: 'NotRenewing' }]);
+  expect(await tasks()).toHaveLength(1);
+
+  // With an open move-out task there is nothing to ask.
+  await api.send('POST', 'inspectiontasks', { propertyId: property.id, type: 1, isBillable: false });
+  await row.getByRole('button', { name: /^Edit tenancy/ }).click();
+  await choose(page, dialog.getByLabel('Status'), 'Ended');
+  const checked = page.waitForResponse(/inspectionrecords/);
+  await saveForm(page);
+  await checked;
+  await expect(row).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 });
 
 test('the lease expiry page says by when to give notice and what needs a decision @phone', async ({ page }) => {

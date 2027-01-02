@@ -4,6 +4,7 @@ import type { Tenancy, TenancyInput } from '../../types/propertyHub';
 import { HubFormModal } from './HubFormModal';
 import { TENANCY_FIELDS } from './hubFields';
 import { continuedTenancy } from './tenancyText';
+import { useInspectionOffer } from './useInspectionOffer';
 
 interface OpenForm {
   propertyId: number;
@@ -25,20 +26,34 @@ const lacksNewTenancy = async (id: number) => {
   }
 };
 
-/** The form for one tenancy. Setting one to Renewed continues with the form for the tenancy that follows it. */
+/**
+ * The form for one tenancy. Setting one to Renewed continues with the form for the tenancy that follows it.
+ * When tenants move in or out, it asks whether to plan the inspection.
+ */
 export function useTenancyForm(onSaved: () => void) {
   const [open, setOpen] = useState<OpenForm | null>(null);
   const next = useRef<OpenForm | null>(null);
+  const saved = useRef<Tenancy | null>(null);
+  const { question, offerInspection } = useInspectionOffer();
 
   const save = async ({ propertyId, tenancy, note }: OpenForm, changes: TenancyInput, expectedUpdatedAt?: string | null) => {
     next.current = null;
-    if (!tenancy) return propertyHub.addTenancy(propertyId, changes);
-    const saved = await propertyHub.updateTenancy(tenancy.id, changes, expectedUpdatedAt);
-    if (tenancy.status !== 'Renewed' && saved.status === 'Renewed' && await lacksNewTenancy(saved.id))
+    const result = tenancy
+      ? await propertyHub.updateTenancy(tenancy.id, changes, expectedUpdatedAt)
+      : await propertyHub.addTenancy(propertyId, changes);
+    saved.current = result;
+    if (tenancy && tenancy.status !== 'Renewed' && result.status === 'Renewed' && await lacksNewTenancy(result.id))
       next.current = {
-        propertyId, tenancy: null, start: continuedTenancy(saved),
+        propertyId, tenancy: null, start: continuedTenancy(result),
         note: <>{note && <>{note}<br /></>}The old tenancy is saved as Renewed. Now record the new one. If you cancel, Lease expiry keeps a reminder.</>,
       };
+  };
+
+  const handleSaved = ({ tenancy, start }: OpenForm) => {
+    setOpen(next.current);
+    onSaved();
+    // After a renewal the same tenants stay, so nobody moves in.
+    if (saved.current && !start) void offerInspection(tenancy, saved.current);
   };
 
   const savedTenancy = open?.tenancy;
@@ -53,8 +68,8 @@ export function useTenancyForm(onSaved: () => void) {
       loadLatest={savedTenancy ? () => propertyHub.tenancy(savedTenancy) : undefined}
       onSave={(changes, expectedUpdatedAt) => save(open, changes as TenancyInput, expectedUpdatedAt)}
       onClose={() => setOpen(null)}
-      onSaved={() => { setOpen(next.current); onSaved(); }}
+      onSaved={() => handleSaved(open)}
     />
   );
-  return { form, open: setOpen };
+  return { form: <>{form}{question}</>, open: setOpen, offerInspection };
 }

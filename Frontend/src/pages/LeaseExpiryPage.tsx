@@ -73,7 +73,7 @@ const LeaseExpiryPage: React.FC = () => {
     refresh();
   }, [refresh]);
 
-  const { form, open } = useTenancyForm(fetchTenancies);
+  const { form, open, offerInspection } = useTenancyForm(fetchTenancies);
 
   const handleSaveError = (error: unknown) => {
     handleApiError(error, 'Not saved. Check the connection and try again.');
@@ -84,10 +84,11 @@ const LeaseExpiryPage: React.FC = () => {
   const changeRenewal = async (tenancy: ExpiringTenancy, renewalStatus: RenewalStatus) => {
     setSavingIds(ids => [...ids, tenancy.id]);
     try {
-      const { updatedAt } = await propertyHub.updateTenancy(tenancy.id, { renewalStatus }, tenancy.updatedAt);
+      const saved = await propertyHub.updateTenancy(tenancy.id, { renewalStatus }, tenancy.updatedAt);
       // Only after saving, so that the list never shows an answer that was not stored.
-      setTenancies(current => current.map(t => t.id === tenancy.id ? { ...t, renewalStatus, updatedAt } : t));
+      setTenancies(current => current.map(t => t.id === tenancy.id ? { ...t, renewalStatus, updatedAt: saved.updatedAt } : t));
       message.success('Saved');
+      void offerInspection(tenancy, saved);
     } catch (error) {
       handleSaveError(error);
     } finally {
@@ -97,9 +98,10 @@ const LeaseExpiryPage: React.FC = () => {
 
   const markEnded = async (tenancy: ExpiringTenancy) => {
     try {
-      await propertyHub.updateTenancy(tenancy.id, { status: 'Ended' }, tenancy.updatedAt);
+      const saved = await propertyHub.updateTenancy(tenancy.id, { status: 'Ended' }, tenancy.updatedAt);
       message.success('Saved');
       fetchTenancies();
+      void offerInspection(tenancy, saved);
     } catch (error) {
       handleSaveError(error);
     }

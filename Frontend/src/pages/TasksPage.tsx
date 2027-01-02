@@ -172,26 +172,30 @@ const TasksPage: React.FC = () => {
     handlePropertyChange(propertyId);
   }, [form, handlePropertyChange]);
 
-  const openAddForProperty = useCallback((propertyId: number) => {
+  const openAddForProperty = useCallback((propertyId: number, type: number = InspectionType.Routine, day?: string | null) => {
     setAiDraftCandidates([]);
     setAiDraftAddressQuery('');
     setIsAiDraftApplied(false);
-    form.setFieldsValue({ propertyId, type: InspectionType.Routine });
+    // A day that has passed would only be in the way. Midnight means that the time is still to be chosen.
+    const scheduledAt = day && !dayjs(day).isBefore(dayjs(), 'day') ? dayjs(day) : undefined;
+    form.setFieldsValue({ propertyId, type, ...(scheduledAt && { scheduledAt }) });
     handlePropertyChange(propertyId);
     setIsModalOpen(true);
   }, [form, handlePropertyChange]);
 
-  // Other pages open a new task with ?add=<property id> and a task with ?edit=<task id>.
+  // Other pages open a new task with ?add=<property id>, also with &type= and &day=yyyy-MM-dd, and a task with ?edit=<task id>.
   const [searchParams, setSearchParams] = useSearchParams();
   const addPropertyId = Number(searchParams.get('add'));
   const editTaskId = Number(searchParams.get('edit'));
+  const addType = searchParams.get('type');
+  const addDay = searchParams.get('day');
   useEffect(() => {
     if ((!addPropertyId && !editTaskId) || loading || properties.length === 0) return;
     const task = tasks.find(t => t.id === editTaskId);
     if (task) setEditingTask(task);
-    else if (properties.some(p => p.id === addPropertyId)) openAddForProperty(addPropertyId);
+    else if (properties.some(p => p.id === addPropertyId)) openAddForProperty(addPropertyId, addType === null ? undefined : Number(addType), addDay);
     setSearchParams({}, { replace: true });
-  }, [addPropertyId, editTaskId, loading, openAddForProperty, properties, setSearchParams, tasks]);
+  }, [addDay, addPropertyId, addType, editTaskId, loading, openAddForProperty, properties, setSearchParams, tasks]);
 
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
