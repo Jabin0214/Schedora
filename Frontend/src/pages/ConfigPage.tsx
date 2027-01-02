@@ -272,7 +272,7 @@ const ImportSection: React.FC = () => {
       link.click();
       // Not at once: the browser may still be reading it.
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-      if (leftOut > 0) message.warning(`Entries of former properties left out, because a managed one has the same address: ${leftOut}. They are listed at the end of the file.`, 8);
+      if (leftOut > 0) message.warning(`Entries that an import could not place, left out: ${leftOut}. They are listed with the reason at the end of the file.`, 8);
     } catch (error) {
       handleApiError(error, 'The export failed. Try again.');
     } finally {
