@@ -58,6 +58,7 @@ Additional developer notes:
 
 - `docs/DEVELOPMENT.md`: feature workflow notes, database startup conventions, CSV import rules, and release checklist
 - `docs/BACKUP.md`: how to back up the database, schedule it, and restore it
+- `docs/RELEASE_PROPERTY_HUB.md`: how to put the property hub live, and how to go back
 
 ## Requirements
 
