@@ -298,6 +298,26 @@ public class PropertyHubImportTests
         Assert.Equal(expected, counts.New == 1 ? "new" : counts.Filled == 1 ? "filled" : counts.Skipped == 1 ? "skipped" : "unchanged");
     }
 
+    [Fact]
+    public async Task PeriodicAndNotApplicableAreFilledAndExported()
+    {
+        await SeedProperties();
+        await Run(FullFile);
+        var more = """
+            {"version":1,
+             "buildings":[{"streetAddress":"10 Example St","notApplicable":"power"}],
+             "tenancies":[{"propertyAddress":"5 Sample Road","subUnit":"Unit 1","isPeriodic":true,"notApplicable":"bond"},
+                          {"propertyAddress":"5 Sample Road","subUnit":"Unit 2","notApplicable":"birthday"}]}
+            """;
+        var result = await Run(more);
+        Assert.Equal((1, 1, 1), (result.Buildings.Filled, result.Tenancies.Filled, result.Tenancies.Skipped));
+        Assert.Empty(result.Conflicts);
+        var file = await Export();
+        Assert.Contains("\"isPeriodic\": true", file);
+        Assert.Contains("\"notApplicable\": \"power\"", file);
+        Assert.Equal(1, (await Run(more)).Tenancies.Unchanged);
+    }
+
     private const string RecordsFile = """
         {"version":1,"records":[
           {"sourceKey":"a","category":"Rules","title":"Office","body":"# One\n\n两行 <b>x</b>","source":"Handbook"},

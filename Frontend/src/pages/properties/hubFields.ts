@@ -4,7 +4,7 @@ import type { BuildingUpdate, HubRecordInput, PropertyDetailsUpdate, TenancyInpu
 export interface HubField<K extends string = string> {
   name: K;
   label: string;
-  kind: 'text' | 'area' | 'number' | 'money' | 'day' | 'select';
+  kind: 'text' | 'area' | 'number' | 'money' | 'day' | 'select' | 'check';
   /** The longest text the server accepts. */
   max?: number;
   required?: boolean;
@@ -40,6 +40,7 @@ export const TENANCY_FIELDS: HubField<keyof TenancyInput>[] = [
   { name: 'subUnit', label: 'Part of the property', kind: 'text', max: 50, extra: 'Only when it is let in parts, for example Unit 1' },
   { name: 'startDate', label: 'Start', kind: 'day' },
   { name: 'endDate', label: 'End', kind: 'day' },
+  { name: 'isPeriodic', label: 'Periodic, goes on without an end date', kind: 'check' },
   { name: 'weeks', label: 'Weeks', kind: 'number' },
   { name: 'weeklyRent', label: 'Weekly rent', kind: 'money' },
   { name: 'bond', label: 'Bond', kind: 'money' },
@@ -104,9 +105,10 @@ export const RECORD_FIELDS: HubField<Exclude<keyof HubRecordInput, 'isArchived'>
   ...ORIGIN,
 ];
 
-export type HubValue = string | number | null | undefined;
+export type HubValue = string | number | boolean | null | undefined;
 
-const toSaved = (value: unknown): HubValue => {
+/** A value of a form as it is saved. */
+export const toSaved = (value: unknown): HubValue => {
   if (dayjs.isDayjs(value)) return value.format('YYYY-MM-DD');
   if (typeof value === 'string') return value.trim() === '' ? null : value.trim();
   return (value as HubValue) ?? null;

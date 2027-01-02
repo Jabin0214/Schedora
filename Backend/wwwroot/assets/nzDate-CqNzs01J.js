@@ -1,1 +1,0 @@
-import{o as a}from"./antd-DfCCFZvO.js";const n=new Intl.DateTimeFormat("en-CA",{timeZone:"Pacific/Auckland",year:"numeric",month:"2-digit",day:"2-digit"}),o=(t=new Date)=>a(n.format(t));export{o as n};

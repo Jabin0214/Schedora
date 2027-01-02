@@ -35,6 +35,7 @@ builder.Services.AddHttpClient<IAiTaskDraftExtractor, AiTaskDraftExtractor>();
 builder.Services.AddScoped<IBuildingService, BuildingService>();
 builder.Services.AddScoped<IPropertyDetailsService, PropertyDetailsService>();
 builder.Services.AddScoped<ITenancyService, TenancyService>();
+builder.Services.AddScoped<IMissingInfoService, MissingInfoService>();
 builder.Services.AddScoped<IRecordService, RecordService>();
 builder.Services.AddScoped<IDocumentService, DocumentService>();
 builder.Services.AddScoped<IPropertyHubImportService, PropertyHubImportService>();

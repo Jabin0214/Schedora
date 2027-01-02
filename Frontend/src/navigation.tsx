@@ -8,6 +8,7 @@ export type NavigationKey =
   | 'leases'
   | 'buildings'
   | 'rules'
+  | 'missing'
   | 'history'
   | 'config';
 
@@ -26,6 +27,7 @@ export const allNavigationItems: readonly NavigationItem[] = [
   { key: 'leases', path: '/lease-expiry', label: 'Lease expiry' },
   { key: 'buildings', path: '/buildings', label: 'Buildings' },
   { key: 'rules', path: '/rules', label: 'Rules' },
+  { key: 'missing', path: '/missing-info', label: 'Missing info' },
   { key: 'contacts', path: '/tenant-contacts', label: 'Contacts' },
   { key: 'history', path: '/history', label: 'History' },
   { key: 'templates', path: '/templates', label: 'Templates' },

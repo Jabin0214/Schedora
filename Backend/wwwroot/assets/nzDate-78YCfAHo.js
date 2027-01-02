@@ -1,0 +1,1 @@
+import{p as a}from"./antd-DZ8hV5ZY.js";const n=new Intl.DateTimeFormat("en-CA",{timeZone:"Pacific/Auckland",year:"numeric",month:"2-digit",day:"2-digit"}),i=(t=new Date)=>a(n.format(t));export{i as n};

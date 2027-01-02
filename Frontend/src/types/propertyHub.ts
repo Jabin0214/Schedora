@@ -23,6 +23,8 @@ interface BuildingFields {
   notes: string | null;
   source: string | null;
   verifiedOn: string | null;
+  /** Names of fields that are empty on purpose, separated by commas. */
+  notApplicable: string | null;
 }
 
 export interface Building extends BuildingFields {
@@ -68,6 +70,8 @@ interface PropertyDetailsFields {
   paymentReference: string | null;
   source: string | null;
   verifiedOn: string | null;
+  /** Names of fields that are empty on purpose, separated by commas. */
+  notApplicable: string | null;
 }
 
 /** `updatedAt` is null when nothing has been recorded for the property yet. */
@@ -82,6 +86,8 @@ interface TenancyFields {
   tenantNames: string | null;
   startDate: string | null;
   endDate: string | null;
+  /** Goes on without an end date. Null when nobody has said so. */
+  isPeriodic: boolean | null;
   weeks: number | null;
   weeklyRent: number | null;
   bond: number | null;
@@ -92,6 +98,8 @@ interface TenancyFields {
   notes: string | null;
   source: string | null;
   verifiedOn: string | null;
+  /** Names of fields that are empty on purpose, separated by commas. */
+  notApplicable: string | null;
 }
 
 export interface Tenancy extends TenancyFields {
@@ -114,6 +122,21 @@ export type BuildingCreate = BuildingUpdate & Pick<BuildingFields, 'streetAddres
 export type PropertyDetailsUpdate = Partial<PropertyDetailsFields>;
 /** For both creating and updating. */
 export type TenancyInput = Partial<TenancyFields>;
+
+/** A record of a managed property with important fields that are empty. */
+export interface MissingInfo {
+  kind: 'Building' | 'Property' | 'Tenancy';
+  /** Of the building, property or tenancy, by kind. */
+  id: number;
+  propertyId: number | null;
+  /** The address, or the name of the building. */
+  title: string;
+  detail: string | null;
+  missing: string[];
+  /** Empty too, but marked as not applicable. */
+  notApplicable: string[];
+  updatedAt: string | null;
+}
 
 export type RecordCategory = 'Rules' | 'Notes' | 'Payment' | 'History' | 'Utilities' | 'Condition' | 'Tenancy' | 'Access';
 

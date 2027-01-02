@@ -112,6 +112,7 @@ namespace InspectionApi.Services.PropertyHub
             building.Notes = PropertyHubStore.Text(input.Notes, building.Notes);
             building.Source = PropertyHubStore.Text(input.Source, building.Source);
             building.VerifiedOn = input.VerifiedOn.Or(building.VerifiedOn);
+            building.NotApplicable = PropertyHubStore.Text(input.NotApplicable, building.NotApplicable);
 
             var isDuplicate = await context.Buildings.AnyAsync(
                 b => b.Id != building.Id && b.StreetAddressKey == building.StreetAddressKey, cancellationToken);
@@ -156,6 +157,7 @@ namespace InspectionApi.Services.PropertyHub
             dto.Notes = building.Notes;
             dto.Source = building.Source;
             dto.VerifiedOn = building.VerifiedOn;
+            dto.NotApplicable = building.NotApplicable;
             dto.UpdatedAt = building.UpdatedAt;
             dto.UnitCount = unitCount;
             return dto;
