@@ -1,0 +1,1 @@
+import{j as t}from"./index-9g879ggV.js";import{B as o,Y as r}from"./antd-BsR-KggF.js";const i=({loading:e,onClick:s})=>t.jsx(o,{type:"text",icon:t.jsx(r,{}),"aria-label":"Refresh",title:"Refresh",loading:e,onClick:s});export{i as R};
